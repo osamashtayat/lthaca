@@ -10,13 +10,21 @@ namespace Ithaca.Application.Decks;
 /// <summary>
 /// Deals the next cards of a deck, solo or a room's (collaborator of <see cref="DeckService"/> and <c>RoomDeckService</c>,
 /// not a use-case service). Candidates are the most popular available films of our own catalog (ADR-0003) that pass the
-/// <see cref="DeckFilter"/> and aren't in the deck yet; the <see cref="DeckSampler"/> picks among them. Adds the items to the
-/// context without saving: the caller saves once.
+/// <see cref="DeckFilter"/> and aren't in the deck yet, plus, with a taste profile, the ones nearest to it in SQL (pgvector,
+/// ADR-0002), so a taste deck can reach films outside the popular pool; the <see cref="DeckSampler"/> picks among them.
+/// Adds the items to the context without saving: the caller saves once.
 /// </summary>
 public sealed class DeckDealer(IAppDbContext db)
 {
     /// <summary>Most popular eligible films the sampler chooses from per batch.</summary>
     private const int CandidatePool = 500;
+
+    /// <summary>
+    /// Eligible films nearest to the taste profile added to the pool per batch (BE-22); some may already be in it. At most
+    /// pgvector's <c>hnsw.ef_search</c> (default 40): an HNSW index scan returns no more rows than that, and the deck's filters
+    /// can leave fewer.
+    /// </summary>
+    private const int NearestPool = 40;
 
     /// <summary>
     /// Adds up to <paramref name="count"/> items at positions after <paramref name="dealt"/>. Tries <paramref name="filters"/>
@@ -53,13 +61,16 @@ public sealed class DeckDealer(IAppDbContext db)
                 films = films.Where(f => !excludedFilms.Contains(f.Id));
             }
 
-            var candidates = await films
-                .OrderBy(f => f.Popularity == null).ThenByDescending(f => f.Popularity).ThenBy(f => f.TmdbId)
-                .Take(CandidatePool)
-                .Select(f => new SamplerFilm(
-                    f.Id, f.Genres, f.ReleaseYear, f.RuntimeMinutes, f.Popularity ?? 0,
-                    embeddingModel != null && f.EmbeddingModel == embeddingModel ? f.Embedding : null))
-                .ToListAsync(ct);
+            var popular = films.OrderBy(f => f.Popularity == null).ThenByDescending(f => f.Popularity).ThenBy(f => f.TmdbId).Take(CandidatePool);
+            var candidates = await ToSamplerFilms(popular, embeddingModel, ct);
+            if (taste is not null && embeddingModel == taste.EmbeddingModel)
+            {
+                var sameModel = films.Where(f => f.Embedding != null && f.EmbeddingModel == embeddingModel);
+                var nearest = await ToSamplerFilms(db.NearestFirst(sameModel, taste.Vector).Take(NearestPool), embeddingModel, ct);
+                var inPool = candidates.Select(c => c.Id).ToHashSet();
+                candidates.AddRange(nearest.Where(c => inPool.Add(c.Id)));
+            }
+
             picked.AddRange(DeckSampler.Pick(candidates, signals, count - picked.Count, Random.Shared, taste));
         }
 
@@ -67,6 +78,12 @@ public sealed class DeckDealer(IAppDbContext db)
         db.DeckItems.AddRange(items);
         return items;
     }
+
+    private static Task<List<SamplerFilm>> ToSamplerFilms(IQueryable<Film> films, string? embeddingModel, CancellationToken ct) =>
+        films.Select(f => new SamplerFilm(
+                f.Id, f.Genres, f.ReleaseYear, f.RuntimeMinutes, f.Popularity ?? 0,
+                embeddingModel != null && f.EmbeddingModel == embeddingModel ? f.Embedding : null))
+            .ToListAsync(ct);
 
     /// <summary>
     /// The filter as hard limits. A film missing the value a mood limit needs doesn't pass it; a hard no excludes a film with

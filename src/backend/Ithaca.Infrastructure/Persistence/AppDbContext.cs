@@ -10,6 +10,8 @@ using Ithaca.Domain.Users;
 using Ithaca.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Pgvector;
+using Pgvector.EntityFrameworkCore;
 
 namespace Ithaca.Infrastructure.Persistence;
 
@@ -55,6 +57,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     IQueryable<UserReadModel> IAppDbContext.Users =>
         Users.AsNoTracking().Select(u => new UserReadModel { Id = u.Id, Email = u.Email!, DisplayName = u.DisplayName, CreatedAt = u.CreatedAt });
+
+    public IQueryable<Film> NearestFirst(IQueryable<Film> films, float[] vector)
+    {
+        ArgumentNullException.ThrowIfNull(films);
+        ArgumentNullException.ThrowIfNull(vector);
+        var target = new Vector(vector);
+        return films.OrderBy(f => f.Embedding!.CosineDistance(target));
+    }
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

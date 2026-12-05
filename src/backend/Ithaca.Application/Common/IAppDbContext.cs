@@ -63,5 +63,12 @@ public interface IAppDbContext
     /// <summary>Letterboxd URI → TMDB id matches remembered from earlier imports (ids only).</summary>
     DbSet<LetterboxdFilmLink> LetterboxdFilmLinks { get; }
 
+    /// <summary>
+    /// <paramref name="films"/> nearest first to <paramref name="vector"/> by cosine distance, in SQL (pgvector <c>&lt;=&gt;</c>,
+    /// the HNSW index on <c>films.embedding</c>, ADR-0002). Films without an embedding sort last; compare only vectors of
+    /// one model (filter on <see cref="Film.EmbeddingModel"/> first).
+    /// </summary>
+    IQueryable<Film> NearestFirst(IQueryable<Film> films, float[] vector);
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

@@ -870,7 +870,7 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
 - **Tests:** options and scrubbing (a captured event has no cookies, body or email); readiness ok and unavailable;
   error-code mapping.
 
-### BE-22 — Taste decks reach films close to the taste, not only popular ones (ADR-0002) · `In progress`
+### BE-22 — Taste decks reach films close to the taste, not only popular ones (ADR-0002) · `Done` (PR #89)
 - **Objective:** decks and rooms by taste deal films whose embeddings are nearest to the `TasteProfile`, as ADR-0002 planned,
   instead of only re-ranking the most popular films. Owner request (2026-12-05).
 - **Deps:** BE-14. **Modules:** `Application/Decks` (`DeckDealer`), `Application/Common` (`IAppDbContext`),
