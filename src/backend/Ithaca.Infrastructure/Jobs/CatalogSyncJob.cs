@@ -46,9 +46,16 @@ internal sealed partial class CatalogSyncJob(
                     LogFailed(logger, result.Error.Code);
                 }
             }
+#pragma warning disable CA1031 // An unexpected fault (database down, a bug) must not stop the host and with it the API.
+            catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+#pragma warning restore CA1031
+            {
+                // Pages already saved are kept; the next night's run continues from there.
+                LogCrashed(logger, e);
+            }
             finally
             {
-                // A failure or exception reports an error check-in (the exception itself is logged by the host). A shutdown
+                // A failure or exception reports an error check-in (an exception is logged above, never rethrown). A shutdown
                 // mid-run (a deploy) sends none, so a restart doesn't page anyone; the next run, or MaxRuntime, settles it.
                 if (!stoppingToken.IsCancellationRequested)
                 {
@@ -85,4 +92,7 @@ internal sealed partial class CatalogSyncJob(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Catalog sync stopped with {Code}; pages already saved are kept")]
     private static partial void LogFailed(ILogger logger, string code);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Catalog sync crashed; pages already saved are kept, the next run continues")]
+    private static partial void LogCrashed(ILogger logger, Exception exception);
 }
