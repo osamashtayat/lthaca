@@ -218,10 +218,12 @@ public sealed class RoomService(
             await sessions.SignOutAsync();
         }
 
+        await events.RemoveMemberAsync(roomId, memberId, ct);
         await events.PublishAsync(roomId, RoomEvents.MemberLeft, new RoomMemberEvent(roomId, memberId), ct);
         if (closes)
         {
             await events.PublishAsync(roomId, RoomEvents.RoomClosed, new RoomEvent(roomId), ct);
+            await events.ClearRoomAsync(roomId, ct);
         }
         else
         {
@@ -262,6 +264,7 @@ public sealed class RoomService(
             }
         }
         await events.PublishAsync(roomId, RoomEvents.RoomClosed, new RoomEvent(roomId), ct);
+        await events.ClearRoomAsync(roomId, ct);
         return Result.Success();
     }
 

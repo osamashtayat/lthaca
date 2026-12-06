@@ -29,8 +29,11 @@ authorization stays in one place. Group name per room: `RoomEvents.GroupFor(room
 - In a hub method the caller is the connection's principal: `HubCallerPrincipalFilter` hands it to `ICurrentActor`, so
   services read users and guests the same way as over HTTP. A principal is fixed when the connection starts, so a client
   that joins a room (or signs in) over HTTP reconnects before calling `JoinRoom`.
-- Known gap: connections of a member who left, or of a closed room, stay in the group until they disconnect or call
-  `LeaveRoom`; events carry only ids, and every refetch is authorized (issue #40).
+- Eviction (issue #40): `RoomConnectionRegistry` (in-memory, single instance per ADR-0016) tracks each connection's
+  `(roomId, memberId)` while it is in a room's group and clears it on `LeaveRoom` and disconnect. When a member leaves
+  (`RoomService.LeaveAsync`, `ProfileService.DeleteAccountAsync`), `IRoomEventPublisher.RemoveMemberAsync` evicts their
+  open connections from the group before publishing `memberLeft`; when a room closes, `ClearRoomAsync` evicts all
+  remaining connections after publishing `roomClosed`.
 - Publishers: `memberJoined`/`memberLeft`/`roomClosed` BE-10; `memberReady` (after `PUT …/mood` in mood rooms, and
   after `PUT …/taste` makes a member ready in taste rooms, BE-14c, ADR-0029),
   `roomStarted` (after `POST …/start`), `voteCast`, `deckExtended` BE-11; `roomMatched` BE-12.
