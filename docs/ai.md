@@ -155,6 +155,10 @@ Reasons under picks, and the order of the solo top 3. `PickAdvisor` (Application
 - `TasteProfile` (taste vector, BE-14) lives in the same space: the weighted, normalised sum of the vectors of films the
   user liked and rated (`TasteProfile.WeightOf`, half-star scale), computed per request; no text is embedded for it
   (api-contract.md §12 as built). A room blends its present users' profiles.
+- Decks and rooms by taste (BE-22): `DeckDealer` takes the 500 most popular eligible films **plus** up to 40 eligible films
+  nearest to the profile, found in SQL (`IAppDbContext.NearestFirst`: pgvector `<=>`, the HNSW index; 40 = pgvector's default
+  `hnsw.ef_search`, the most one index scan returns, and the deck's filters can leave fewer), so a film close to
+  the taste is reachable even when it isn't popular; `DeckSampler` then ranks the pool by closeness, fit and variety.
 - Never compare vectors from different models (`embedding_model` tells them apart).
 
 ## Catalog sync (ADR-0003)
