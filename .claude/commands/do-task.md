@@ -29,7 +29,8 @@ instead of guessing when something below can't be done.
    shown, not assumed.
 6. **Review:** run the `architecture-reviewer` agent on the branch diff; fix every "Must fix".
 7. **Finish:** set the task to `Done` in `docs/backlog.md`; merge/rebase `origin/main` again; push; mark the draft PR
-   ready, its body ending with the §5 report and the Claude Code attribution line. When CI is green,
+   ready — describe only the problem or feature and how it was solved (do not list changed files; keep the §5 report for
+   your chat reply). When CI is green,
    squash-merge, delete the branch, `git worktree remove .claude/worktrees/$ARGUMENTS`. Red CI → never merge: leave the PR
    open, open an issue, set the task to `Blocked (#n)`.
 8. **Report:** end with `/report` (AGENTS.md §5), listing every issue you opened or updated.
