@@ -585,6 +585,18 @@ public sealed class RoomSwipingEndpointTests(PostgresFixture postgres) : IAsyncL
             return Task.CompletedTask;
         }
 
+        public Task JoinGroupAsync(string connectionId, Guid roomId, Guid memberId, CancellationToken ct) => Task.CompletedTask;
+
+        public Task LeaveGroupAsync(string connectionId, Guid roomId, CancellationToken ct) => Task.CompletedTask;
+
+        public void UntrackConnection(string connectionId)
+        {
+        }
+
+        public Task RemoveMemberAsync(Guid roomId, Guid memberId, CancellationToken ct) => Task.CompletedTask;
+
+        public Task ClearRoomAsync(Guid roomId, CancellationToken ct) => Task.CompletedTask;
+
         public List<object> Of(Guid roomId, string eventName) =>
             _published.Where(e => e.RoomId == roomId && e.Name == eventName).Select(e => e.Payload).ToList();
     }

@@ -112,6 +112,71 @@ public sealed class RoomHubTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task MemberLeaves_EvictsOpenConnectionsFromRoomGroup()
+    {
+        using var host = await BrowserClient.RegisteredAsync(_factory, Ct);
+        var code = RoomsEndpointTests.Code(await RoomsEndpointTests.CreateAsync(host));
+        await using var hostConnection = await ConnectAsync(host);
+        await hostConnection.InvokeAsync("JoinRoom", code, Ct);
+
+        using var guest = await BrowserClient.StartAsync(_factory, Ct);
+        (await guest.PostAsJsonAsync($"/api/rooms/{code}/join", new { displayName = "Omar" }, Ct)).EnsureSuccessStatusCode();
+        // Two open connections (e.g. two tabs) for the same member: both must be evicted when they leave.
+        await using var guestTab1 = await ConnectAsync(guest);
+        await using var guestTab2 = await ConnectAsync(guest);
+        await guestTab1.InvokeAsync("JoinRoom", code, Ct);
+        await guestTab2.InvokeAsync("JoinRoom", code, Ct);
+
+        var hostSawLeft = Expect(hostConnection, "memberLeft");
+        var hostSawNextJoin = Expect(hostConnection, "memberJoined");
+        var tab1Overheard = Expect(guestTab1, "memberJoined");
+        var tab2Overheard = Expect(guestTab2, "memberJoined");
+
+        (await guest.PostAsync(new Uri($"/api/rooms/{code}/leave", UriKind.Relative), null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await hostSawLeft.WaitAsync(EventTimeout, Ct);
+
+        // Another guest joins after Omar left: host hears it, Omar's still-open connections do not.
+        using var newcomer = await BrowserClient.StartAsync(_factory, Ct);
+        (await newcomer.PostAsJsonAsync($"/api/rooms/{code}/join", new { displayName = "Noor" }, Ct)).EnsureSuccessStatusCode();
+        await hostSawNextJoin.WaitAsync(EventTimeout, Ct);
+
+        (await Task.WhenAny(tab1Overheard, Task.Delay(TimeSpan.FromSeconds(1), Ct))).ShouldNotBe(tab1Overheard);
+        (await Task.WhenAny(tab2Overheard, Task.Delay(TimeSpan.FromSeconds(1), Ct))).ShouldNotBe(tab2Overheard);
+    }
+
+    [Fact]
+    public async Task RoomClosed_DeliversClosedEventThenEvictsAllConnections()
+    {
+        using var host = await BrowserClient.RegisteredAsync(_factory, Ct);
+        var room = await RoomsEndpointTests.CreateAsync(host);
+        var roomId = room.GetProperty("id").GetGuid();
+        var code = RoomsEndpointTests.Code(room);
+        using var guest = await BrowserClient.StartAsync(_factory, Ct);
+        (await guest.PostAsJsonAsync($"/api/rooms/{code}/join", new { displayName = "Omar" }, Ct)).EnsureSuccessStatusCode();
+
+        await using var hostConnection = await ConnectAsync(host);
+        await using var guestConnection = await ConnectAsync(guest);
+        await hostConnection.InvokeAsync("JoinRoom", code, Ct);
+        await guestConnection.InvokeAsync("JoinRoom", code, Ct);
+
+        var hostClosed = Expect(hostConnection, "roomClosed");
+        var guestClosed = Expect(guestConnection, "roomClosed");
+        var afterCloseHost = Expect(hostConnection, "memberJoined");
+        var afterCloseGuest = Expect(guestConnection, "memberJoined");
+
+        (await host.PostAsync(new Uri($"/api/rooms/{code}/close", UriKind.Relative), null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await hostClosed.WaitAsync(EventTimeout, Ct);
+        await guestClosed.WaitAsync(EventTimeout, Ct);
+
+        // Any subsequent publish to the room group reaches neither connection.
+        var publisher = _factory.Services.GetRequiredService<Ithaca.Application.Realtime.IRoomEventPublisher>();
+        await publisher.PublishAsync(roomId, Ithaca.Application.Realtime.RoomEvents.MemberJoined, new Ithaca.Application.Realtime.RoomMemberEvent(roomId, Guid.NewGuid()), Ct);
+
+        (await Task.WhenAny(afterCloseHost, Task.Delay(TimeSpan.FromSeconds(1), Ct))).ShouldNotBe(afterCloseHost);
+        (await Task.WhenAny(afterCloseGuest, Task.Delay(TimeSpan.FromSeconds(1), Ct))).ShouldNotBe(afterCloseGuest);
+    }
+
+    [Fact]
     public async Task FailedPublish_NeverFailsTheRequest()
     {
         await using var broken = _factory.WithWebHostBuilder(builder =>

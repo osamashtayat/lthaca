@@ -65,6 +65,7 @@ builder.Services.AddSignalR(options =>
         options.AddFilter<HubErrorLoggingFilter>();
     })
     .AddJsonProtocol(options => JsonSetup.Configure(options.PayloadSerializerOptions));
+builder.Services.AddSingleton<RoomConnectionRegistry>();
 builder.Services.AddSingleton<IRoomEventPublisher, SignalRRoomEventPublisher>();
 
 var app = builder.Build();
