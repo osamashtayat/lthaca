@@ -81,6 +81,7 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 | 422 | `mood.text_unavailable` | we couldn't read the mood text right now (the AI failed or the daily AI budget is spent) and no chips were tapped; nothing created. The screens say "mood text isn't available right now, pick a few moods instead" — BE-19 |
 | 429 | `rate.limited` | too many requests of this kind from one person (or, without a session, one IP address); the response has a `Retry-After` header in whole seconds — BE-19 (§2 as built below) |
 | 422 / 502 / 503 | `ai.refused` / `ai.invalid_output` / `ai.unavailable` | an AI call failed — exist (docs/ai.md); since BE-19 no endpoint returns them (mood text falls back, picks lose their reasons), only the catalog sync |
+| 501 | `server.not_implemented` | contract stub: the endpoint exists, its task hasn't landed (§10.4); today only `GET /api/taste/recommendations` and `POST /api/taste/dismissals` — BE-25a |
 | 503 | `tmdb.unavailable` | trailer lookup failed and nothing is cached — exists |
 | 503 | `health.database_unavailable` | readiness only (`GET /api/health/ready`, §1): the database can't be reached — BE-21 |
 
@@ -104,6 +105,10 @@ limit until it ends; refused requests don't count, every other answer does (also
 **As built (BE-17):** every endpoint is live, so the stub code (501 `server.not_implemented`), `ContractStub` and
 `[ContractStub]` are deleted. A later contract-first task that needs stubs again (ADR-0021) re-adds them with its first
 stub and lists the code here.
+
+**As built (BE-25a):** stubs are back for `GET /api/taste/recommendations` and `POST /api/taste/dismissals` (§12):
+501 `server.not_implemented` ("This part of Ithaca isn't ready yet") until BE-25; BE-25 deletes the plumbing again if
+nothing else is stubbed by then.
 
 ## 3. Shared shapes
 
@@ -596,6 +601,8 @@ screen; ready → the board). People without enough history can also **pick 10�
 | `POST /api/decks` with `source: "taste"` (§5) | user | `CreateDeckRequest`, `mood: null` | 201 `DeckDto` | 400, 401, 422 `taste.not_ready` |
 | `POST /api/rooms` with `mode: "taste"` (§6) | user (the host) | `CreateRoomRequest` | 201 `RoomDto` | 400, 401, 422 `taste.not_ready` |
 | `POST /api/taste/picks` | user | `TastePicksRequest` | 200 `TasteDto` (updated) | 400, 401, 404 `film.not_found` |
+| `GET /api/taste/recommendations?limit=20` | user | — | 200 `TasteRecommendationsDto` | 400, 401, 422 `taste.not_ready` |
+| `POST /api/taste/dismissals` | user | `DismissRecommendationRequest` | 204 (idempotent) | 400, 401, 404 `film.not_found` |
 | `PUT /api/rooms/{code}/taste` | member | `TastePicksRequest` | 200 `RoomMemberDto` (the caller, now ready) | 400, 401, 403 `room.not_member`, 404 `room.not_found` / `film.not_found`, 409 `room.invalid_state` / `room.closed` |
 
 ```ts
@@ -609,6 +616,16 @@ type TasteDto = {
 }
 type TasteGenreDto = { genre: string; percent: number }   // a catalog genre (as in FilmDto.genres); 1–100
 type TastePicksRequest = { tmdbIds: number[] }   // 10–20 distinct films from our catalog (ADR-0029)
+
+// ADR-0033: By taste recommends instead of dealing a deck.
+type TasteRecommendationsDto = { items: TasteRecommendationDto[] }   // best first; [] when no loved film has a vector yet
+type TasteRecommendationDto = {
+  film: FilmSummaryDto;
+  match: number;              // 1–99: closeness to the caller's taste, scaled across the films considered
+  because: FilmSummaryDto[];  // 1–2 films the caller loved or rated high nearest to this one ("Because you loved …")
+  onWatchlist: boolean;       // for the card's watchlist button
+}
+type DismissRecommendationRequest = { tmdbId: number }   // "Not for me"
 ```
 Rules (BE-14 built the first three rows; until then they answered 501, a code BE-17 removed, §2. The picker rows and
 the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stubs, BE-14c builds them):
@@ -634,9 +651,22 @@ the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stu
   - Fewer than 10, more than 20 or repeated ids → 400 `validation` (`errors.tmdbIds`); an id not in our catalog → 404
     `film.not_found`, nothing saved.
   - **Guest upgrade:** a guest's picks become likes in the user's library when they register or sign in (§4).
+- **Recommendations** (ADR-0033): the `limit` (1–50, default 20; else 400 `errors.limit`) films nearest to the caller's
+  `TasteProfile`, best first, never one they have seen, liked, rated or dismissed. `because` is 1–2 of the films behind
+  the profile with a positive weight, nearest to the recommended film. Only stored film vectors are compared: no AI call,
+  no rate limit beyond the global one. Not ready → 422 `taste.not_ready`. Actions on a card: watchlist and seen / loved
+  through §7, "Not for me" through `POST /api/taste/dismissals`.
+- **Dismissals:** the film is never recommended again and counts as a mild "less like this" in the profile; repeating it
+  is a 204; an id not in our catalog → 404 `film.not_found`. Deleted with the account.
+- **The solo taste deck** (`POST /api/decks` with `source: "taste"`) is **deprecated** (ADR-0033): it still works, the UI
+  no longer starts it; a later task removes it once nothing uses it (§10.3).
+- **Taste rooms** blend straight to a result (ADR-0033 decision 4); that contract change lands with BE-26.
 - Check order once built: input validation (400: `mood` with a taste deck, a blank room name) before readiness (422).
 - The board's "Because you loved …" lines under the first cards are not in this contract (no field yet); the first
   cards are simply the deck's first items.
+
+**As built (BE-25a):** the recommendation and dismissal rows are contract stubs: access (401) and input validation (400)
+answer as above, the use case answers 501 `server.not_implemented` until BE-25 (§10.4; BE-25a re-added the stub plumbing).
 
 **As built (BE-14):** the first three rows are live (the picker rows are BE-14b and BE-14c).
 - **Signals and counts:** `signalCount` = library rows liked (a seen + "loved it" swipe sets liked) or rated ≥ 3.5;
