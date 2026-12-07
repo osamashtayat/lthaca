@@ -3,6 +3,8 @@
 `TasteProfile` (taste vector) built from likes, ratings and imports; similarity search over `films.embedding`.
 
 - `TasteService.GetAsync` → `TasteDto` (readiness + taste receipt; api-contract.md §12). `TasteErrors.NotReady` (`taste.not_ready`).
+- `TasteService.RecommendationsAsync` / `DismissAsync` → the By taste list and "Not for me" (ADR-0033; contract stubs
+  until BE-25).
 - `TasteProfileReader`: collaborator for readiness (`Taste:SignalsNeeded`, `TasteOptions`) and profiles, used by
   `DeckService` (decks by taste), `RoomService` (host readiness) and `RoomDeckService` (the blended room deck).
 - `TasteReceipt`: pure receipt rules (`topGenres`, `notForYou`), unit-tested.

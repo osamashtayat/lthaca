@@ -9,7 +9,9 @@ Rules are in AGENTS.md §2; this page explains how to follow them. Copy the film
   `this.ToActionResult(result)` for a non-generic `Result` (204). Nothing else: no `if`, no mapping, no try/catch.
 - **Contract stubs** (BE-01 to BE-16, ADR-0021): endpoints whose task hadn't landed answered 501
   `server.not_implemented` through `ContractStub` and documented it with `[ContractStub]`. BE-17 deleted all three once
-  every endpoint was live; a later contract-first task that needs stubs re-adds them (api-contract.md §2, §10).
+  every endpoint was live; a later contract-first task that needs stubs re-adds them (api-contract.md §2, §10). BE-25a
+  re-added them for the taste recommendation rows (stub methods carry the CA1822 suppression with
+  `ContractStub.Justification`); the task that builds the last stub deletes them again.
 - **Rate limits** (BE-19): an action that signs in, joins, creates a deck or an import, or calls the AI carries
   `[EnableRateLimiting(RateLimitPolicies.X)]` and `[ProducesResponseType<ProblemDetails>(429)]`. The policies, their
   per-person / per-IP partitioning and the 429 `rate.limited` + `Retry-After` answer live in `Api/RateLimiting/`; the limits
