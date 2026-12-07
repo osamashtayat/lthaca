@@ -1,53 +1,186 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { renderHook } from '@testing-library/react'
+import { cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { describe, expect, it, vi } from 'vitest'
-import type { RoomEventHandlers } from '@/shared/realtime'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { spyRoomDeckSlice } from '@/mocks/overrides'
+import { server } from '@/mocks/server'
 import { queryKeys } from '@/shared/query'
+import type { RoomEventHandlers } from '@/shared/realtime'
+import type { Room, RoomDeckItem, RoomMember, RoomProgress } from '../types'
 
-const captured: { handlers: RoomEventHandlers; onSynced: () => void } = { handlers: {}, onSynced: () => undefined }
+const captured: { handlers: RoomEventHandlers; onSynced: (isReconnect: boolean) => void } = {
+  handlers: {},
+  onSynced: () => undefined,
+}
 vi.mock('@/shared/realtime', () => ({
-  useRoomHub: ({ handlers, onSynced }: { handlers: RoomEventHandlers; onSynced: () => void }) => {
+  useRoomHub: ({ handlers, onSynced }: { handlers: RoomEventHandlers; onSynced: (isReconnect: boolean) => void }) => {
     captured.handlers = handlers
     captured.onSynced = onSynced
     return { status: 'connected' }
   },
 }))
 
-import { useRoomLive } from './useRoomLive'
+import { COALESCE_MS, RECONNECT_JITTER_MS, useRoomLive } from './useRoomLive'
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+const host: RoomMember = {
+  id: 'm-host',
+  displayName: 'Lina',
+  kind: 'user',
+  isHost: true,
+  isReady: false,
+  joinedAt: '2026-11-16T18:00:00Z',
+}
+
+const guest: RoomMember = {
+  id: 'm-guest',
+  displayName: 'Omar',
+  kind: 'guest',
+  isHost: false,
+  isReady: false,
+  joinedAt: '2026-11-16T18:01:00Z',
+}
+
+const seededRoom: Room = {
+  id: 'r-1',
+  code: 'POP-428',
+  name: 'Friday Club',
+  mode: 'mood',
+  status: 'lobby',
+  startsAt: null,
+  createdAt: '2026-11-16T18:00:00Z',
+  deckSize: 0,
+  maxMembers: 8,
+  me: host,
+  members: [host],
+}
+
+const seededProgress: RoomProgress = {
+  status: 'swiping',
+  deckSize: 12,
+  members: [
+    { memberId: 'm-host', votedCount: 2 },
+    { memberId: 'm-guest', votedCount: 4 },
+  ],
+}
+
+function makeItem(position: number, swipe: RoomDeckItem['swipe'] = null): RoomDeckItem {
+  return {
+    id: `item-${position}`,
+    position,
+    swipe,
+    onWatchlist: false,
+    film: {
+      tmdbId: 500 + position,
+      title: `Film ${position}`,
+      releaseYear: 2021,
+      runtimeMinutes: 105,
+      posterPath: null,
+      backdropPath: null,
+      voteAverage: 7.4,
+      voteCount: 300,
+      originalLanguage: 'en',
+      overview: 'Overview',
+      genres: ['Thriller'],
+    },
+  }
+}
 
 describe('useRoomLive', () => {
-  it.each(['memberJoined', 'memberLeft', 'memberReady', 'roomStarted', 'roomMatched', 'roomClosed'] as const)(
-    'refetches the room itself on %s',
-    (event) => {
-      const client = new QueryClient()
-      const spy = vi.spyOn(client, 'invalidateQueries')
-      const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
-      renderHook(() => useRoomLive('pop-428', true), { wrapper })
-      captured.handlers[event]?.({})
-      expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.detail('POP-428'), exact: true })
-    },
-  )
-
-  it.each([
-    ['voteCast', queryKeys.rooms.progress('POP-428')],
-    ['deckExtended', queryKeys.rooms.deck('POP-428')],
-  ] as const)('refetches only the matching part on %s', (event, queryKey) => {
+  it('patches progress in memory on voteCast with 0 invalidations when cache is warm', () => {
     const client = new QueryClient()
+    client.setQueryData(queryKeys.rooms.progress('POP-428'), seededProgress)
     const spy = vi.spyOn(client, 'invalidateQueries')
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+
     renderHook(() => useRoomLive('pop-428', true), { wrapper })
-    captured.handlers[event]?.({})
-    expect(spy).toHaveBeenCalledWith({ queryKey })
+
+    captured.handlers.voteCast?.({ roomId: 'r-1', deckItemId: 'item-5', memberId: guest.id, votedCount: 5, deckSize: 12 })
+    expect(client.getQueryData<RoomProgress>(queryKeys.rooms.progress('POP-428'))?.members.find((m) => m.memberId === guest.id)?.votedCount).toBe(5)
+    expect(spy).not.toHaveBeenCalled()
   })
 
-  it('refetches every part of the room after a reconnect (events may have been missed)', () => {
+  it('fetches only fromPosition on deckExtended and merges without losing existing swipes', async () => {
+    const requestedFrom: (string | null)[] = []
+    server.use(spyRoomDeckSlice([makeItem(2), makeItem(3)], (from) => requestedFrom.push(from)))
+
+    const client = new QueryClient()
+    client.setQueryData(queryKeys.rooms.detail('POP-428'), { ...seededRoom, status: 'swiping', deckSize: 2 })
+    client.setQueryData(queryKeys.rooms.progress('POP-428'), { ...seededProgress, deckSize: 2 })
+    client.setQueryData(queryKeys.rooms.deck('POP-428'), [
+      makeItem(0, { direction: 'right', seenVerdict: null }),
+      makeItem(1, null),
+    ])
+    const spy = vi.spyOn(client, 'invalidateQueries')
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+
+    renderHook(() => useRoomLive('pop-428', true), { wrapper })
+    captured.handlers.deckExtended?.({ roomId: 'r-1', fromPosition: 2, deckSize: 4 })
+
+    await waitFor(() => {
+      expect(client.getQueryData<RoomDeckItem[]>(queryKeys.rooms.deck('POP-428'))).toHaveLength(4)
+    })
+    expect(requestedFrom).toEqual(['2'])
+    expect(client.getQueryData<RoomDeckItem[]>(queryKeys.rooms.deck('POP-428'))?.[0]?.swipe?.direction).toBe('right')
+    expect(client.getQueryData<RoomProgress>(queryKeys.rooms.progress('POP-428'))?.deckSize).toBe(4)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('coalesces lobby and lifecycle bursts into a single room invalidation', () => {
+    vi.useFakeTimers()
+    const client = new QueryClient()
+    const spy = vi.spyOn(client, 'invalidateQueries')
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+
+    renderHook(() => useRoomLive('pop-428', true), { wrapper })
+
+    captured.handlers.memberJoined?.({ roomId: 'r-1', memberId: guest.id, member: guest })
+    captured.handlers.memberReady?.({ roomId: 'r-1', memberId: host.id })
+    captured.handlers.memberReady?.({ roomId: 'r-1', memberId: guest.id })
+
+    expect(spy).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(COALESCE_MS)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.detail('POP-428'), exact: true })
+  })
+
+  it('coalesces repeated voteCast cache misses into a single progress invalidation', () => {
+    vi.useFakeTimers()
+    const client = new QueryClient()
+    client.setQueryData(queryKeys.rooms.progress('POP-428'), seededProgress)
+    const spy = vi.spyOn(client, 'invalidateQueries')
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+
+    renderHook(() => useRoomLive('pop-428', true), { wrapper })
+
+    captured.handlers.voteCast?.({ roomId: 'r-1', deckItemId: 'i-1', memberId: 'm-unknown', votedCount: 1, deckSize: 12 })
+    captured.handlers.voteCast?.({ roomId: 'r-1', deckItemId: 'i-2', memberId: 'm-unknown', votedCount: 2, deckSize: 12 })
+
+    expect(spy).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(COALESCE_MS)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.progress('POP-428') })
+  })
+
+  it('does not double-fetch on initial connect, and refetches with jitter on reconnect', () => {
+    vi.useFakeTimers()
     const client = new QueryClient()
     const spy = vi.spyOn(client, 'invalidateQueries')
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
     renderHook(() => useRoomLive('pop-428', true), { wrapper })
-    captured.onSynced()
+
+    captured.onSynced(false)
+    vi.advanceTimersByTime(RECONNECT_JITTER_MS)
+    expect(spy).not.toHaveBeenCalled()
+
+    captured.onSynced(true)
+    vi.advanceTimersByTime(RECONNECT_JITTER_MS)
+    expect(spy).toHaveBeenCalledTimes(1)
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.detail('POP-428') }) // no `exact`: deck, progress and result too
   })
 })

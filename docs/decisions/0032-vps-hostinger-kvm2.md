@@ -1,7 +1,7 @@
-# ADR-0031: VPS provider: Hostinger KVM 2 in Europe (OVHcloud VPS-2 not available)
+# ADR-0032: VPS provider: Hostinger KVM 2 in Europe (OVHcloud VPS-2 not available)
 
-- **Status:** Proposed (owner chose Hostinger KVM 2 on 2026-11-17; Accepted once the data centre, term and price below
-  are filled in from the order). Supersedes ADR-0030 §2 (the VPS provider) and the OVH-specific lines of its §4 and
+- **Status:** Proposed (owner chose Hostinger KVM 2 on 2026-11-17; Accepted once the billing term and price below are
+  filled in from the order; the rest was read from the Hostinger panel on 2026-12-07). Supersedes ADR-0030 §2 (the VPS provider) and the OVH-specific lines of its §4 and
   Consequences; the rest of ADR-0030 stands.
 - **Date:** 2026-11-17
 - **Decides:** the L1 provider (backlog, Launch decisions). Provisioning is OPS-07.
@@ -14,7 +14,7 @@ move user data out of the EU, so it was not considered. Waiting for OVH stock wa
 to go ahead with the runner-up from the OPS-06 comparison.
 
 Nothing in the app or the deployment depends on the provider: the Worker reaches the server through the `origin` DNS
-record, the stack is `docker-compose.prod.yml`, and `deploy/server/setup.sh` targets any Ubuntu 24.04 VPS.
+record, the stack is `docker-compose.prod.yml`, and `deploy/server/setup.sh` targets any Ubuntu 24.04 or later VPS.
 
 ## Decision
 - **Hostinger KVM 2**, in a **European data centre** (Germany preferred, so the latency assumptions of ADR-0030 hold;
@@ -25,12 +25,12 @@ record, the stack is `docker-compose.prod.yml`, and `deploy/server/setup.sh` tar
 
   | Item | Value |
   |---|---|
-  | Data centre | _to fill_ |
-  | vCores / RAM / disk as ordered | _to fill_ |
-  | Billing term and price (incl. VAT) | _to fill_ |
-  | Automatic backups included | _to fill_ (a second layer only; OPS-08 does the real backups) |
+  | Data centre | Germany, Düsseldorf |
+  | vCores / RAM / disk as ordered | 2 / 8 GB / 100 GB (8 TB monthly bandwidth) |
+  | Billing term and price (incl. VAT) | _to fill_ (first renewal 2026-12-17, auto-renewal on) |
+  | Automatic backups included | weekly snapshots (daily is a paid add-on, not taken); a second layer only, OPS-08 does the real backups |
 
-- **Operating system: plain Ubuntu 24.04** (no Docker, panel or app template). `setup.sh` installs Docker itself.
+- **Operating system: plain Ubuntu LTS**, 24.04 or later (no Docker, panel or app template); the server runs 26.04 LTS. `setup.sh` installs Docker itself.
 - **Hostinger's panel firewall stays off**: the server's own ufw and the Cloudflare-only rule (`setup.sh`,
   `cloudflare-firewall.sh`) are the one source of truth; two rule sets would disagree silently.
 - **Login:** Hostinger servers start with `root`. The runbook (docs/deployment.md step 2) first creates an admin user

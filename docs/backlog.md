@@ -833,31 +833,8 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
 - **Tests:** the Docker smoke test against the production compose file in CI.
 - **Owner decision (2026-11-16):** the repo parts land first (production compose file, Worker + test, Pages headers,
   server setup, deploy workflow, CI smoke, docs/deployment.md); the PR stays open until the owner has done the account
-  steps in docs/deployment.md and the acceptance has been checked on the live domain. Going live also needs BE-22 and
-  BE-23 (backend code, so not in this task).
-
-### BE-22 — Persist the Data Protection keys (issue #64) · `Todo`
-- **Objective:** sessions, antiforgery tokens and reset links survive restarts and deploys.
-- **Deps:** none (must be `Done` before OPS-07 goes live). **Modules:** `Ithaca.Infrastructure` (Identity/DI), a
-  migration, `docker-compose*.yml` only if a volume is chosen.
-- **Contract:** none. **Scope:** in: one of #64's options (recommended there: keys in PostgreSQL, so the OPS-08 dumps
-  cover them), application name `Ithaca`. Out: key encryption at rest (decide with OPS-08 if wanted).
-- **Acceptance:** sign in on the Docker stack, `docker compose restart api` (and a recreate), still signed in; a reset
-  link sent before the restart still works. **Tests:** a slice test that a cookie survives a new host on the same
-  database (or the volume), `Fixes #64`.
-
-### BE-23 — Real client IPs behind Cloudflare (issue #74) · `Todo`
-- **Objective:** per-IP rate limits see each user, not a Cloudflare address.
-- **Deps:** none (must be `Done` before OPS-07 goes live). **Modules:** `Ithaca.Api/RateLimiting`, `appsettings*.json`,
-  `docs/backend-conventions.md`.
-- **Contract:** none. **Scope:** in: production trusts Cloudflare's published ranges for `X-Forwarded-For` (the Worker
-  sets it from `CF-Connecting-IP`, ADR-0030 §1), kept current without a code change (config or a refreshed list);
-  development unchanged. Out: anything in the Worker (OPS-07).
-- **Acceptance:** two clients behind the Worker get separate limits; a spoofed `X-Forwarded-For` from outside
-  Cloudflare is ignored; the `X-Forwarded-For` the live origin actually receives through the Worker was logged once and
-  matches the design (Cloudflare may add its own hop to subrequests); the same holds for requests sent straight to
-  `origin.<domain>` (proxied, bypassing the Worker). **Tests:** `RateLimitSetup` tests for a Cloudflare range and an untrusted address,
-  `Fixes #74`.
+  steps in docs/deployment.md and the acceptance has been checked on the live domain. Going live also needs BE-23 (#64, done in PR #88)
+  and BE-24 (#74) (backend code, so not in this task).
 
 ### OPS-08 — Production data: backups, nightly sync, catalog size · `Todo`
 - **Objective:** user data survives a broken server; the catalog is fresh and big enough for good decks.
@@ -896,6 +873,17 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
   stopped; `docker compose ps` shows the api healthy.
 - **Tests:** options and scrubbing (a captured event has no cookies, body or email); readiness ok and unavailable;
   error-code mapping.
+
+### BE-22 — Taste decks reach films close to the taste, not only popular ones (ADR-0002) · `Done` (PR #89)
+- **Objective:** decks and rooms by taste deal films whose embeddings are nearest to the `TasteProfile`, as ADR-0002 planned,
+  instead of only re-ranking the most popular films. Owner request (2026-12-05).
+- **Deps:** BE-14. **Modules:** `Application/Decks` (`DeckDealer`), `Application/Common` (`IAppDbContext`),
+  `Infrastructure/Persistence` (`AppDbContext`).
+- **Scope:** in: with a taste profile, the candidate pool is the most popular eligible films **plus** the eligible films
+  nearest to the profile (pgvector `<=>`, the HNSW cosine index), same filters, then `DeckSampler` as today. Out: contract
+  changes, sampler weights, mood-only and "Just swipe" decks.
+- **Acceptance:** a taste deck can deal an eligible film outside the popular pool when it is the closest to the profile;
+  decks without taste are unchanged. **Tests:** slice test with the Fake embedding client.
 
 ### FE-21 — Sentry in the SPA and a crash screen (ADR-0028) · `Done` (PR #77)
 - **Objective:** errors on users' phones reach Sentry, and a crash shows a friendly screen instead of a blank page.
@@ -968,7 +956,7 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
   banner (only essential cookies are used; revisit if analytics are added, L8).
 - **Acceptance:** pages reachable from Welcome and the footer; deletion removes the account and signs out.
 
-### FE-18 — Link previews for shared rooms and films · `Todo`
+### FE-18 — Link previews for shared rooms and films · `Done` (site-wide tags, image and icons; per-room/film injection moved to the Worker in OPS-07, #84; `og:image` hardcodes `https://ithacamovies.com`, keep in sync with the domain)
 - **Objective:** a room link pasted into WhatsApp or iMessage shows a proper title and image.
 - **Deps:** OPS-06. **Modules:** `index.html`, an Open Graph image, (option B) the Worker.
 - **Scope:** in: site-wide Open Graph/Twitter tags and image, app icons and theme colour. Per-room or per-film previews
@@ -990,7 +978,7 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
 ### Launch decisions for the owner
 | Id | Decision | Recommendation |
 |---|---|---|
-| L1 | Where the API and database run | **Decided (2026-11-13): one VPS with Docker (db, migrate, api), behind Cloudflare.** Provider: **Hostinger KVM 2, EU data centre** (2026-11-17, ADR-0031; OVHcloud VPS-2 had no European stock). ADR-0030 |
+| L1 | Where the API and database run | **Decided (2026-11-13): one VPS with Docker (db, migrate, api), behind Cloudflare.** Provider: **Hostinger KVM 2, EU data centre** (2026-11-17, ADR-0032; OVHcloud VPS-2 had no European stock). ADR-0030 |
 | L2 | Where the site runs | **Decided (2026-11-13): Cloudflare Pages + a Worker routing `/api` and `/hubs` to the VPS (B1).** ADR-0030 |
 | L3 | Monthly AI budget (Anthropic + Voyage) | **Decided (2026-11-16): $25 per month.** BE-19 enforces a daily share of it (and falls back to the mood chips when it's reached or the AI fails); OPS-10 sets each provider's dashboard limit at or below it |
 | L4 | Email provider for password reset | **Decided (2026-11-15): Resend**, sending from a subdomain (e.g. `no-reply@mail.<domain>`), SPF/DKIM on Cloudflare DNS. Behind `IEmailSender`, so Postmark stays a one-class swap. The owner creates the account and key (user-secrets locally, `.env` on the VPS). Only BE-18 needs it; BE-18a doesn't |

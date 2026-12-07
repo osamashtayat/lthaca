@@ -1,7 +1,7 @@
 # Deployment (production)
 
 How Ithaca runs in production, how to set it up once, how every merge is deployed, and how to roll back. The decision
-is [ADR-0030](decisions/0030-hosting-pages-worker-vps.md) (provider: [ADR-0031](decisions/0031-vps-hostinger-kvm2.md)); the backlog task is OPS-07. Backups are OPS-08, monitoring
+is [ADR-0030](decisions/0030-hosting-pages-worker-vps.md) (provider: [ADR-0032](decisions/0032-vps-hostinger-kvm2.md)); the backlog task is OPS-07. Backups are OPS-08, monitoring
 OPS-09.
 
 ```
@@ -9,7 +9,7 @@ phone ──https──▶ Cloudflare ──┬── ithacamovies.com/*        
                               └── ithacamovies.com/api/*, /hubs/* ▶ Worker (deploy/cloudflare-worker)
                                          │ https, Full (strict)
                                          ▼
-                              origin.ithacamovies.com = Hostinger KVM 2, EU (ADR-0031), port 443 open to Cloudflare only
+                              origin.ithacamovies.com = Hostinger KVM 2, EU (ADR-0032), port 443 open to Cloudflare only
                               docker-compose.prod.yml: db (pgvector) → migrate (one-shot) → api (Kestrel, origin cert)
 ```
 
@@ -39,11 +39,11 @@ keys or passwords.
    Copy each box whole, from the `-----BEGIN` line to the `-----END` line. Keep both files on your computer until step
    3 puts them on the server, then delete the local copies.
 
-### 2. The VPS (Hostinger KVM 2, ADR-0031)
-1. In Hostinger's panel (VPS → OS & Panel) install **plain Ubuntu 24.04** (not a Docker, panel or app template). Set a
+### 2. The VPS (Hostinger KVM 2, ADR-0032)
+1. In Hostinger's panel (VPS → OS & Panel) install **plain Ubuntu LTS** (24.04 or later; ours runs 26.04; not a Docker, panel or app template). Set a
    strong root password (keep it in your password manager) and add your own SSH public key. **Don't add a firewall in
    Hostinger's panel** (Security → Firewall; a new VPS has none active, so usually there is nothing to do): `setup.sh`
-   sets up the server's own, and a second rule set could silently block Cloudflare (error 522) or SSH (ADR-0031).
+   sets up the server's own, and a second rule set could silently block Cloudflare (error 522) or SSH (ADR-0032).
 2. Hostinger starts with `root` only. Create your admin user `ithaca` once (the password it asks for is only for
    `sudo`; not `admin`, which Ubuntu already uses as a group name):
    ```bash
@@ -120,8 +120,9 @@ keys or passwords.
    | `VITE_SENTRY_DSN` | the `ithaca-frontend` DSN (public by design) |
 
 ### 6. Before real users: blockers
-- **BE-22 (issue #64):** Data Protection keys persisted. Without it every deploy signs everyone out and voids reset links.
-- **BE-23 (issue #74):** the API trusts Cloudflare's ranges for `X-Forwarded-For`. Without it all users share one rate
+- **BE-23 (issue #64), done (PR #88):** Data Protection keys persisted in PostgreSQL, so deploys don't sign everyone out
+  or void reset links.
+- **BE-24 (issue #74):** the API trusts Cloudflare's ranges for `X-Forwarded-For`. Without it all users share one rate
   limit.
 
 ## Every deploy
@@ -175,7 +176,7 @@ Steps 2–3 on the new server, restore the latest dump (OPS-08), change the `ori
 | `/api` goes through the Worker, not to Pages | `curl -s https://ithacamovies.com/api/health` returns `{"status":"ok"}` (JSON, not `index.html`) |
 | Sign-in works (Secure cookies, antiforgery) | sign up and sign in on a phone; in desktop devtools the `ithaca_session` and `XSRF-TOKEN` cookies are `Secure`, `SameSite=Lax` |
 | A room works across two phones | open a room on one phone, join from the link on another (mobile data, not the same Wi-Fi), vote to a match; both update live |
-| Per-IP limits see real clients (after BE-23) | two networks each get their own limit (e.g. failed sign-ins from one phone don't lock the other out) |
+| Per-IP limits see real clients (after BE-24) | two networks each get their own limit (e.g. failed sign-ins from one phone don't lock the other out) |
 | The VPS refuses direct traffic | from any machine: `curl -k --max-time 10 https://<vps-ip>/api/health` times out; `nc -vz <vps-ip> 5432` fails |
 | Site and API rollbacks rehearsed once | do one site rollback and one API rollback (Run workflow with the previous commit), then deploy `main` again |
 | Frontend errors show readable source lines in Sentry | in the browser console on the site run `setTimeout(() => { throw new Error('ithaca sentry check') })`; the event in `ithaca-frontend` shows the original `.tsx` lines |
@@ -191,7 +192,8 @@ Steps 2–3 on the new server, restore the latest dump (OPS-08), change the `ori
   bypass ufw by design.
 - **The deploy stops with "required variable … is missing":** `/opt/ithaca/.env` lacks a provider line; production
   never falls back to the Fake providers.
-- **Everyone signed out after a deploy:** BE-22 (#64) isn't deployed yet.
+- **Everyone signed out after a deploy:** the Data Protection keys aren't being read from the database (BE-23, #64);
+  check the API logs at startup for Data Protection warnings.
 - **A manual `docker compose` on the server fails or wants `ithaca/ithaca-api:local`:** the image names exist only in
   the deploy session. Set them first: `export ITHACA_REGISTRY=ghcr.io/osamashtayat ITHACA_TAG=$(cat DEPLOYED)` in
   `/opt/ithaca`.

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 
 namespace Ithaca.Domain.Rooms;
@@ -12,17 +13,12 @@ public static class RoomCode
 
     private const string Letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
-    public static string New() =>
-        string.Create(Length, 0, static (span, _) =>
-        {
-            for (var i = 0; i < 3; i++)
-            {
-                span[i] = Letters[RandomNumberGenerator.GetInt32(Letters.Length)];
-            }
-
-            span[3] = '-';
-            RandomNumberGenerator.GetInt32(100, 1000).TryFormat(span[4..], out _, provider: System.Globalization.CultureInfo.InvariantCulture);
-        });
+    public static string New()
+    {
+        var letters = RandomNumberGenerator.GetString(Letters, 3);
+        var number = RandomNumberGenerator.GetInt32(100, 1000);
+        return string.Create(CultureInfo.InvariantCulture, $"{letters}-{number}");
+    }
 
     /// <summary>The stored form of what someone typed or linked (<c>pop-428 </c> → <c>POP-428</c>); null when it can't be a code.</summary>
     public static string? Normalize(string? code)

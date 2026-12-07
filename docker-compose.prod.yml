@@ -81,7 +81,7 @@ services:
       Email__ApiKey: ${Email__ApiKey:-}
       Email__SiteUrl: ${Email__SiteUrl:-https://ithacamovies.com}
       CatalogSync__Enabled: ${CatalogSync__Enabled:-false}
-      CatalogSync__Pages: ${CatalogSync__Pages:-50}
+      CatalogSync__Pages: ${CatalogSync__Pages:-250}
       CatalogSync__EmbeddingBatchSize: ${CatalogSync__EmbeddingBatchSize:-100}
       Sentry__Dsn: ${Sentry__Dsn:-}
       # The release is the commit being deployed (ADR-0028).

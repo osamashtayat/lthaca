@@ -13,15 +13,25 @@ namespace Ithaca.Api.Hubs;
 /// Votes are HTTP (ADR-0015); clients refetch through the API when an event arrives.
 /// </summary>
 [AllowAnonymous]
-public sealed class RoomHub(RoomMembershipService membership) : Hub
+public sealed class RoomHub(RoomMembershipService membership, IRoomEventPublisher events) : Hub
 {
     /// <summary>Adds this connection to the room's group, members only. Fails with a <see cref="HubException"/> carrying the error code.</summary>
-    public async Task JoinRoom(string code) =>
-        await Groups.AddToGroupAsync(
-            Context.ConnectionId, RoomEvents.GroupFor((await membership.AuthorizeAsync(code, Context.ConnectionAborted)).OrThrowHubException()));
+    public async Task JoinRoom(string code)
+    {
+        var member = (await membership.AuthorizeAsync(code, Context.ConnectionAborted)).OrThrowHubException();
+        await events.JoinGroupAsync(Context.ConnectionId, member.RoomId, member.MemberId, Context.ConnectionAborted);
+    }
 
     /// <summary>Stops this connection's events from the room. Not leaving the room (that is <c>POST …/leave</c>).</summary>
-    public async Task LeaveRoom(string code) =>
-        await Groups.RemoveFromGroupAsync(
-            Context.ConnectionId, RoomEvents.GroupFor((await membership.FindRoomAsync(code, Context.ConnectionAborted)).OrThrowHubException()));
+    public async Task LeaveRoom(string code)
+    {
+        var roomId = (await membership.FindRoomAsync(code, Context.ConnectionAborted)).OrThrowHubException();
+        await events.LeaveGroupAsync(Context.ConnectionId, roomId, Context.ConnectionAborted);
+    }
+
+    public override Task OnDisconnectedAsync(Exception? exception)
+    {
+        events.UntrackConnection(Context.ConnectionId);
+        return base.OnDisconnectedAsync(exception);
+    }
 }

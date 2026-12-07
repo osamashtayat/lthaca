@@ -155,11 +155,14 @@ public sealed class ProfileService(
         foreach (var roomId in closed)
         {
             await events.PublishAsync(roomId, RoomEvents.RoomClosed, new RoomEvent(roomId), ct);
+            await events.ClearRoomAsync(roomId, ct);
         }
 
         foreach (var member in left)
         {
-            await events.PublishAsync(member.RoomId, RoomEvents.MemberLeft, member, ct);
+            await events.RemoveMemberAsync(member.RoomId, member.MemberId, ct);
+            var newHostMemberId = await access.FindHostIdAsync(member.RoomId, ct);
+            await events.PublishAsync(member.RoomId, RoomEvents.MemberLeft, new MemberLeftEvent(member.RoomId, member.MemberId, newHostMemberId), ct);
 
             // As when a member leaves (RoomService.LeaveAsync): without them, the rest may now agree or be done (BE-12).
             await referee.DecideIfDueAsync(member.RoomId, ct);

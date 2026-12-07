@@ -1,4 +1,5 @@
-/** Public surface of the rooms feature: the pages the route table mounts. */
+/** Public surface of the rooms feature: the pages and layout the route table mounts. */
+export { RoomLayout } from './pages/RoomLayout'
 export { RoomPage } from './pages/RoomPage'
 export { RoomsPage } from './pages/RoomsPage'
 export { RoomResultPage } from './pages/RoomResultPage'
