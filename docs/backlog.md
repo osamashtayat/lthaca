@@ -881,6 +881,27 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
 - **Acceptance:** a taste deck can deal an eligible film outside the popular pool when it is the closest to the profile;
   decks without taste are unchanged. **Tests:** slice test with the Fake embedding client.
 
+### BE-23 — Persist the Data Protection keys (issue #64) · `Done` (PR #88)
+- **Objective:** sessions, antiforgery tokens and reset links survive restarts and deploys.
+- **Deps:** none (needed before OPS-07 goes live). **Modules:** `Ithaca.Infrastructure` (Identity/DI), a migration.
+- **Contract:** none. **Scope:** in: keys in PostgreSQL (so the OPS-08 dumps cover them), application name `Ithaca`.
+  Out: key encryption at rest (decide with OPS-08 if wanted).
+- **Acceptance:** still signed in after an API restart or recreate; a reset link sent before it still works.
+  **Tests:** a cookie survives a new host on the same database.
+
+### BE-24 — Real client IPs behind Cloudflare (issue #74) · `In progress`
+- **Objective:** per-IP rate limits see each user, not a Cloudflare address.
+- **Deps:** none (needed before OPS-07 goes live). **Modules:** `Ithaca.Api/RateLimiting`, `appsettings.json`,
+  `docs/backend-conventions.md`.
+- **Contract:** none. **Scope:** in: the API trusts Cloudflare's published ranges for `X-Forwarded-For` (the Worker
+  sets it from `CF-Connecting-IP`, ADR-0030 §1), kept current by config, not code; development and the local Docker
+  stack unchanged. Out: anything in the Worker (OPS-07).
+- **Acceptance:** two clients behind the Worker get separate limits; a spoofed `X-Forwarded-For` is ignored, through
+  the Worker and when `origin.<domain>` is called directly (proxied, bypassing the Worker); the `X-Forwarded-For` the
+  live origin receives is checked once after the first deploy (OPS-07). **Tests:** client-IP resolution for a
+  Cloudflare peer, a Cloudflare hop added to the Worker's request, a spoof, an untrusted peer and local nginx,
+  `Fixes #74`.
+
 ### FE-21 — Sentry in the SPA and a crash screen (ADR-0028) · `Done` (PR #77)
 - **Objective:** errors on users' phones reach Sentry, and a crash shows a friendly screen instead of a blank page.
 - **Deps:** OPS-17. **Modules:** `src/main.tsx` or `src/app/` (Sentry init, error boundary, router error element),
