@@ -45,15 +45,51 @@ public sealed class RoomHubTests(PostgresFixture postgres) : IAsyncLifetime
         using var join = await guest.PostAsJsonAsync($"/api/rooms/{code}/join", new { displayName = "Omar" }, Ct);
         var guestMemberId = (await join.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("me").GetProperty("id").GetString();
 
+        var hostMemberId = room.GetProperty("me").GetProperty("id").GetString();
         var joinedPayload = await joined.WaitAsync(EventTimeout, Ct);
         joinedPayload.GetProperty("roomId").GetString().ShouldBe(room.GetProperty("id").GetString());
         joinedPayload.GetProperty("memberId").GetString().ShouldBe(guestMemberId);
+        var joinedMember = joinedPayload.GetProperty("member");
+        joinedMember.GetProperty("id").GetString().ShouldBe(guestMemberId);
+        joinedMember.GetProperty("displayName").GetString().ShouldBe("Omar");
+        joinedMember.GetProperty("kind").GetString().ShouldBe("guest");
+        joinedMember.GetProperty("isHost").GetBoolean().ShouldBeFalse();
+        joinedMember.GetProperty("isReady").GetBoolean().ShouldBeTrue();
+        joinedMember.TryGetProperty("joinedAt", out _).ShouldBeTrue();
 
         (await guest.PostAsync(new Uri($"/api/rooms/{code}/leave", UriKind.Relative), null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await left.WaitAsync(EventTimeout, Ct)).GetProperty("memberId").GetString().ShouldBe(guestMemberId);
+        var leftPayload = await left.WaitAsync(EventTimeout, Ct);
+        leftPayload.GetProperty("roomId").GetString().ShouldBe(room.GetProperty("id").GetString());
+        leftPayload.GetProperty("memberId").GetString().ShouldBe(guestMemberId);
+        leftPayload.GetProperty("newHostMemberId").GetString().ShouldBe(hostMemberId);
 
         (await host.PostAsync(new Uri($"/api/rooms/{code}/close", UriKind.Relative), null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await closed.WaitAsync(EventTimeout, Ct)).GetProperty("roomId").GetString().ShouldBe(room.GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task HostLeaves_PublishesNewHostMemberIdToRemainingMember()
+    {
+        using var host = await BrowserClient.RegisteredAsync(_factory, Ct);
+        var room = await RoomsEndpointTests.CreateAsync(host);
+        var roomId = room.GetProperty("id").GetString();
+        var hostMemberId = room.GetProperty("me").GetProperty("id").GetString();
+        var code = RoomsEndpointTests.Code(room);
+
+        using var guest = await BrowserClient.StartAsync(_factory, Ct);
+        using var join = await guest.PostAsJsonAsync($"/api/rooms/{code}/join", new { displayName = "Omar" }, Ct);
+        var guestMemberId = (await join.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("me").GetProperty("id").GetString();
+
+        await using var guestConnection = await ConnectAsync(guest);
+        await guestConnection.InvokeAsync("JoinRoom", code, Ct);
+        var left = Expect(guestConnection, "memberLeft");
+
+        (await host.PostAsync(new Uri($"/api/rooms/{code}/leave", UriKind.Relative), null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var leftPayload = await left.WaitAsync(EventTimeout, Ct);
+        leftPayload.GetProperty("roomId").GetString().ShouldBe(roomId);
+        leftPayload.GetProperty("memberId").GetString().ShouldBe(hostMemberId);
+        leftPayload.GetProperty("newHostMemberId").GetString().ShouldBe(guestMemberId);
     }
 
     [Fact]

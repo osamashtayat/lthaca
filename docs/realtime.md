@@ -1,7 +1,7 @@
 # Real-time: rooms and RoomHub
 
-One hub, `RoomHub` at **`/hubs/rooms`** (Ithaca.Api/Hubs), for group rooms. State lives in the database; the hub only
-pushes "something changed" hints and receives member actions that it forwards to services.
+One hub, `RoomHub` at **`/hubs/rooms`** (Ithaca.Api/Hubs), for group rooms. State lives in the database; the hub pushes
+small, room-public state deltas (ADR-0031) and receives member actions that it forwards to services.
 
 ## Contract
 `contracts/realtime-events.json` is the single list of server → client events. The backend mirrors it in
@@ -9,17 +9,19 @@ pushes "something changed" hints and receives member actions that it forwards to
 
 | Event | Payload | Client reaction |
 |---|---|---|
-| `memberJoined` | `{ roomId, memberId }` | refetch room members |
-| `memberLeft` | `{ roomId, memberId }` | refetch room members |
-| `memberReady` | `{ roomId, memberId }` | refetch the room (readiness, "2 OF 3 READY") |
-| `roomStarted` | `{ roomId }` | refetch the room; `swiping` → go to the room deck |
-| `voteCast` | `{ roomId, deckItemId }` | refetch progress (no vote values in the event) |
-| `deckExtended` | `{ roomId, fromPosition }` | refetch the deck from that position |
+| `memberJoined` | `{ roomId, memberId, member }` | patch room members (`member`: `RoomMemberDto`) |
+| `memberLeft` | `{ roomId, memberId, newHostMemberId }` | remove member; update host (`newHostMemberId` is null when no members remain) |
+| `memberReady` | `{ roomId, memberId }` | mark member ready ("2 OF 3 READY") |
+| `roomStarted` | `{ roomId, deckSize }` | mark room `swiping` with `deckSize` → go to the room deck |
+| `voteCast` | `{ roomId, deckItemId, memberId, votedCount, deckSize }` | patch voter progress and `deckSize` (no vote values in the event) |
+| `deckExtended` | `{ roomId, fromPosition, deckSize }` | update `deckSize` and fetch new cards from `fromPosition` |
 | `roomMatched` | `{ roomId, tmdbId }` | go to the result screen |
 | `roomClosed` | `{ roomId }` | leave the room screen |
 
-Payloads carry ids, never whole objects or other members' votes; the client fetches details through the API so
-authorization stays in one place. Group name per room: `RoomEvents.GroupFor(roomId)` → `room:<guid>`.
+Payloads carry **room-public** deltas only (ADR-0031) — never private or per-user data (no vote directions or verdicts,
+no `HardNos`, no `MoodQuery` text, no `onWatchlist`, no `swipe`, no caller-specific `Me`). Deck cards and private
+details stay on HTTP so authorization stays in one place, and group eviction ensures former members stop receiving
+broadcasts immediately. Group name per room: `RoomEvents.GroupFor(roomId)` → `room:<guid>`.
 
 ## Server rules
 - Auth (ADR-0012): users and guests both carry a cookie principal (a guest's is scoped to one room). The `JoinRoom(code)` hub
@@ -42,12 +44,16 @@ authorization stays in one place. Group name per room: `RoomEvents.GroupFor(room
 - Hub methods are thin: call one Application service, return. Group membership changes happen only after the service
   confirmed the member.
 - Services publish through `IRoomEventPublisher.PublishAsync(roomId, RoomEvents.X, payload, ct)` **after** `SaveChangesAsync`,
-  with the payload records `RoomMemberEvent` / `RoomEvent` (Application/Realtime). A failed publish must not fail the
-  request (clients refetch on reconnect): `SignalRRoomEventPublisher` is the one place that catches and logs it.
-- Built (BE-11): `memberReady` (first answer to the mood step only), `roomStarted`, `voteCast` (`VoteCastEvent`: room and
-  card ids, never a value; not for a retried or rejected vote), `deckExtended` (`DeckExtendedEvent`: first new position).
-- Built (BE-10): `JoinRoom`, `LeaveRoom`; `memberJoined` (a new or returning member, not a repeated join), `memberLeft`,
-  `roomClosed` (host close, or the last member leaving).
+  with the strongly-typed payload records in `Ithaca.Application/Realtime/RoomEvents.cs` (`MemberJoinedEvent`,
+  `MemberLeftEvent`, `RoomMemberEvent`, `RoomStartedEvent`, `RoomEvent`, `VoteCastEvent`, `DeckExtendedEvent`,
+  `RoomMatchedEvent`). A failed publish must not fail the request (clients refetch on reconnect):
+  `SignalRRoomEventPublisher` is the one place that catches and logs it.
+- Built (BE-11, ADR-0031): `memberReady` (first answer to the mood step only), `roomStarted` (`RoomStartedEvent`: initial
+  `deckSize`), `voteCast` (`VoteCastEvent`: room, card, voter, voter's `votedCount` and `deckSize`, never a vote value;
+  not for a retried or rejected vote), `deckExtended` (`DeckExtendedEvent`: first new position and new `deckSize`).
+- Built (BE-10, ADR-0031): `JoinRoom`, `LeaveRoom`; `memberJoined` (`MemberJoinedEvent` with the new/returning
+  `RoomMemberDto`; not for a repeated join), `memberLeft` (`MemberLeftEvent` with `newHostMemberId`, or `null` when no
+  members remain), `roomClosed` (host close, or the last member leaving).
 
 ## Client rules
 - `useRoomHub({ enabled, handlers })` is the only hub access. It opens one connection per mounted screen, auto-reconnects

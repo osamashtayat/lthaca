@@ -125,7 +125,7 @@ public sealed class RoomDeckService(
         var now = time.GetUtcNow();
         var deck = Deck.ForRoom(roomId, SourceOf(room.Mode), now);
         db.Decks.Add(deck);
-        await DealAsync(deck.Id, roomId, room.Mode, dealt: 0, Deck.BatchSize, now, ct);
+        var dealt = await DealAsync(deck.Id, roomId, room.Mode, dealt: 0, Deck.BatchSize, now, ct);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -135,7 +135,7 @@ public sealed class RoomDeckService(
             return RoomErrors.InvalidState; // a concurrent start dealt the room's deck first (one deck per room)
         }
 
-        await events.PublishAsync(roomId, RoomEvents.RoomStarted, new RoomEvent(roomId), ct);
+        await events.PublishAsync(roomId, RoomEvents.RoomStarted, new RoomStartedEvent(roomId, dealt.Count), ct);
         return await reader.RoomDtoAsync(roomId, memberId, ct);
     }
 
@@ -212,9 +212,11 @@ public sealed class RoomDeckService(
         var now = time.GetUtcNow();
         db.Votes.Add(Vote.Create(request.VoteId, item.Id, memberId, request.Direction, request.SeenVerdict, now));
         List<DeckItem> extension;
+        int votedCount;
+        int deckSize;
         for (var attempt = 1; ; attempt++)
         {
-            extension = await ExtendIfNearEndAsync(item.DeckId, roomId, room.Mode, memberId, now, ct);
+            (extension, votedCount, deckSize) = await ExtendIfNearEndAsync(item.DeckId, roomId, room.Mode, memberId, now, ct);
             try
             {
                 await db.SaveChangesAsync(ct);
@@ -241,10 +243,10 @@ public sealed class RoomDeckService(
             }
         }
 
-        await events.PublishAsync(roomId, RoomEvents.VoteCast, new VoteCastEvent(roomId, item.Id), ct);
+        await events.PublishAsync(roomId, RoomEvents.VoteCast, new VoteCastEvent(roomId, item.Id, memberId, votedCount, deckSize), ct);
         if (extension.Count > 0)
         {
-            await events.PublishAsync(roomId, RoomEvents.DeckExtended, new DeckExtendedEvent(roomId, extension.Min(i => i.Position)), ct);
+            await events.PublishAsync(roomId, RoomEvents.DeckExtended, new DeckExtendedEvent(roomId, extension.Min(i => i.Position), deckSize), ct);
         }
 
         await referee.DecideIfDueAsync(roomId, ct); // after the commit, so concurrent last votes are seen (BE-12, ADR-0026)
@@ -273,16 +275,17 @@ public sealed class RoomDeckService(
     /// Deals the next batch when the voter (counting the vote being saved) is <see cref="ExtendWhenLeft"/> or fewer cards from
     /// the end and the deck is under <see cref="Deck.RoomMaxItems"/>. Not saved here.
     /// </summary>
-    private async Task<List<DeckItem>> ExtendIfNearEndAsync(Guid deckId, Guid roomId, RoomMode mode, Guid memberId, DateTimeOffset now, CancellationToken ct)
+    private async Task<(List<DeckItem> Extension, int VotedCount, int DeckSize)> ExtendIfNearEndAsync(Guid deckId, Guid roomId, RoomMode mode, Guid memberId, DateTimeOffset now, CancellationToken ct)
     {
         var dealt = await db.DeckItems.CountAsync(i => i.DeckId == deckId, ct);
         var voted = await db.Votes.CountAsync(v => v.RoomMemberId == memberId, ct) + 1;
         if (dealt >= Deck.RoomMaxItems || dealt - voted > ExtendWhenLeft)
         {
-            return [];
+            return ([], voted, dealt);
         }
 
-        return await DealAsync(deckId, roomId, mode, dealt, Math.Min(Deck.BatchSize, Deck.RoomMaxItems - dealt), now, ct);
+        var extension = await DealAsync(deckId, roomId, mode, dealt, Math.Min(Deck.BatchSize, Deck.RoomMaxItems - dealt), now, ct);
+        return (extension, voted, dealt + extension.Count);
     }
 
     /// <summary>
