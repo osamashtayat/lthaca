@@ -15,6 +15,10 @@ export function useFinishRoom(code: string) {
     },
     onSuccess: (result) => {
       queryClient.setQueryData(queryKeys.rooms.result(key), result)
+      // POST /finish skips AI explanations (explain: false); invalidate so GET /result fetches pick reasons.
+      if (result.picks.some((pick) => pick.reason == null)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.rooms.result(key) })
+      }
       // Mark the cached room decided right away, so the result screen doesn't bounce back to the deck on a stale `swiping`.
       queryClient.setQueryData<Room>(queryKeys.rooms.detail(key), (room) => (room ? { ...room, status: 'result' } : room))
       void queryClient.invalidateQueries({ queryKey: queryKeys.rooms.detail(key), exact: true })

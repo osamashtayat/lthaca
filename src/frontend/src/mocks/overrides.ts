@@ -21,3 +21,10 @@ export const spyRoomDeckSlice = (
   })
 export const notReadyTasteDeck = () => http.post(apiPath('/api/decks'), () => problem(422, 'taste.not_ready'))
 export const importAlreadyRunning = () => http.post(apiPath('/api/imports'), () => problem(409, 'import.already_running'))
+export const roomResultWithoutReasons = (result: ResponseOf<'/api/rooms/{code}/result', 'get', 200>) =>
+  http.get(apiPath('/api/rooms/{code}/result'), () =>
+    HttpResponse.json<ResponseOf<'/api/rooms/{code}/result', 'get', 200>>({
+      ...result,
+      picks: result.picks.map((p) => ({ ...p, reason: null })),
+    }),
+  )
