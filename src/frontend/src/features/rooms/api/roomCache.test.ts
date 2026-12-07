@@ -1,48 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { Room, RoomDeckItem, RoomMember, RoomProgress } from '../types'
+import type { RoomDeckItem, RoomProgress } from '../types'
 import {
   applyLocalVoteToProgress,
-  applyMemberJoined,
-  applyMemberJoinedToProgress,
-  applyMemberLeft,
-  applyMemberLeftFromProgress,
-  applyMemberReady,
-  applyRoomStatus,
   applyVoteCast,
   mergeDeckSlice,
 } from './roomCache'
-
-const host: RoomMember = {
-  id: 'm-host',
-  displayName: 'Lina',
-  kind: 'user',
-  isHost: true,
-  isReady: false,
-  joinedAt: '2026-11-16T18:00:00Z',
-}
-
-const guest: RoomMember = {
-  id: 'm-guest',
-  displayName: 'Omar',
-  kind: 'guest',
-  isHost: false,
-  isReady: false,
-  joinedAt: '2026-11-16T18:01:00Z',
-}
-
-const baseRoom: Room = {
-  id: 'r-1',
-  code: 'POP-428',
-  name: 'Friday Club',
-  mode: 'mood',
-  status: 'lobby',
-  startsAt: null,
-  createdAt: '2026-11-16T18:00:00Z',
-  deckSize: 0,
-  maxMembers: 8,
-  me: host,
-  members: [host],
-}
 
 const baseProgress: RoomProgress = {
   status: 'swiping',
@@ -76,56 +38,6 @@ function makeDeckItem(position: number, swipe: RoomDeckItem['swipe'] = null): Ro
 }
 
 describe('roomCache', () => {
-  it('applies memberJoined to room and progress without duplicating', () => {
-    const { next, missed } = applyMemberJoined(baseRoom, { roomId: 'r-1', memberId: guest.id, member: guest })
-    expect(missed).toBe(false)
-    expect(next?.members.map((m) => m.id)).toEqual(['m-host', 'm-guest'])
-
-    const progress = applyMemberJoinedToProgress(baseProgress, { roomId: 'r-1', memberId: 'm-new', member: { ...guest, id: 'm-new' } })
-    expect(progress?.members).toHaveLength(3)
-    expect(progress?.members[2]).toEqual({ memberId: 'm-new', votedCount: 0 })
-  })
-
-  it('applies memberLeft and transfers host to newHostMemberId', () => {
-    const roomWithGuest: Room = { ...baseRoom, me: guest, members: [host, guest] }
-    const { next, missed } = applyMemberLeft(roomWithGuest, {
-      roomId: 'r-1',
-      memberId: 'm-host',
-      newHostMemberId: 'm-guest',
-    })
-    expect(missed).toBe(false)
-    expect(next?.members).toHaveLength(1)
-    expect(next?.members[0]?.isHost).toBe(true)
-    expect(next?.me.isHost).toBe(true)
-
-    const progress = applyMemberLeftFromProgress(baseProgress, {
-      roomId: 'r-1',
-      memberId: 'm-host',
-      newHostMemberId: 'm-guest',
-    })
-    expect(progress?.members.map((m) => m.memberId)).toEqual(['m-guest'])
-  })
-
-  it('applies memberReady and flags a miss when the member is unknown', () => {
-    const ok = applyMemberReady(baseRoom, { roomId: 'r-1', memberId: 'm-host' })
-    expect(ok.missed).toBe(false)
-    expect(ok.next?.me.isReady).toBe(true)
-    expect(ok.next?.members[0]?.isReady).toBe(true)
-
-    const unknown = applyMemberReady(baseRoom, { roomId: 'r-1', memberId: 'm-unknown' })
-    expect(unknown.missed).toBe(true)
-  })
-
-  it('applies room status and monotonic deckSize', () => {
-    const started = applyRoomStatus(baseRoom, 'swiping', 12)
-    expect(started.missed).toBe(false)
-    expect(started.next?.status).toBe('swiping')
-    expect(started.next?.deckSize).toBe(12)
-
-    const staleSize = applyRoomStatus(started.next, 'swiping', 6)
-    expect(staleSize.next?.deckSize).toBe(12)
-  })
-
   it('applies voteCast monotonically and flags a miss for an unknown voter', () => {
     const newer = applyVoteCast(baseProgress, {
       roomId: 'r-1',

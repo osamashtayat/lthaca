@@ -8,26 +8,21 @@ import type { Room, RoomDeckItem, RoomProgress } from '../types'
 import {
   applyDeckSizeToProgress,
   applyDeckSizeToRoom,
-  applyMemberJoined,
-  applyMemberJoinedToProgress,
-  applyMemberLeft,
-  applyMemberLeftFromProgress,
-  applyMemberReady,
-  applyRoomStatus,
   applyVoteCast,
   mergeDeckSlice,
-  type PatchResult,
 } from './roomCache'
 
-export const FALLBACK_DEBOUNCE_MS = 250
+export const COALESCE_MS = 200
 
-type FallbackTarget = 'room' | 'progress' | 'deck'
+type InvalidateTarget = 'room' | 'progress' | 'deck'
 
 /**
- * Keeps a room screen live (docs/realtime.md → Client rules, ADR-0031): joins the room's hub group and patches
- * TanStack Query's cache directly from room-public event payloads (0 HTTP refetches on warm cache). Falls back to
- * a coalesced invalidation on cache miss, fetches only the new slice on `deckExtended`, and refetches all room
- * queries on sync/reconnect.
+ * Keeps a room screen live (docs/realtime.md → Client rules, ADR-0031):
+ * - Hot path (`voteCast`, `deckExtended`): patches progress in memory (0 HTTP per vote) and fetches only the new
+ *   deck slice (`?fromPosition=N`) so swiping never triggers an O(N^2) refetch storm.
+ * - Cold path (lobby & lifecycle events): coalesced 200ms refetch so the server stays the single source of truth
+ *   for membership, host handoff and status while bursts collapse into a single `GET /rooms/{code}`.
+ * - Sync/reconnect: refetches every room query in case events were missed.
  */
 export function useRoomLive(code: string, enabled: boolean) {
   const queryClient = useQueryClient()
@@ -36,7 +31,7 @@ export function useRoomLive(code: string, enabled: boolean) {
   const progressKey = queryKeys.rooms.progress(key)
   const deckKey = queryKeys.rooms.deck(key)
 
-  const timersRef = useRef<Partial<Record<FallbackTarget, ReturnType<typeof setTimeout>>>>({})
+  const timersRef = useRef<Partial<Record<InvalidateTarget, ReturnType<typeof setTimeout>>>>({})
   const inFlightFromRef = useRef<number | null>(null)
   const unmountedRef = useRef(false)
 
@@ -52,7 +47,7 @@ export function useRoomLive(code: string, enabled: boolean) {
     }
   }, [])
 
-  const scheduleFallback = (target: FallbackTarget) => {
+  const scheduleInvalidate = (target: InvalidateTarget) => {
     if (unmountedRef.current || timersRef.current[target] !== undefined) return
     timersRef.current[target] = setTimeout(() => {
       delete timersRef.current[target]
@@ -60,27 +55,7 @@ export function useRoomLive(code: string, enabled: boolean) {
       if (target === 'room') void queryClient.invalidateQueries({ queryKey: roomKey, exact: true })
       else if (target === 'progress') void queryClient.invalidateQueries({ queryKey: progressKey })
       else void queryClient.invalidateQueries({ queryKey: deckKey })
-    }, FALLBACK_DEBOUNCE_MS)
-  }
-
-  const patchRoom = (updater: (room: Room | undefined) => PatchResult<Room>) => {
-    let missed = false
-    queryClient.setQueryData<Room>(roomKey, (prev) => {
-      const res = updater(prev)
-      missed = res.missed
-      return res.next
-    })
-    if (missed) scheduleFallback('room')
-  }
-
-  const patchProgress = (updater: (progress: RoomProgress | undefined) => PatchResult<RoomProgress>) => {
-    let missed = false
-    queryClient.setQueryData<RoomProgress>(progressKey, (prev) => {
-      const res = updater(prev)
-      missed = res.missed
-      return res.next
-    })
-    if (missed) scheduleFallback('progress')
+    }, COALESCE_MS)
   }
 
   const fetchDeckExtension = (fromPosition: number, deckSize: number) => {
@@ -100,43 +75,36 @@ export function useRoomLive(code: string, enabled: boolean) {
         queryClient.setQueryData<RoomDeckItem[]>(deckKey, (prev) => mergeDeckSlice(prev, incoming))
       })
       .catch(() => {
-        scheduleFallback('deck')
+        scheduleInvalidate('deck')
       })
       .finally(() => {
         if (inFlightFromRef.current === fromPosition) inFlightFromRef.current = null
       })
   }
 
+  const refetchRoom = () => scheduleInvalidate('room')
   // After a (re)connect events may have been missed: everything for this room (no `exact`).
   const refetchAll = () => void queryClient.invalidateQueries({ queryKey: roomKey })
 
   const handlers: RoomEventHandlers = {
-    memberJoined: (payload) => {
-      patchRoom((prev) => applyMemberJoined(prev, payload))
-      queryClient.setQueryData<RoomProgress>(progressKey, (prev) => applyMemberJoinedToProgress(prev, payload))
-    },
-    memberLeft: (payload) => {
-      patchRoom((prev) => applyMemberLeft(prev, payload))
-      queryClient.setQueryData<RoomProgress>(progressKey, (prev) => applyMemberLeftFromProgress(prev, payload))
-    },
-    memberReady: (payload) => {
-      patchRoom((prev) => applyMemberReady(prev, payload))
-    },
-    roomStarted: (payload) => {
-      patchRoom((prev) => applyRoomStatus(prev, 'swiping', payload.deckSize))
-    },
+    memberJoined: refetchRoom,
+    memberLeft: refetchRoom,
+    memberReady: refetchRoom,
+    roomStarted: refetchRoom,
     voteCast: (payload) => {
-      patchProgress((prev) => applyVoteCast(prev, payload))
+      let missed = false
+      queryClient.setQueryData<RoomProgress>(progressKey, (prev) => {
+        const res = applyVoteCast(prev, payload)
+        missed = res.missed
+        return res.next
+      })
+      if (missed) scheduleInvalidate('progress')
     },
     deckExtended: (payload) => {
       fetchDeckExtension(payload.fromPosition, payload.deckSize)
     },
-    roomMatched: () => {
-      patchRoom((prev) => applyRoomStatus(prev, 'result'))
-    },
-    roomClosed: () => {
-      patchRoom((prev) => applyRoomStatus(prev, 'closed'))
-    },
+    roomMatched: refetchRoom,
+    roomClosed: refetchRoom,
   }
 
   return useRoomHub({ enabled, room: key, handlers, onSynced: refetchAll })

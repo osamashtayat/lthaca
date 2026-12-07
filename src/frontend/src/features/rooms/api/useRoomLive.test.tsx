@@ -18,7 +18,7 @@ vi.mock('@/shared/realtime', () => ({
   },
 }))
 
-import { FALLBACK_DEBOUNCE_MS, useRoomLive } from './useRoomLive'
+import { COALESCE_MS, useRoomLive } from './useRoomLive'
 
 afterEach(() => {
   cleanup()
@@ -89,37 +89,16 @@ function makeItem(position: number, swipe: RoomDeckItem['swipe'] = null): RoomDe
 }
 
 describe('useRoomLive', () => {
-  it('patches room and progress caches in memory with 0 invalidations when cache is warm', () => {
+  it('patches progress in memory on voteCast with 0 invalidations when cache is warm', () => {
     const client = new QueryClient()
-    client.setQueryData(queryKeys.rooms.detail('POP-428'), seededRoom)
     client.setQueryData(queryKeys.rooms.progress('POP-428'), seededProgress)
     const spy = vi.spyOn(client, 'invalidateQueries')
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
 
     renderHook(() => useRoomLive('pop-428', true), { wrapper })
 
-    captured.handlers.memberJoined?.({ roomId: 'r-1', memberId: guest.id, member: guest })
-    expect(client.getQueryData<Room>(queryKeys.rooms.detail('POP-428'))?.members).toHaveLength(2)
-
-    captured.handlers.memberReady?.({ roomId: 'r-1', memberId: guest.id })
-    expect(client.getQueryData<Room>(queryKeys.rooms.detail('POP-428'))?.members.find((m) => m.id === guest.id)?.isReady).toBe(true)
-
-    captured.handlers.roomStarted?.({ roomId: 'r-1', deckSize: 12 })
-    expect(client.getQueryData<Room>(queryKeys.rooms.detail('POP-428'))?.status).toBe('swiping')
-    expect(client.getQueryData<Room>(queryKeys.rooms.detail('POP-428'))?.deckSize).toBe(12)
-
     captured.handlers.voteCast?.({ roomId: 'r-1', deckItemId: 'item-5', memberId: guest.id, votedCount: 5, deckSize: 12 })
     expect(client.getQueryData<RoomProgress>(queryKeys.rooms.progress('POP-428'))?.members.find((m) => m.memberId === guest.id)?.votedCount).toBe(5)
-
-    captured.handlers.memberLeft?.({ roomId: 'r-1', memberId: guest.id, newHostMemberId: host.id })
-    expect(client.getQueryData<Room>(queryKeys.rooms.detail('POP-428'))?.members).toHaveLength(1)
-
-    captured.handlers.roomMatched?.({ roomId: 'r-1', tmdbId: 550 })
-    expect(client.getQueryData<Room>(queryKeys.rooms.detail('POP-428'))?.status).toBe('result')
-
-    captured.handlers.roomClosed?.({ roomId: 'r-1' })
-    expect(client.getQueryData<Room>(queryKeys.rooms.detail('POP-428'))?.status).toBe('closed')
-
     expect(spy).not.toHaveBeenCalled()
   })
 
@@ -149,7 +128,25 @@ describe('useRoomLive', () => {
     expect(spy).not.toHaveBeenCalled()
   })
 
-  it('coalesces repeated cache misses into a single debounced invalidation', () => {
+  it('coalesces lobby and lifecycle bursts into a single room invalidation', () => {
+    vi.useFakeTimers()
+    const client = new QueryClient()
+    const spy = vi.spyOn(client, 'invalidateQueries')
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+
+    renderHook(() => useRoomLive('pop-428', true), { wrapper })
+
+    captured.handlers.memberJoined?.({ roomId: 'r-1', memberId: guest.id, member: guest })
+    captured.handlers.memberReady?.({ roomId: 'r-1', memberId: host.id })
+    captured.handlers.memberReady?.({ roomId: 'r-1', memberId: guest.id })
+
+    expect(spy).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(COALESCE_MS)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.detail('POP-428'), exact: true })
+  })
+
+  it('coalesces repeated voteCast cache misses into a single progress invalidation', () => {
     vi.useFakeTimers()
     const client = new QueryClient()
     client.setQueryData(queryKeys.rooms.progress('POP-428'), seededProgress)
@@ -158,13 +155,11 @@ describe('useRoomLive', () => {
 
     renderHook(() => useRoomLive('pop-428', true), { wrapper })
 
-    // Three votes from an unknown member in rapid succession → 1 fallback refetch.
     captured.handlers.voteCast?.({ roomId: 'r-1', deckItemId: 'i-1', memberId: 'm-unknown', votedCount: 1, deckSize: 12 })
     captured.handlers.voteCast?.({ roomId: 'r-1', deckItemId: 'i-2', memberId: 'm-unknown', votedCount: 2, deckSize: 12 })
-    captured.handlers.voteCast?.({ roomId: 'r-1', deckItemId: 'i-3', memberId: 'm-unknown', votedCount: 3, deckSize: 12 })
 
     expect(spy).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(FALLBACK_DEBOUNCE_MS)
+    vi.advanceTimersByTime(COALESCE_MS)
     expect(spy).toHaveBeenCalledTimes(1)
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.progress('POP-428') })
   })

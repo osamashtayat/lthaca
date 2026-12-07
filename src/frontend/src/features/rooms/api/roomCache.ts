@@ -1,94 +1,15 @@
 import type { RoomEventPayloads } from '@/shared/realtime'
-import type { Room, RoomDeckItem, RoomMember, RoomProgress } from '../types'
+import type { Room, RoomDeckItem, RoomProgress } from '../types'
 
 export type PatchResult<T> = {
   next: T | undefined
   missed: boolean
 }
 
-function sortMembers(members: RoomMember[]): RoomMember[] {
-  return [...members].sort((a, b) => {
-    if (a.isHost !== b.isHost) return a.isHost ? -1 : 1
-    return a.joinedAt.localeCompare(b.joinedAt)
-  })
-}
-
-export function applyMemberJoined(
-  room: Room | undefined,
-  payload: RoomEventPayloads['memberJoined'],
-): PatchResult<Room> {
-  if (!room) return { next: undefined, missed: true }
-  const exists = room.members.some((m) => m.id === payload.member.id)
-  const raw = exists
-    ? room.members.map((m) => (m.id === payload.member.id ? payload.member : m))
-    : [...room.members, payload.member]
-  const members = sortMembers(raw)
-  const me = room.me.id === payload.member.id ? payload.member : room.me
-  return { next: { ...room, me, members }, missed: false }
-}
-
-export function applyMemberJoinedToProgress(
-  progress: RoomProgress | undefined,
-  payload: RoomEventPayloads['memberJoined'],
-): RoomProgress | undefined {
-  if (!progress) return undefined
-  if (progress.members.some((m) => m.memberId === payload.memberId)) return progress
-  return {
-    ...progress,
-    members: [...progress.members, { memberId: payload.memberId, votedCount: 0 }],
-  }
-}
-
-export function applyMemberLeft(
-  room: Room | undefined,
-  payload: RoomEventPayloads['memberLeft'],
-): PatchResult<Room> {
-  if (!room) return { next: undefined, missed: true }
-  const members = room.members
-    .filter((m) => m.id !== payload.memberId)
-    .map((m) => ({ ...m, isHost: m.id === payload.newHostMemberId }))
-  const me = { ...room.me, isHost: room.me.id === payload.newHostMemberId }
-  return { next: { ...room, me, members }, missed: false }
-}
-
-export function applyMemberLeftFromProgress(
-  progress: RoomProgress | undefined,
-  payload: RoomEventPayloads['memberLeft'],
-): RoomProgress | undefined {
-  if (!progress) return undefined
-  return {
-    ...progress,
-    members: progress.members.filter((m) => m.memberId !== payload.memberId),
-  }
-}
-
-export function applyMemberReady(
-  room: Room | undefined,
-  payload: RoomEventPayloads['memberReady'],
-): PatchResult<Room> {
-  if (!room) return { next: undefined, missed: true }
-  if (!room.members.some((m) => m.id === payload.memberId)) return { next: room, missed: true }
-  const members = room.members.map((m) => (m.id === payload.memberId ? { ...m, isReady: true } : m))
-  const me = room.me.id === payload.memberId ? { ...room.me, isReady: true } : room.me
-  return { next: { ...room, me, members }, missed: false }
-}
-
-export function applyRoomStatus(
-  room: Room | undefined,
-  status: Room['status'],
-  deckSize?: number,
-): PatchResult<Room> {
-  if (!room) return { next: undefined, missed: true }
-  return {
-    next: {
-      ...room,
-      status,
-      deckSize: deckSize !== undefined ? Math.max(room.deckSize, deckSize) : room.deckSize,
-    },
-    missed: false,
-  }
-}
-
+/**
+ * Patches `progress` from a `voteCast` event using monotonic `Math.max` guards so out-of-order events can never
+ * roll counts backwards. Flags `missed` when the cache is empty or the voter isn't known yet.
+ */
 export function applyVoteCast(
   progress: RoomProgress | undefined,
   payload: RoomEventPayloads['voteCast'],
@@ -104,6 +25,7 @@ export function applyVoteCast(
   return { next: { ...progress, deckSize, members }, missed: false }
 }
 
+/** Bumps the caller's own `votedCount` locally after `POST …/votes` succeeds (capped at `deckSize`). */
 export function applyLocalVoteToProgress(
   progress: RoomProgress | undefined,
   memberId: string | undefined,
