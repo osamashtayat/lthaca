@@ -83,6 +83,10 @@ keys or passwords.
    Then delete the local `origin.key`.
 2. Create `/opt/ithaca/.env` from `deploy/server/production.env.example` with the real values
    (`sudo -u deploy nano /opt/ithaca/.env`, then `sudo chmod 600 /opt/ithaca/.env`).
+3. The **edge key** (BE-24): the secret our Worker sends with each visitor's IP, so per-IP rate limits see real users
+   and no other Cloudflare customer can pick an address. Generate it once on your computer (`openssl rand -hex 32`),
+   put it in `.env` as `RateLimits__EdgeProxyKey`, and the same value in GitHub as `EDGE_PROXY_KEY` (step 5). The
+   deploy gives it to the Worker. To rotate: change both, then deploy.
 
 ### 4. DNS and the Pages project
 1. DNS: an **A record `origin` → the VPS IPv4, Proxied** (orange cloud). This is the Worker's `ORIGIN`
@@ -106,6 +110,7 @@ keys or passwords.
    | `DEPLOY_SSH_KEY` | environment `production` | the private half of `ithaca-deploy` |
    | `CLOUDFLARE_API_TOKEN` | environment `production` | API token with Account › Cloudflare Pages: Edit, Account › Workers Scripts: Edit, Zone `ithacamovies.com` › Workers Routes: Edit **and** Zone › Zone: Read (wrangler looks the zone up by name) |
    | `SENTRY_AUTH_TOKEN` | environment `production` | a Sentry organization token (`osama-vz`) for source-map uploads |
+   | `EDGE_PROXY_KEY` | environment `production` | the edge key from step 3.3 (the same value as `RateLimits__EdgeProxyKey` in the server's `.env`) |
    | `CLOUDFLARE_PAGES_TOKEN` | environment `preview` | a second API token with Account › Cloudflare Pages: Edit only (it could still publish to Pages' production branch, so PR authors must be trusted collaborators) |
 
 4. **Variables** (repository variables, not secret; the deploy is skipped until they exist):
@@ -122,8 +127,8 @@ keys or passwords.
 ### 6. Before real users: blockers
 - **BE-23 (issue #64), done (PR #88):** Data Protection keys persisted in PostgreSQL, so deploys don't sign everyone out
   or void reset links.
-- **BE-24 (issue #74):** the API trusts Cloudflare's ranges for `X-Forwarded-For`. Without it all users share one rate
-  limit.
+- **BE-24 (issue #74):** the API takes the client IP only from our Worker, which proves itself with the edge key
+  (step 3.3). Without it all users share one rate limit.
 
 ## Every deploy
 

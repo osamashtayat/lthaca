@@ -182,6 +182,12 @@ jobs:
       - name: Worker test
         working-directory: deploy/cloudflare-worker
         run: node --test
+      - name: Edge key present
+        env:
+          EDGE_PROXY_KEY: ${{ secrets.EDGE_PROXY_KEY }}
+        run: |
+          # The Worker refuses to forward without it, and the API needs the same value in /opt/ithaca/.env (BE-24).
+          [ "${#EDGE_PROXY_KEY}" -ge 32 ] || { echo "::error::Set the EDGE_PROXY_KEY secret (32+ characters) in the production environment"; exit 1; }
 
       # ---- API (VPS) ----
       - name: SSH key and host key
@@ -218,6 +224,12 @@ jobs:
       - name: "Worker: wrangler deploy"
         working-directory: deploy/cloudflare-worker
         run: npx --yes "$WRANGLER" deploy --message "$SHA"
+      - name: "Worker: edge key secret"
+        working-directory: deploy/cloudflare-worker
+        env:
+          EDGE_PROXY_KEY: ${{ secrets.EDGE_PROXY_KEY }}
+        # Kept across deploys; set again so a rotated GitHub secret reaches the Worker. Read from stdin, never echoed.
+        run: printf '%s' "$EDGE_PROXY_KEY" | npx --yes "$WRANGLER" secret put EDGE_KEY
 
       # ---- Site (Pages) ----
       - uses: actions/download-artifact@v4

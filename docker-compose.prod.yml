@@ -84,6 +84,8 @@ services:
       CatalogSync__Pages: ${CatalogSync__Pages:-250}
       CatalogSync__EmbeddingBatchSize: ${CatalogSync__EmbeddingBatchSize:-100}
       Sentry__Dsn: ${Sentry__Dsn:-}
+      # The secret our Worker sends with the client IP (BE-24); the same value as the Worker's EDGE_KEY.
+      RateLimits__EdgeProxyKey: ${RateLimits__EdgeProxyKey:?Set RateLimits__EdgeProxyKey in .env}
       # The release is the commit being deployed (ADR-0028).
       Sentry__Release: ithaca-server@${ITHACA_TAG:-local}
     volumes:

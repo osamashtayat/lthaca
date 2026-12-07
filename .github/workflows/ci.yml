@@ -166,6 +166,7 @@ jobs:
       Tmdb__Client: Fake
       Wikidata__Client: Fake
       Email__Provider: Fake
+      RateLimits__EdgeProxyKey: ci-only-not-a-secret-0123456789abcdef
     steps:
       - uses: actions/checkout@v4
 
