@@ -27,9 +27,12 @@ internal sealed partial class CatalogSyncJob(
             return;
         }
 
+        // A start after a missed run catches up shortly instead of waiting for the next scheduled time.
+        TimeSpan? catchUp = await IsOverdueAsync(stoppingToken) ? CatchUpDelay : null;
         while (!stoppingToken.IsCancellationRequested)
         {
-            await Task.Delay(DelayUntilNextRun(time.GetUtcNow(), options.Value.RunAtUtc), time, stoppingToken);
+            await Task.Delay(catchUp ?? DelayUntilNextRun(time.GetUtcNow(), options.Value.RunAtUtc), time, stoppingToken);
+            catchUp = null;
             var checkIn = SentrySdk.CaptureCheckIn(MonitorSlug, CheckInStatus.InProgress, configureMonitorOptions: monitor => Describe(monitor, options.Value.RunAtUtc));
             var succeeded = false;
             try
@@ -58,6 +61,29 @@ internal sealed partial class CatalogSyncJob(
         }
     }
 
+    /// <summary>How long a catch-up run waits after startup, so a deploy settles first.</summary>
+    internal static readonly TimeSpan CatchUpDelay = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Asks <see cref="CatalogSyncService.IsOverdueAsync"/> once. If the database can't answer (it may still be starting),
+    /// the job doesn't catch up and keeps its normal schedule; it never stops the host.
+    /// </summary>
+    private async Task<bool> IsOverdueAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            return await scope.ServiceProvider.GetRequiredService<CatalogSyncService>().IsOverdueAsync(stoppingToken);
+        }
+#pragma warning disable CA1031 // A failed check only means no catch-up; the nightly schedule still runs.
+        catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            LogOverdueCheckFailed(logger, e);
+            return false;
+        }
+    }
+
     /// <summary>The monitor Sentry creates or updates from the first check-in: daily at the configured UTC time.</summary>
     internal static void Describe(SentryMonitorOptions monitor, TimeOnly runAtUtc)
     {
@@ -79,6 +105,9 @@ internal sealed partial class CatalogSyncJob(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Catalog sync job is disabled (CatalogSync:Enabled=false)")]
     private static partial void LogDisabled(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not check for a missed catalog sync; waiting for the next scheduled run")]
+    private static partial void LogOverdueCheckFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Catalog sync finished: {Report}")]
     private static partial void LogFinished(ILogger logger, CatalogSyncReport report);

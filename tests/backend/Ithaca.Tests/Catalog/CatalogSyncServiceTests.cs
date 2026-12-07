@@ -33,6 +33,32 @@ public sealed class CatalogSyncServiceTests(PostgresFixture postgres)
         (await db.Films.AnyAsync(f => f.TmdbId == 424242, TestContext.Current.CancellationToken)).ShouldBeFalse("older than the 6-month TMDB cache limit");
     }
 
+    [Theory]
+    [InlineData(null, "2026-11-12T10:00:00Z", true)] // empty catalog: catch up
+    [InlineData("2026-11-12T03:20:00Z", "2026-11-12T10:00:00Z", false)] // today's run happened
+    [InlineData("2026-11-11T03:20:00Z", "2026-11-12T10:00:00Z", true)] // today's 03:00 was missed
+    [InlineData("2026-11-11T03:20:00Z", "2026-11-12T02:00:00Z", false)] // before 03:00: yesterday's run counts
+    [InlineData("2026-11-10T03:20:00Z", "2026-11-12T02:00:00Z", true)] // before 03:00, and yesterday's was missed
+    public void IsOverdue_WhenNothingSyncedSinceTheLastScheduledTime(string? lastSynced, string now, bool expected) =>
+        CatalogSyncService.IsOverdue(
+                lastSynced is null ? null : DateTimeOffset.Parse(lastSynced, System.Globalization.CultureInfo.InvariantCulture),
+                DateTimeOffset.Parse(now, System.Globalization.CultureInfo.InvariantCulture),
+                new TimeOnly(3, 0))
+            .ShouldBe(expected);
+
+    [Fact]
+    public async Task IsOverdue_IsFalseRightAfterAFilmWasSynced()
+    {
+        await using var factory = await IthacaApiFactory.StartAsync(postgres.ConnectionString);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Films.Add(Film.Create(454545, "Just Synced", DateTimeOffset.UtcNow));
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        (await scope.ServiceProvider.GetRequiredService<CatalogSyncService>().IsOverdueAsync(TestContext.Current.CancellationToken))
+            .ShouldBeFalse();
+    }
+
     [Fact]
     public async Task Run_WhenTmdbFails_ReturnsTheErrorAndPurgesNothing()
     {
