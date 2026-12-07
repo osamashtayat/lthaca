@@ -4,7 +4,8 @@ import { api, ApiError } from '@/shared/api'
 import { notify } from '@/shared/notify'
 import { queryKeys } from '@/shared/query'
 import { normalizeRoomCode } from '../roomCode'
-import type { RoomDeckItem, VoteDirection } from '../types'
+import type { Room, RoomDeckItem, RoomProgress, VoteDirection } from '../types'
+import { applyLocalVoteToProgress } from './roomCache'
 
 type VoteVars = { deckItemId: string; voteId: string; direction: VoteDirection }
 
@@ -31,7 +32,8 @@ export function useCastVote(code: string) {
     },
     onSuccess: (_data, vars) => {
       voteIds.current.delete(vars.deckItemId)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.rooms.progress(key) })
+      const meId = queryClient.getQueryData<Room>(queryKeys.rooms.detail(key))?.me.id
+      queryClient.setQueryData<RoomProgress>(queryKeys.rooms.progress(key), (prev) => applyLocalVoteToProgress(prev, meId))
     },
     onError: (error, vars) => {
       if (error instanceof ApiError && error.code === 'room.already_voted') {
