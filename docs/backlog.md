@@ -430,7 +430,7 @@ lint, test, build.
 - **Acceptance:** per §6. **Tests:** ranker unit tests (a film one member dislikes loses to a film all like); slice:
   host start → result + one `roomMatched`; seen films and hard nos never picked; members not ready add nothing.
 
-### FE-24 — By taste recommendations screen (ADR-0033) · `In progress`
+### FE-24 — By taste recommendations screen (ADR-0033) · `Done` (PR #105)
 - **Objective:** `/taste` shows the films we recommend instead of "Deal my deck".
 - **Deps:** BE-25a, FE-13. **Modules:** `src/features/taste/`, `src/shared/query/queryKeys.ts`, `src/mocks/`.
 - **Contract:** §12 (recommendation rows), §7 (watchlist, seen / loved).

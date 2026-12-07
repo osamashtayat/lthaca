@@ -1,8 +1,8 @@
-import { useState } from 'react'
 import { Link } from 'react-router'
-import { useUpdateUserFilm, useWatchlist } from '@/features/library'
+import { useUpdateUserFilm } from '@/features/library'
 import { BookmarkIcon, MonoLabel, Poster, tmdbImageUrl } from '@/shared/ui'
 import { useDismissRecommendation } from '../api/useDismissRecommendation'
+import { useSaveRecommendation } from '../api/useSaveRecommendation'
 import type { TasteRecommendation } from '../types'
 
 const action =
@@ -13,18 +13,11 @@ const action =
  * server, which then leaves the film out of the list (the list refetches, so a fresh film fills the gap).
  */
 export function RecommendationCard({ item }: { item: TasteRecommendation }) {
-  const { film, match, because } = item
-  const [saved, setSaved] = useState(item.onWatchlist)
-  const watchlist = useWatchlist()
+  const { film, match, because, onWatchlist: saved } = item
+  const save = useSaveRecommendation()
   const update = useUpdateUserFilm(film.tmdbId)
   const dismiss = useDismissRecommendation()
   const leaving = update.isPending || update.isSuccess || dismiss.isPending
-
-  function toggleSave() {
-    const next = !saved
-    setSaved(next)
-    watchlist.mutate({ tmdbId: film.tmdbId, on: next }, { onError: () => setSaved(!next) })
-  }
 
   function markSeen() {
     // Recommended films are never seen, liked or rated (api-contract §12), so the watchlist flag is the only one to keep.
@@ -48,7 +41,7 @@ export function RecommendationCard({ item }: { item: TasteRecommendation }) {
         </span>
       </Link>
       <div className="flex gap-2">
-        <button type="button" aria-pressed={saved} onClick={toggleSave} className={`${action} ${saved ? 'bg-ink text-cream' : 'bg-yellow text-ink'}`}>
+        <button type="button" aria-pressed={saved} onClick={() => save(film.tmdbId, !saved)} className={`${action} ${saved ? 'bg-ink text-cream' : 'bg-yellow text-ink'}`}>
           <BookmarkIcon size={16} filled={saved} />
           {saved ? 'Saved' : 'Save'}
         </button>
