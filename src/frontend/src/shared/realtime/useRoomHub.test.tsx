@@ -25,13 +25,15 @@ vi.mock('./roomHub', () => ({
 import { useRoomHub } from './useRoomHub'
 
 describe('useRoomHub with a room', () => {
-  it('joins the room group once connected and again after a reconnect, then asks the screen to refetch', async () => {
-    const onSynced = vi.fn<() => void>()
+  it('joins the room group once connected and again after a reconnect, passing isReconnect to onSynced', async () => {
+    const onSynced = vi.fn<(isReconnect: boolean) => void>()
     renderHook(() => useRoomHub({ room: 'POP-428', onSynced }))
     await vi.waitFor(() => expect(onSynced).toHaveBeenCalledTimes(1))
+    expect(onSynced).toHaveBeenNthCalledWith(1, false)
     expect(invoke).toHaveBeenCalledWith('JoinRoom', 'POP-428')
     reconnected.current()
     await vi.waitFor(() => expect(onSynced).toHaveBeenCalledTimes(2))
+    expect(onSynced).toHaveBeenNthCalledWith(2, true)
     expect(invoke).toHaveBeenCalledTimes(2)
   })
 })

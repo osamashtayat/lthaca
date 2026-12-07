@@ -56,12 +56,15 @@ broadcasts immediately. Group name per room: `RoomEvents.GroupFor(roomId)` → `
   members remain), `roomClosed` (host close, or the last member leaving).
 
 ## Client rules
-- `useRoomHub({ enabled, handlers })` is the only hub access. It opens one connection per mounted screen, auto-reconnects
+- `useRoomHub({ enabled, handlers })` is the only hub access. It opens one connection while mounted, auto-reconnects
   (0, 2, 10, 30 s) and reports `connecting | connected | reconnecting | disconnected`.
 - `useRoomHub({ room: code, onSynced })` also invokes `JoinRoom(code)` after the first connect and after every reconnect (the
-  server drops group membership with the connection), then calls `onSynced`. Rooms use it through `useRoomLive(code, enabled)`
-  (features/rooms), which refetches the room on `memberJoined`, `memberLeft`, `memberReady`, `roomStarted`, `roomMatched`, `roomClosed` and on every sync.
-- Handlers invalidate TanStack Query keys; on reconnect, invalidate the room's queries (events may have been missed).
+  server drops group membership with the connection), then calls `onSynced(isReconnect)`.
+- Rooms mount one persistent `useRoomLive(code, enabled)` inside `RoomLayout` (wrapping `/rooms/:code`, `/swipe`, and
+  `/result`), disconnecting automatically once `status === 'closed'`. Hot-path events (`voteCast`, `deckExtended`) patch
+  TanStack Query's cache directly (with incremental `?fromPosition=N` deck fetches); rare lobby/lifecycle events use a
+  200 ms coalesced room refetch; `onSynced(true)` refetches all room queries after a short random jitter (0–400 ms) so
+  a server restart doesn't thundering-herd, while initial connect (`onSynced(false)`) does not double-fetch.
 - Votes and swipes are HTTP mutations (retry 0) with a client-generated id, never hub calls (ADR-0015).
 - Scaling out needs a SignalR backplane first (ADR-0016).
 

@@ -4,7 +4,6 @@ import { useCurrentUser, isUser } from '@/features/auth'
 import { ApiError, toUserMessage } from '@/shared/api'
 import { ErrorState, LoadingState } from '@/shared/ui'
 import { useRoom } from '../api/useRoom'
-import { useRoomLive } from '../api/useRoomLive'
 import { JoinRoom } from '../components/JoinRoom'
 import { Lobby } from '../components/Lobby'
 import { MoodStep } from '../components/MoodStep'
@@ -22,7 +21,6 @@ export function RoomPage() {
   const key = normalizeRoomCode(code)
   const session = useCurrentUser()
   const room = useRoom(key)
-  useRoomLive(key, room.isSuccess)
   // Kept here only: the server tells the member once (api-contract §6), so a reload deliberately forgets the note.
   const [textIgnored, setTextIgnored] = useState(false)
   const [skipped, setSkipped] = useState(false)

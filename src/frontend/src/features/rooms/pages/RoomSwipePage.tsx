@@ -8,7 +8,6 @@ import { useCastVote } from '../api/useCastVote'
 import { useFinishRoom } from '../api/useFinishRoom'
 import { useRoom } from '../api/useRoom'
 import { useRoomDeck } from '../api/useRoomDeck'
-import { useRoomLive } from '../api/useRoomLive'
 import { useRoomProgress } from '../api/useRoomProgress'
 import { normalizeRoomCode } from '../roomCode'
 
@@ -25,7 +24,6 @@ export function RoomSwipePage() {
   const session = useCurrentUser()
   const room = useRoom(key)
   const swiping = room.data?.status === 'swiping'
-  useRoomLive(key, room.isSuccess)
   const deck = useRoomDeck(key, swiping)
   const progress = useRoomProgress(key, swiping)
   const { vote } = useCastVote(key)

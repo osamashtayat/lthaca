@@ -2,7 +2,6 @@ import { Link, Navigate, useParams } from 'react-router'
 import { ApiError, toUserMessage } from '@/shared/api'
 import { ErrorState, LoadingState, MonoLabel, Poster, TicketCard, tmdbImageUrl } from '@/shared/ui'
 import { useRoom } from '../api/useRoom'
-import { useRoomLive } from '../api/useRoomLive'
 import { useRoomResult } from '../api/useRoomResult'
 import { normalizeRoomCode } from '../roomCode'
 import type { RoomMember, RoomPick } from '../types'
@@ -36,7 +35,6 @@ export function RoomResultPage() {
   const { code = '' } = useParams()
   const key = normalizeRoomCode(code)
   const room = useRoom(key)
-  useRoomLive(key, room.isSuccess)
   const result = useRoomResult(key, room.data?.status === 'result')
 
   if (room.isPending) return <LoadingState label="Opening the room…" />

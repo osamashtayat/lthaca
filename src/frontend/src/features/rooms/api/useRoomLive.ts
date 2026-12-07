@@ -13,8 +13,9 @@ import {
 } from './roomCache'
 
 export const COALESCE_MS = 200
+export const RECONNECT_JITTER_MS = 400
 
-type InvalidateTarget = 'room' | 'progress' | 'deck'
+type InvalidateTarget = 'room' | 'progress' | 'deck' | 'all'
 
 /**
  * Keeps a room screen live (docs/realtime.md → Client rules, ADR-0031):
@@ -22,7 +23,8 @@ type InvalidateTarget = 'room' | 'progress' | 'deck'
  *   deck slice (`?fromPosition=N`) so swiping never triggers an O(N^2) refetch storm.
  * - Cold path (lobby & lifecycle events): coalesced 200ms refetch so the server stays the single source of truth
  *   for membership, host handoff and status while bursts collapse into a single `GET /rooms/{code}`.
- * - Sync/reconnect: refetches every room query in case events were missed.
+ * - Reconnect: refetches every room query after a small random jitter (0–400ms) in case events were missed while
+ *   disconnected; initial connect does not double-fetch.
  */
 export function useRoomLive(code: string, enabled: boolean) {
   const queryClient = useQueryClient()
@@ -47,15 +49,16 @@ export function useRoomLive(code: string, enabled: boolean) {
     }
   }, [])
 
-  const scheduleInvalidate = (target: InvalidateTarget) => {
+  const scheduleInvalidate = (target: InvalidateTarget, delayMs = COALESCE_MS) => {
     if (unmountedRef.current || timersRef.current[target] !== undefined) return
     timersRef.current[target] = setTimeout(() => {
       delete timersRef.current[target]
       if (unmountedRef.current) return
-      if (target === 'room') void queryClient.invalidateQueries({ queryKey: roomKey, exact: true })
+      if (target === 'all') void queryClient.invalidateQueries({ queryKey: roomKey })
+      else if (target === 'room') void queryClient.invalidateQueries({ queryKey: roomKey, exact: true })
       else if (target === 'progress') void queryClient.invalidateQueries({ queryKey: progressKey })
       else void queryClient.invalidateQueries({ queryKey: deckKey })
-    }, COALESCE_MS)
+    }, delayMs)
   }
 
   const fetchDeckExtension = (fromPosition: number, deckSize: number) => {
@@ -83,8 +86,11 @@ export function useRoomLive(code: string, enabled: boolean) {
   }
 
   const refetchRoom = () => scheduleInvalidate('room')
-  // After a (re)connect events may have been missed: everything for this room (no `exact`).
-  const refetchAll = () => void queryClient.invalidateQueries({ queryKey: roomKey })
+  // Only after a real reconnect (events may have been missed); jittered so a server restart doesn't thundering-herd.
+  const handleSynced = (isReconnect: boolean) => {
+    if (!isReconnect) return
+    scheduleInvalidate('all', Math.floor(Math.random() * RECONNECT_JITTER_MS))
+  }
 
   const handlers: RoomEventHandlers = {
     memberJoined: refetchRoom,
@@ -107,5 +113,5 @@ export function useRoomLive(code: string, enabled: boolean) {
     roomClosed: refetchRoom,
   }
 
-  return useRoomHub({ enabled, room: key, handlers, onSynced: refetchAll })
+  return useRoomHub({ enabled, room: key, handlers, onSynced: handleSynced })
 }
