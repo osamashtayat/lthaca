@@ -29,6 +29,26 @@ public sealed class CatalogSyncService(
     /// <summary>Referenced films per save in the refresh step.</summary>
     private const int RefreshBatchSize = 50;
 
+    /// <summary>
+    /// Whether the last scheduled run (<see cref="CatalogSyncOptions.RunAtUtc"/>) was missed: no film was synced since that
+    /// time, or the catalog is empty. <c>CatalogSyncJob</c> asks once at startup, so a server that was down or deploying at
+    /// the scheduled time catches up instead of waiting a day. Approximate by design: a run cut off part-way, or a film an
+    /// import added since, counts as a run; the next night's run completes the catalog as before.
+    /// </summary>
+    public async Task<bool> IsOverdueAsync(CancellationToken ct)
+    {
+        var lastSynced = await db.Films.MaxAsync(f => (DateTimeOffset?)f.SyncedAt, ct);
+        return IsOverdue(lastSynced, time.GetUtcNow(), options.Value.RunAtUtc);
+    }
+
+    /// <summary>The rule behind <see cref="IsOverdueAsync"/>: nothing synced since the most recent scheduled time.</summary>
+    public static bool IsOverdue(DateTimeOffset? lastSynced, DateTimeOffset nowUtc, TimeOnly runAtUtc)
+    {
+        var today = new DateTimeOffset(DateOnly.FromDateTime(nowUtc.UtcDateTime), runAtUtc, TimeSpan.Zero);
+        var lastScheduled = today <= nowUtc ? today : today.AddDays(-1);
+        return lastSynced is null || lastSynced < lastScheduled;
+    }
+
     public async Task<Result<CatalogSyncReport>> RunAsync(CancellationToken ct)
     {
         var settings = options.Value;
