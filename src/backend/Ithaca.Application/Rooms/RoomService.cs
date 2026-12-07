@@ -170,8 +170,9 @@ public sealed class RoomService(
             await sessions.SignInGuestAsync(guest.Id, roomId, room.Code);
         }
 
-        await events.PublishAsync(roomId, RoomEvents.MemberJoined, new RoomMemberEvent(roomId, member.Id), ct);
-        return await reader.RoomDtoAsync(roomId, member.Id, ct);
+        var dto = await reader.RoomDtoAsync(roomId, member.Id, ct);
+        await events.PublishAsync(roomId, RoomEvents.MemberJoined, new MemberJoinedEvent(roomId, member.Id, dto.Me), ct);
+        return dto;
     }
 
     public async Task<Result<RoomDto>> GetAsync(string code, CancellationToken ct)
@@ -219,7 +220,8 @@ public sealed class RoomService(
         }
 
         await events.RemoveMemberAsync(roomId, memberId, ct);
-        await events.PublishAsync(roomId, RoomEvents.MemberLeft, new RoomMemberEvent(roomId, memberId), ct);
+        var newHostMemberId = closes ? null : await access.FindHostIdAsync(roomId, ct);
+        await events.PublishAsync(roomId, RoomEvents.MemberLeft, new MemberLeftEvent(roomId, memberId, newHostMemberId), ct);
         if (closes)
         {
             await events.PublishAsync(roomId, RoomEvents.RoomClosed, new RoomEvent(roomId), ct);

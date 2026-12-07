@@ -62,6 +62,12 @@ public sealed class RoomAccess(IAppDbContext db, ICurrentActor current)
             .Select(m => m.Id)
             .FirstAsync(ct);
 
+    /// <summary>The host's member id, or null when no present member remains.</summary>
+    public Task<Guid?> FindHostIdAsync(Guid roomId, CancellationToken ct) =>
+        InHostOrder(db.RoomMembers.AsNoTracking().Where(m => m.RoomId == roomId && m.LeftAt == null))
+            .Select(m => (Guid?)m.Id)
+            .FirstOrDefaultAsync(ct);
+
     /// <summary>The actor's membership row in the room, present or not. A guest has none outside their own room.</summary>
     public static IQueryable<RoomMember> OfActor(IQueryable<RoomMember> members, Guid roomId, Actor actor)
     {

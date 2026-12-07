@@ -263,9 +263,10 @@ public sealed class ProfileEndpointTests(PostgresFixture postgres) : IAsyncLifet
             (await db.RoomMembers.AnyAsync(m => m.Id == memberId, Ct)).ShouldBeFalse();
         }
 
+        var friendHostId = Guid.Parse(joined.GetProperty("me").GetProperty("id").GetString()!);
         _events.Of(hostedId, RoomEvents.RoomClosed).ShouldHaveSingleItem();
         _events.Of(joinedId, RoomEvents.RoomClosed).ShouldBeEmpty();
-        _events.Of(joinedId, RoomEvents.MemberLeft).ShouldContain(new RoomMemberEvent(joinedId, memberId));
+        _events.Of(joinedId, RoomEvents.MemberLeft).ShouldContain(new MemberLeftEvent(joinedId, memberId, friendHostId));
         var bea = await friend.GetFromJsonAsync<JsonElement>($"/api/rooms/{joinedCode}", Ct);
         bea.GetProperty("members").GetArrayLength().ShouldBe(1);
     }
