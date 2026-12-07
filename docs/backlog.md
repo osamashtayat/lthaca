@@ -388,7 +388,7 @@ lint, test, build.
   room picks and becomes ready; readiness comes only from the API.
 - **Tests:** picker limits; empty state options; lobby step for a not-ready member.
 
-### BE-25a — Taste recommendations contract and stubs (ADR-0033) · `In progress`
+### BE-25a — Taste recommendations contract and stubs (ADR-0033) · `Done` (PR #103)
 - **Objective:** unblock FE-24 before the recommendation logic exists.
 - **Deps:** BE-14. **Modules:** `Application/Taste` (DTOs, stub methods), `TasteController`, the 501 plumbing BE-17
   removed (`ContractStub`, `[ContractStub]`, `server.not_implemented` in `ErrorCodes`, `ErrorStatusCodes`, `problem.ts`),
