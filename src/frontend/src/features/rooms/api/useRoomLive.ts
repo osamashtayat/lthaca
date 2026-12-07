@@ -86,6 +86,11 @@ export function useRoomLive(code: string, enabled: boolean) {
   }
 
   const refetchRoom = () => scheduleInvalidate('room')
+  // Mid-swipe joins/leaves also change `progress.members` ("LIVE · N SWIPING"); in the lobby `progress` isn't active so it costs 0 HTTP calls.
+  const refetchMembership = () => {
+    scheduleInvalidate('room')
+    scheduleInvalidate('progress')
+  }
   // Only after a real reconnect (events may have been missed); jittered so a server restart doesn't thundering-herd.
   const handleSynced = (isReconnect: boolean) => {
     if (!isReconnect) return
@@ -93,8 +98,8 @@ export function useRoomLive(code: string, enabled: boolean) {
   }
 
   const handlers: RoomEventHandlers = {
-    memberJoined: refetchRoom,
-    memberLeft: refetchRoom,
+    memberJoined: refetchMembership,
+    memberLeft: refetchMembership,
     memberReady: refetchRoom,
     roomStarted: refetchRoom,
     voteCast: (payload) => {
