@@ -213,6 +213,7 @@ public sealed class ProfileEndpointTests(PostgresFixture postgres) : IAsyncLifet
         using var user = await RegisterAsync(email);
         var userId = Guid.Parse((await user.GetFromJsonAsync<JsonElement>("/api/auth/me", Ct)).GetProperty("id").GetString()!);
         (await user.PutAsJsonAsync("/api/library/550", new { liked = true, onWatchlist = false, seen = false, rating = (decimal?)null }, Ct)).EnsureSuccessStatusCode();
+        (await user.PostAsJsonAsync("/api/taste/dismissals", new { tmdbId = 27205 }, Ct)).EnsureSuccessStatusCode();
         using var otherDevice = await BrowserClient.StartAsync(_factory, Ct);
         (await otherDevice.PostAsJsonAsync("/api/auth/sign-in", new { email, password = Password }, Ct)).EnsureSuccessStatusCode();
 
@@ -229,6 +230,7 @@ public sealed class ProfileEndpointTests(PostgresFixture postgres) : IAsyncLifet
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             (await db.Users.AnyAsync(u => u.Id == userId, Ct)).ShouldBeFalse();
             (await db.UserFilms.AnyAsync(u => u.UserId == userId, Ct)).ShouldBeFalse();
+            (await db.TasteDismissals.AnyAsync(d => d.UserId == userId, Ct)).ShouldBeFalse();
             (await db.Films.AnyAsync(f => f.TmdbId == 550, Ct)).ShouldBeTrue("the catalog is never removed (ADR-0019)");
         }
 
