@@ -86,7 +86,8 @@ keys or passwords.
 3. The **edge key** (BE-24): the secret our Worker sends with each visitor's IP, so per-IP rate limits see real users
    and no other Cloudflare customer can pick an address. Generate it once on your computer (`openssl rand -hex 32`),
    put it in `.env` as `RateLimits__EdgeProxyKey`, and the same value in GitHub as `EDGE_PROXY_KEY` (step 5). The
-   deploy gives it to the Worker. To rotate: change both, then deploy.
+   deploy gives it to the Worker. To rotate: change both, then deploy; until the deploy finishes the two differ, so
+   per-IP limits fall back to Cloudflare addresses for a minute and the API logs an edge-key warning.
 
 ### 4. DNS and the Pages project
 1. DNS: an **A record `origin` → the VPS IPv4, Proxied** (orange cloud). This is the Worker's `ORIGIN`
