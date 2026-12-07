@@ -1,30 +1,14 @@
-import { useNavigate } from 'react-router'
-import { useCreateDeck } from '@/features/deck'
-import { ApiError, toUserMessage } from '@/shared/api'
-import { Button, LoadingState, MonoLabel, TicketCard } from '@/shared/ui'
+import { MonoLabel, TicketCard } from '@/shared/ui'
 import type { Taste } from '../types'
+import { RecommendationList } from './RecommendationList'
 
-/** "Solo — by taste" when the server says the user is ready: the taste receipt and "Deal my deck". */
+/** "Solo — by taste" when the server says the user is ready: the taste receipt and the films we recommend (ADR-0033). */
 export function TasteBoard({ taste, onNotReady }: { taste: Taste; onNotReady: () => void }) {
-  const navigate = useNavigate()
-  const create = useCreateDeck()
-
-  function deal() {
-    create.mutate(
-      { source: 'taste', mood: null },
-      {
-        onSuccess: (deck) => void navigate(`/deck/${deck.id}`),
-        // The server changed its mind (e.g. a film was un-liked meanwhile): re-read readiness, which shows the import screen.
-        onError: (error) => error instanceof ApiError && error.code === 'taste.not_ready' && onNotReady(),
-      },
-    )
-  }
-
   return (
     <section className="mx-auto flex w-full max-w-md flex-col gap-6 pb-6">
       <div className="flex flex-col gap-2">
         <h1 className="text-4xl font-extrabold tracking-tight">By taste</h1>
-        <p className="text-ink-muted">A deck built from the films you&apos;ve loved.</p>
+        <p className="text-ink-muted">Films picked from the ones you&apos;ve loved.</p>
       </div>
 
       <TicketCard stubLabel="YOUR TASTE" stubValue={String(taste.loggedCount)}>
@@ -49,16 +33,8 @@ export function TasteBoard({ taste, onNotReady }: { taste: Taste; onNotReady: ()
         </div>
       </TicketCard>
 
-      {create.isError && !(create.error instanceof ApiError && create.error.code === 'taste.not_ready') && (
-        <p role="alert" className="font-bold text-pink-text">
-          {toUserMessage(create.error)}
-        </p>
-      )}
-      {create.isPending && <LoadingState label="Dealing your deck…" />}
-
-      <Button size="lg" disabled={create.isPending} onClick={deal} className="w-full">
-        {create.isPending ? 'Dealing…' : 'Deal my deck'}
-      </Button>
+      <h2 className="text-2xl font-extrabold tracking-tight">Recommended for you</h2>
+      <RecommendationList onNotReady={onNotReady} />
     </section>
   )
 }
