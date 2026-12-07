@@ -33,6 +33,8 @@ flowchart LR
   BE03 & BE08 --> BE13[BE-13 AI picks]
   BE04 --> BE14a[BE-14a taste contract] --> BE14[BE-14 taste]
   BE14 & BE17 --> BE14b[BE-14b picker contract] --> BE14c[BE-14c picker + taste readiness]
+  BE14 --> BE25a[BE-25a recommendations contract] --> BE25[BE-25 recommendations]
+  BE25 & BE14c --> BE26[BE-26 taste rooms blend]
   OPS12[OPS-12 import + half-star decision] --> BE15a[BE-15a import contract] --> BE15[BE-15 import]
   BE05 --> OPS12
   BE05 --> BE20[BE-20 half-star ratings] --> BE15
@@ -49,6 +51,8 @@ flowchart LR
   FE05 & FE07 & FE09 --> FE12[FE-12 Tonight]
   BE14a --> FE13[FE-13 taste]
   BE14b & FE13 & FE09 --> FE23[FE-23 film picker]
+  BE25a & FE13 --> FE24[FE-24 taste recommendations]
+  BE26 & FE23 --> FE25[FE-25 taste room blend]
   BE15a --> FE14[FE-14 import]
   FE03 --> FE14
   OPS12 --> FE20[FE-20 half-stub rating]
@@ -65,8 +69,8 @@ backend and can start at once (FE-01 after the owner approves the asset). Ops: O
 
 | Lane | Order | Notes |
 |---|---|---|
-| Backend | BE-01 → BE-09a → BE-02 → BE-03 → BE-04 → BE-05 → BE-06 → **BE-20** → BE-07 → BE-08 → BE-09 → BE-10 → BE-11 → BE-12 → BE-13 → BE-14a → BE-14 → BE-15a → BE-15 → BE-16a → BE-16 → BE-17 → BE-14b → BE-14c | BE-09a is a tiny contract task done early so FE-06 isn't blocked; BE-20 (half stars) goes next because it changes merged work; BE-15a needs only OPS-12 and may be pulled earlier; BE-06/BE-07 need only BE-01; the `a` contract tasks are small and may be pulled earlier so FE-13–15 can start |
-| Frontend | FE-01 (when approved) · FE-02 → FE-03 → FE-04 → FE-05 → FE-06 → FE-07 → FE-08 → FE-09 → **FE-20** → FE-10 → FE-11 → FE-12 → FE-13 → FE-14 → FE-15 → FE-23 | all on mocks |
+| Backend | BE-01 → BE-09a → BE-02 → BE-03 → BE-04 → BE-05 → BE-06 → **BE-20** → BE-07 → BE-08 → BE-09 → BE-10 → BE-11 → BE-12 → BE-13 → BE-14a → BE-14 → BE-15a → BE-15 → BE-16a → BE-16 → BE-17 → BE-14b → BE-14c → BE-25a → BE-25 → BE-26 | BE-09a is a tiny contract task done early so FE-06 isn't blocked; BE-20 (half stars) goes next because it changes merged work; BE-15a needs only OPS-12 and may be pulled earlier; BE-06/BE-07 need only BE-01; the `a` contract tasks are small and may be pulled earlier so FE-13–15 can start |
+| Frontend | FE-01 (when approved) · FE-02 → FE-03 → FE-04 → FE-05 → FE-06 → FE-07 → FE-08 → FE-09 → **FE-20** → FE-10 → FE-11 → FE-12 → FE-13 → FE-14 → FE-15 → FE-23 → FE-24 → FE-25 | all on mocks |
 
 With a second agent per side, tasks with no path between them can also run in parallel (BE-05 ‖ BE-06, FE-07 ‖ FE-08).
 Two backend tasks that add EF migrations merge one at a time: the later one deletes its migration, updates from `main`,
@@ -383,6 +387,66 @@ lint, test, build.
 - **Acceptance:** with mocks: the picker submits only at 10–20; solo not-ready → three options; a guest in a taste
   room picks and becomes ready; readiness comes only from the API.
 - **Tests:** picker limits; empty state options; lobby step for a not-ready member.
+
+### BE-25a — Taste recommendations contract and stubs (ADR-0033) · `In progress`
+- **Objective:** unblock FE-24 before the recommendation logic exists.
+- **Deps:** BE-14. **Modules:** `Application/Taste` (DTOs, stub methods), `TasteController`, the 501 plumbing BE-17
+  removed (`ContractStub`, `[ContractStub]`, `server.not_implemented` in `ErrorCodes`, `ErrorStatusCodes`, `problem.ts`),
+  `contracts/openapi.json`, `schema.d.ts`, `docs/api-contract.md` §12, ADR-0033, glossary.
+- **Contract:** §12: `GET /api/taste/recommendations?limit=`, `POST /api/taste/dismissals`; the taste deck deprecated.
+- **Scope:** in: as BE-14b for the two rows. Out: logic (BE-25), the room blend (BE-26).
+- **Acceptance:** both endpoints in `openapi.json`; user → 501, anonymous → 401, `limit` outside 1–50 → 400 `errors.limit`.
+  **Tests:** stub slice test; only the stub code maps to 501.
+
+### BE-25 — Taste recommendations and dismissals (ADR-0033) · `Todo`
+- **Objective:** By taste answers with the films nearest to the user's `TasteProfile`, without a deck.
+- **Deps:** BE-25a. **Modules:** `Domain/Taste` (`TasteDismissal`), `Application/Taste` (`TasteService`,
+  `TasteProfileReader`, a pure `TasteRecommender`), `IAppDbContext` + `AppDbContext` (a vector search that can return
+  more than `hnsw.ef_search` rows), `Application/Users` (delete dismissals with the account), migration.
+- **Contract:** §12 (recommendation rows); no shape change.
+- **Scope:** in: the pool = the 200 nearest available films of the profile's model (`SET LOCAL hnsw.iterative_scan =
+  relaxed_order` and a wider `hnsw.ef_search` in one transaction; pgvector ≥ 0.8), minus films the user has seen, liked,
+  rated or dismissed and films under `Taste:MinVoteCount` votes (new option, default 200); ranked by cosine to the
+  profile plus a small quality prior, then an MMR pass (λ ≈ 0.8) so the list isn't one franchise; `match` scaled 1–99
+  across the pool; `because` = the 1–2 positive-weight films behind the profile nearest to each pick
+  (`TasteProfileReader` returns its source films so no second query is needed); dismissals stored in
+  `taste_dismissals` (user, film, time; idempotent), weight −0.5 in the profile; remove the two stubs and, if nothing
+  else is stubbed, the 501 plumbing again (as BE-17). Out: screens (FE-24), rooms (BE-26), removing the taste deck.
+- **Acceptance:** per §12. **Tests:** `TasteRecommender` unit tests (order, diversity, `because`, exclusions, match
+  range); slice tests: 401, 422, seen / liked / rated / dismissed never recommended, `limit` honoured, a dismissal
+  twice is 204, unknown film 404, nearest films beyond 40 are reachable; account deletion removes dismissals.
+
+### BE-26 — Taste rooms blend to a result (ADR-0033 decision 4) · `Todo`
+- **Objective:** a taste room finds the films nearest to everyone's taste at once, without swiping.
+- **Deps:** BE-25, BE-14c (guests' picks). **Modules:** `Application/Rooms` (start, result), a pure `GroupBlendRanker`,
+  `Application/Taste`, `docs/api-contract.md` §6/§12, `docs/realtime.md`.
+- **Contract:** §6: `RoomResultDto.kind` gains `"blend"`; `RoomPickDto` gains `match: number | null` and
+  `because: FilmSummaryDto[]`; `POST /api/rooms/{code}/start` in a taste room decides at once (status `result`,
+  `roomMatched`). If FE-25 is waiting, split the contract into BE-26a first (§10.1).
+- **Scope:** in: candidates = the nearest films to `TasteProfile.Blend` of the present ready members plus the nearest to
+  each member; skip films a user member has seen and every member's hard nos; score = 0.5 × mean + 0.5 × min of the
+  members' similarities; top 3 with MMR; stored as the room's result after commit (ADR-0026); `because` never names a
+  member; no AI reason for blend picks. Out: mood and Just swipe rooms (unchanged).
+- **Acceptance:** per §6. **Tests:** ranker unit tests (a film one member dislikes loses to a film all like); slice:
+  host start → result + one `roomMatched`; seen films and hard nos never picked; members not ready add nothing.
+
+### FE-24 — By taste recommendations screen (ADR-0033) · `Todo`
+- **Objective:** `/taste` shows the films we recommend instead of "Deal my deck".
+- **Deps:** BE-25a, FE-13. **Modules:** `src/features/taste/`, `src/shared/query/queryKeys.ts`, `src/mocks/`.
+- **Contract:** §12 (recommendation rows), §7 (watchlist, seen / loved).
+- **Scope:** in: `useTasteRecommendations` and `useDismissRecommendation` hooks; mock handlers and a store; the board
+  keeps the taste receipt and lists cards (poster, title, year, match %, "Because you loved …", Save / Seen it / Not
+  for me, tap → film page); an action refreshes the list; empty list → "Still learning your taste" with import and
+  picker links; the "Deal my deck" button goes. Out: rooms (FE-25).
+- **Acceptance:** with mocks: the list renders from the API only; each action calls its endpoint and the card leaves;
+  422 → the import screen. **Tests:** list, actions, empty state, not ready.
+
+### FE-25 — Taste room blend result (ADR-0033 decision 4) · `Todo`
+- **Objective:** taste rooms go from the lobby straight to the group's films.
+- **Deps:** BE-26 (or BE-26a), FE-23. **Modules:** `src/features/rooms/`, `src/mocks/`.
+- **Scope:** in: "Find our film" as the host's start button in taste rooms; `RoomResultPage` shows `kind: "blend"` with
+  the group match and "Because the group loved …" instead of vote counts. Out: other room modes.
+- **Acceptance / Tests:** with mocks: everyone lands on the result after `roomMatched`; blend picks show no vote counts.
 
 ## Rooms
 
