@@ -889,18 +889,19 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
 - **Acceptance:** still signed in after an API restart or recreate; a reset link sent before it still works.
   **Tests:** a cookie survives a new host on the same database.
 
-### BE-24 — Real client IPs behind Cloudflare (issue #74) · `In progress`
+### BE-24 — Real client IPs behind Cloudflare (issue #74) · `Done` (PR #102)
 - **Objective:** per-IP rate limits see each user, not a Cloudflare address.
-- **Deps:** none (needed before OPS-07 goes live). **Modules:** `Ithaca.Api/RateLimiting`, `appsettings.json`,
-  `docs/backend-conventions.md`.
-- **Contract:** none. **Scope:** in: the API trusts Cloudflare's published ranges for `X-Forwarded-For` (the Worker
-  sets it from `CF-Connecting-IP`, ADR-0030 §1), kept current by config, not code; development and the local Docker
-  stack unchanged. Out: anything in the Worker (OPS-07).
-- **Acceptance:** two clients behind the Worker get separate limits; a spoofed `X-Forwarded-For` is ignored, through
-  the Worker and when `origin.<domain>` is called directly (proxied, bypassing the Worker); the `X-Forwarded-For` the
-  live origin receives is checked once after the first deploy (OPS-07). **Tests:** client-IP resolution for a
-  Cloudflare peer, a Cloudflare hop added to the Worker's request, a spoof, an untrusted peer and local nginx,
-  `Fixes #74`.
+- **Deps:** none (needed before OPS-07 goes live). **Modules:** `Ithaca.Api/RateLimiting` (`EdgeClientAddress`,
+  `RateLimitOptions.EdgeProxyKey`), `Program.cs`, `.env.example`, `docs/backend-conventions.md`, `docs/api-contract.md` §2.
+- **Contract:** none (§2 wording only). **Scope:** in: the API believes a client IP only from our Worker, which sends
+  it in `X-Ithaca-Client-IP` with a shared secret in `X-Ithaca-Edge-Key` (`RateLimits:EdgeProxyKey`); with a key set,
+  `X-Forwarded-For` is ignored; a mismatch is logged (never the key); without a key, development and the local Docker
+  stack are unchanged. Trusting Cloudflare's IP ranges was rejected: any Cloudflare customer's Worker can reach the
+  proxied origin with any headers. Out: the Worker, the deploy and the production `.env` (OPS-07).
+- **Acceptance:** two clients through the Worker get separate limits; without the right key (another Worker, a direct
+  call to `origin.<domain>`, a forged `X-Forwarded-For`) the peer address counts; the edge headers never reach the app;
+  checked once on the live domain after the first deploy (OPS-07). **Tests:** `ClientIpTests` through the real
+  middleware order, `Fixes #74`.
 
 ### FE-21 — Sentry in the SPA and a crash screen (ADR-0028) · `Done` (PR #77)
 - **Objective:** errors on users' phones reach Sentry, and a crash shows a friendly screen instead of a blank page.

@@ -89,7 +89,8 @@ ProblemDetails as usual plus `Retry-After: <seconds>` (time left in the window, 
 by client IP always (a guest cookie is cheap to drop or renew, so it buys no new count); the other policies count per
 signed-in user or guest (their session's id), or by IP without a session. Since accounts and guests are only made
 through those IP-limited calls, both per-person and per-IP limits hold. `X-Forwarded-For` is read only from a trusted
-proxy (`RateLimits:TrustedProxyNetworks`, private ranges by default; behind Cloudflare: issue #74, OPS-07). A window opens with a person's first request and holds the
+proxy (`RateLimits:TrustedProxyNetworks`, private ranges by default); in production, behind Cloudflare, only from our
+Worker, which proves itself with a shared secret (`RateLimits:EdgeProxyKey`, BE-24). A window opens with a person's first request and holds the
 limit until it ends; refused requests don't count, every other answer does (also a 4xx). Defaults (`RateLimits` in
 `appsettings.json`):
 
