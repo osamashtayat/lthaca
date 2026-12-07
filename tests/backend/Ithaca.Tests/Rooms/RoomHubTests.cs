@@ -181,6 +181,49 @@ public sealed class RoomHubTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GuestUpgrade_WhenUserAlreadyPresent_EvictsGuestConnectionAndNotifiesRoom()
+    {
+        var aliceEmail = BrowserClient.UniqueEmail();
+        using var alice = await BrowserClient.StartAsync(_factory, Ct);
+        (await alice.PostAsJsonAsync("/api/auth/register", new { email = aliceEmail, password = "correct horse", displayName = "Alice" }, Ct)).EnsureSuccessStatusCode();
+
+        var room = await RoomsEndpointTests.CreateAsync(alice);
+        var roomId = room.GetProperty("id").GetString();
+        var aliceMemberId = room.GetProperty("me").GetProperty("id").GetString();
+        var code = RoomsEndpointTests.Code(room);
+
+        await using var aliceConnection = await ConnectAsync(alice);
+        await aliceConnection.InvokeAsync("JoinRoom", code, Ct);
+
+        using var duplicateGuest = await BrowserClient.StartAsync(_factory, Ct);
+        using var join = await duplicateGuest.PostAsJsonAsync($"/api/rooms/{code}/join", new { displayName = "Alice on phone" }, Ct);
+        join.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var guestMemberId = (await join.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("me").GetProperty("id").GetString();
+
+        await using var guestConnection = await ConnectAsync(duplicateGuest);
+        await guestConnection.InvokeAsync("JoinRoom", code, Ct);
+
+        var aliceSawLeft = Expect(aliceConnection, "memberLeft");
+        var aliceSawNextJoin = Expect(aliceConnection, "memberJoined");
+        var guestOverheard = Expect(guestConnection, "memberJoined");
+
+        using var signIn = await duplicateGuest.PostAsJsonAsync("/api/auth/sign-in", new { email = aliceEmail, password = "correct horse" }, Ct);
+        signIn.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var leftPayload = await aliceSawLeft.WaitAsync(EventTimeout, Ct);
+        leftPayload.GetProperty("roomId").GetString().ShouldBe(roomId);
+        leftPayload.GetProperty("memberId").GetString().ShouldBe(guestMemberId);
+        leftPayload.GetProperty("newHostMemberId").GetString().ShouldBe(aliceMemberId);
+
+        // Another guest joins afterwards: Alice's user connection hears it, the evicted guest connection does not.
+        using var newcomer = await BrowserClient.StartAsync(_factory, Ct);
+        (await newcomer.PostAsJsonAsync($"/api/rooms/{code}/join", new { displayName = "Noor" }, Ct)).EnsureSuccessStatusCode();
+        await aliceSawNextJoin.WaitAsync(EventTimeout, Ct);
+
+        (await Task.WhenAny(guestOverheard, Task.Delay(TimeSpan.FromSeconds(1), Ct))).ShouldNotBe(guestOverheard);
+    }
+
+    [Fact]
     public async Task RoomClosed_DeliversClosedEventThenEvictsAllConnections()
     {
         using var host = await BrowserClient.RegisteredAsync(_factory, Ct);

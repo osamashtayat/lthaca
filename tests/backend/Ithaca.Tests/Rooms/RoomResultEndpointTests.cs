@@ -286,6 +286,73 @@ public sealed class RoomResultEndpointTests(PostgresFixture postgres) : IAsyncLi
     }
 
     [Fact]
+    public async Task GuestUpgrade_WhenUserAlreadyPresent_PublishesMemberLeftAndDecidesMatch()
+    {
+        var room = await StartedRoomAsync(guests: 0);
+        using var _ = room;
+        var host = room.Members[0];
+
+        var aliceEmail = BrowserClient.UniqueEmail();
+        using var alice = await BrowserClient.StartAsync(_factory, Ct);
+        (await alice.PostAsJsonAsync("/api/auth/register", new { email = aliceEmail, password = "correct horse", displayName = "Alice" }, Ct)).EnsureSuccessStatusCode();
+        using var aliceJoin = await alice.PostAsJsonAsync($"/api/rooms/{room.Code}/join", new { displayName = (string?)null }, Ct);
+        aliceJoin.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var aliceMemberId = (await aliceJoin.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("me").GetProperty("id").GetGuid();
+
+        var duplicateGuest = await JoinAsync(room.Code, "Alice on phone");
+        using var _g = duplicateGuest.Client;
+
+        var card = (await DeckAsync(host.Client, room.Code))[0];
+        await VoteOkAsync(host.Client, room.Code, card.Id, "right");
+        await VoteOkAsync(alice, room.Code, card.Id, "right");
+        _events.Of(room.Id, RoomEvents.RoomMatched).ShouldBeEmpty();
+
+        using var signIn = await duplicateGuest.Client.PostAsJsonAsync("/api/auth/sign-in", new { email = aliceEmail, password = "correct horse" }, Ct);
+        signIn.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        JsonSerializer.Serialize(_events.Of(room.Id, RoomEvents.MemberLeft).ShouldHaveSingleItem())
+            .ShouldBe(JsonSerializer.Serialize(new MemberLeftEvent(room.Id, duplicateGuest.Id, host.Id)));
+        JsonSerializer.Serialize(_events.Of(room.Id, RoomEvents.RoomMatched).ShouldHaveSingleItem())
+            .ShouldBe(JsonSerializer.Serialize(new RoomMatchedEvent(room.Id, card.TmdbId)));
+
+        var result = await ResultAsync(host.Client, room.Code);
+        result.GetProperty("kind").GetString().ShouldBe("match");
+        result.GetProperty("memberCount").GetInt32().ShouldBe(2);
+        Ids(result.GetProperty("picks")[0], "yes").ShouldBe([host.Id, aliceMemberId]);
+    }
+
+    [Fact]
+    public async Task GuestUpgrade_WhenUserAlreadyPresent_DecidesCompromiseWhenRemainingFinishedDeck()
+    {
+        var room = await StartedRoomAsync(guests: 0);
+        using var _ = room;
+        var host = room.Members[0];
+
+        var aliceEmail = BrowserClient.UniqueEmail();
+        using var alice = await BrowserClient.StartAsync(_factory, Ct);
+        (await alice.PostAsJsonAsync("/api/auth/register", new { email = aliceEmail, password = "correct horse", displayName = "Alice" }, Ct)).EnsureSuccessStatusCode();
+        (await alice.PostAsJsonAsync($"/api/rooms/{room.Code}/join", new { displayName = (string?)null }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var duplicateGuest = await JoinAsync(room.Code, "Alice on phone");
+        using var _g = duplicateGuest.Client;
+
+        await VoteAllAsync(host.Client, room.Code, pos => pos == 0 ? "right" : "left");
+        await VoteAllAsync(alice, room.Code, _ => "left");
+        _events.Of(room.Id, RoomEvents.RoomMatched).ShouldBeEmpty();
+
+        using var signIn = await duplicateGuest.Client.PostAsJsonAsync("/api/auth/sign-in", new { email = aliceEmail, password = "correct horse" }, Ct);
+        signIn.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        JsonSerializer.Serialize(_events.Of(room.Id, RoomEvents.MemberLeft).ShouldHaveSingleItem())
+            .ShouldBe(JsonSerializer.Serialize(new MemberLeftEvent(room.Id, duplicateGuest.Id, host.Id)));
+        _events.Of(room.Id, RoomEvents.RoomMatched).Count.ShouldBe(1);
+
+        var result = await ResultAsync(host.Client, room.Code);
+        result.GetProperty("kind").GetString().ShouldBe("compromise");
+        result.GetProperty("memberCount").GetInt32().ShouldBe(2);
+    }
+
+    [Fact]
     public async Task HardNos_NeverReachTheResult_EvenForTheMostPopularFilm()
     {
         var host = await BrowserClient.RegisteredAsync(_factory, Ct, "Ada");
