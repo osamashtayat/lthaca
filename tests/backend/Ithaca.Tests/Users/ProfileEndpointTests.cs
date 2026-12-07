@@ -263,9 +263,10 @@ public sealed class ProfileEndpointTests(PostgresFixture postgres) : IAsyncLifet
             (await db.RoomMembers.AnyAsync(m => m.Id == memberId, Ct)).ShouldBeFalse();
         }
 
+        var friendHostId = Guid.Parse(joined.GetProperty("me").GetProperty("id").GetString()!);
         _events.Of(hostedId, RoomEvents.RoomClosed).ShouldHaveSingleItem();
         _events.Of(joinedId, RoomEvents.RoomClosed).ShouldBeEmpty();
-        _events.Of(joinedId, RoomEvents.MemberLeft).ShouldContain(new RoomMemberEvent(joinedId, memberId));
+        _events.Of(joinedId, RoomEvents.MemberLeft).ShouldContain(new MemberLeftEvent(joinedId, memberId, friendHostId));
         var bea = await friend.GetFromJsonAsync<JsonElement>($"/api/rooms/{joinedCode}", Ct);
         bea.GetProperty("members").GetArrayLength().ShouldBe(1);
     }
@@ -332,6 +333,18 @@ public sealed class ProfileEndpointTests(PostgresFixture postgres) : IAsyncLifet
             _published.Enqueue((roomId, eventName, payload));
             return Task.CompletedTask;
         }
+
+        public Task JoinGroupAsync(string connectionId, Guid roomId, Guid memberId, CancellationToken ct) => Task.CompletedTask;
+
+        public Task LeaveGroupAsync(string connectionId, Guid roomId, CancellationToken ct) => Task.CompletedTask;
+
+        public void UntrackConnection(string connectionId)
+        {
+        }
+
+        public Task RemoveMemberAsync(Guid roomId, Guid memberId, CancellationToken ct) => Task.CompletedTask;
+
+        public Task ClearRoomAsync(Guid roomId, CancellationToken ct) => Task.CompletedTask;
 
         public List<object> Of(Guid roomId, string eventName) =>
             _published.Where(e => e.RoomId == roomId && e.Name == eventName).Select(e => e.Payload).ToList();

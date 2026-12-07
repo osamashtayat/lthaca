@@ -1,3 +1,5 @@
+using Ithaca.Application.Rooms;
+
 namespace Ithaca.Application.Realtime;
 
 /// <summary>
@@ -22,17 +24,26 @@ public static class RoomEvents
     public static string GroupFor(Guid roomId) => $"room:{roomId:N}";
 }
 
-/// <summary><c>memberJoined</c> / <c>memberLeft</c> / <c>memberReady</c>.</summary>
+/// <summary><c>memberJoined</c>: the new or returning member as everyone in the room sees them (ADR-0031).</summary>
+public sealed record MemberJoinedEvent(Guid RoomId, Guid MemberId, RoomMemberDto Member);
+
+/// <summary><c>memberLeft</c>: who left and who hosts now (null when no present members remain; ADR-0031).</summary>
+public sealed record MemberLeftEvent(Guid RoomId, Guid MemberId, Guid? NewHostMemberId);
+
+/// <summary><c>memberReady</c>.</summary>
 public sealed record RoomMemberEvent(Guid RoomId, Guid MemberId);
 
-/// <summary><c>roomStarted</c> / <c>roomClosed</c>.</summary>
+/// <summary><c>roomStarted</c>: swiping began with <paramref name="DeckSize"/> cards dealt (ADR-0031).</summary>
+public sealed record RoomStartedEvent(Guid RoomId, int DeckSize);
+
+/// <summary><c>roomClosed</c>.</summary>
 public sealed record RoomEvent(Guid RoomId);
 
-/// <summary><c>voteCast</c>: which card got a vote, never its value (ADR-0015).</summary>
-public sealed record VoteCastEvent(Guid RoomId, Guid DeckItemId);
+/// <summary><c>voteCast</c>: room-public progress for the voter, never the vote's direction or verdict (ADR-0015, ADR-0031).</summary>
+public sealed record VoteCastEvent(Guid RoomId, Guid DeckItemId, Guid MemberId, int VotedCount, int DeckSize);
 
-/// <summary><c>deckExtended</c>: the first position of the new batch.</summary>
-public sealed record DeckExtendedEvent(Guid RoomId, int FromPosition);
+/// <summary><c>deckExtended</c>: the first position of the new batch and the deck's new size (ADR-0031).</summary>
+public sealed record DeckExtendedEvent(Guid RoomId, int FromPosition, int DeckSize);
 
 /// <summary><c>roomMatched</c>: the matched film, or the compromise's #1 (null when nobody said yes to anything).</summary>
 public sealed record RoomMatchedEvent(Guid RoomId, int? TmdbId);

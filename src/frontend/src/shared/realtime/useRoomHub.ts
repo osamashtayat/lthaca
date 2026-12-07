@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { REALTIME_ENABLED } from '@/shared/api/mode'
-import { ROOM_EVENTS, type RoomEvent } from './events'
+import { ROOM_EVENTS, type RoomEvent, type RoomEventPayloads } from './events'
 import { createRoomHubConnection, HUB_METHODS, statusOf, type RoomHubStatus } from './roomHub'
 
-export type RoomEventHandlers = Partial<Record<RoomEvent, (payload: unknown) => void>>
+export type RoomEventHandlers = {
+  [K in RoomEvent]?: (payload: RoomEventPayloads[K]) => void
+}
 
 /**
  * The ONE way to talk to RoomHub: opens a connection while mounted and reports its status.
@@ -33,7 +35,10 @@ export function useRoomHub({
     const connection = createRoomHubConnection()
     let stopped = false
     for (const event of ROOM_EVENTS) {
-      connection.on(event, (payload: unknown) => handlersRef.current[event]?.(payload))
+      connection.on(event, (payload: unknown) => {
+        const handler = handlersRef.current[event] as ((p: unknown) => void) | undefined
+        handler?.(payload)
+      })
     }
     const sync = () => {
       if (!stopped) setStatus(statusOf(connection))

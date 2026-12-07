@@ -135,7 +135,8 @@ Backend and frontend agents work **in parallel** from [docs/backlog.md](docs/bac
 3. **Keep it current:** merge or rebase `origin/main` before opening and before merging the PR; fix conflicts on your branch.
    A task that adds an EF migration and finds a newer migration on `main`: delete yours, update, re-add it (`/new-migration`).
 4. **Finish = merged:** update the task to `Done` in `docs/backlog.md` in the same PR, push, mark the draft PR ready
-   (body ends with the §5 report), wait for CI green, **squash-merge**, delete the branch and remove the worktree
+   (the PR body describes only the problem or feature and how it was solved — do not list changed files; the §5 report
+   stays in the chat reply), wait for CI green, **squash-merge**, delete the branch and remove the worktree
    (`git worktree remove .claude/worktrees/BE-05`). A task isn't done while its work sits on a branch.
 5. **Never merge red,** never merge with tests you didn't run, never force-push `main`. If it can't be finished green:
    leave the PR open, open an issue (4.4), set the task to `Blocked (#n)`.
