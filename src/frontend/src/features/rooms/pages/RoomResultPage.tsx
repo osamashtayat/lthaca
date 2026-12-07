@@ -92,6 +92,7 @@ export function RoomResultPage() {
                       </Link>
                     </h2>
                     <MonoLabel>{[pick.film.releaseYear, pick.film.runtimeMinutes ? `${pick.film.runtimeMinutes} min` : null].filter(Boolean).join(' · ')}</MonoLabel>
+                    {pick.reason && <p className="text-sm text-ink">{pick.reason}</p>}
                     <PickDetails pick={pick} members={members} />
                   </div>
                 </div>

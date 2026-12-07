@@ -277,6 +277,18 @@ export function finishMockRoom(code: string): RoomResultDto | undefined {
   return room.result
 }
 
+const mockPickReason = (pick: RoomPickDto) => `${pick.film.title} is a strong fit for the group tonight.`
+
+/** Mirrors GET /api/rooms/{code}/result: populates and stores pick reasons on first read (BE-13). */
 export function mockRoomResult(code: string): RoomResultDto | null | undefined {
-  return findMockRoom(code)?.result
+  const room = findMockRoom(code)
+  if (!room) return undefined
+  if (room.result && room.result.picks.some((p) => p.reason == null)) {
+    room.result = {
+      ...room.result,
+      picks: room.result.picks.map((p) => (p.reason == null ? { ...p, reason: mockPickReason(p) } : p)),
+    }
+    persist()
+  }
+  return room.result
 }
