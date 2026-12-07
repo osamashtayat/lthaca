@@ -14,7 +14,7 @@ import { ImportPage } from '@/features/import'
 import { ProfilePage } from '@/features/profile'
 import { TastePage } from '@/features/taste'
 import { TonightPage } from '@/features/tonight'
-import { RoomPage, RoomResultPage, RoomsPage, RoomSwipePage } from '@/features/rooms'
+import { RoomLayout, RoomPage, RoomResultPage, RoomsPage, RoomSwipePage } from '@/features/rooms'
 
 /**
  * Route table. Paths follow the screens on the design canvas. `PlaceholderPage` marks screens a feature task
@@ -42,9 +42,15 @@ export const routes: RouteObject[] = [
         ],
       },
       { path: '/rooms', element: <RoomsPage /> },
-      { path: '/rooms/:code', element: <RoomPage /> },
-      { path: '/rooms/:code/swipe', element: <RoomSwipePage /> },
-      { path: '/rooms/:code/result', element: <RoomResultPage /> },
+      {
+        path: '/rooms/:code',
+        element: <RoomLayout />,
+        children: [
+          { index: true, element: <RoomPage /> },
+          { path: 'swipe', element: <RoomSwipePage /> },
+          { path: 'result', element: <RoomResultPage /> },
+        ],
+      },
       { path: '/terms', element: <TermsPage /> },
       { path: '/privacy', element: <PrivacyPage /> },
       { path: '/browse', element: <BrowsePage /> },

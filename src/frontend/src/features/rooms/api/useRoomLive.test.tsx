@@ -9,16 +9,19 @@ import { queryKeys } from '@/shared/query'
 import type { RoomEventHandlers } from '@/shared/realtime'
 import type { Room, RoomDeckItem, RoomMember, RoomProgress } from '../types'
 
-const captured: { handlers: RoomEventHandlers; onSynced: () => void } = { handlers: {}, onSynced: () => undefined }
+const captured: { handlers: RoomEventHandlers; onSynced: (isReconnect: boolean) => void } = {
+  handlers: {},
+  onSynced: () => undefined,
+}
 vi.mock('@/shared/realtime', () => ({
-  useRoomHub: ({ handlers, onSynced }: { handlers: RoomEventHandlers; onSynced: () => void }) => {
+  useRoomHub: ({ handlers, onSynced }: { handlers: RoomEventHandlers; onSynced: (isReconnect: boolean) => void }) => {
     captured.handlers = handlers
     captured.onSynced = onSynced
     return { status: 'connected' }
   },
 }))
 
-import { COALESCE_MS, useRoomLive } from './useRoomLive'
+import { COALESCE_MS, RECONNECT_JITTER_MS, useRoomLive } from './useRoomLive'
 
 afterEach(() => {
   cleanup()
@@ -164,12 +167,20 @@ describe('useRoomLive', () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.progress('POP-428') })
   })
 
-  it('refetches every part of the room after a reconnect (events may have been missed)', () => {
+  it('does not double-fetch on initial connect, and refetches with jitter on reconnect', () => {
+    vi.useFakeTimers()
     const client = new QueryClient()
     const spy = vi.spyOn(client, 'invalidateQueries')
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
     renderHook(() => useRoomLive('pop-428', true), { wrapper })
-    captured.onSynced()
+
+    captured.onSynced(false)
+    vi.advanceTimersByTime(RECONNECT_JITTER_MS)
+    expect(spy).not.toHaveBeenCalled()
+
+    captured.onSynced(true)
+    vi.advanceTimersByTime(RECONNECT_JITTER_MS)
+    expect(spy).toHaveBeenCalledTimes(1)
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.detail('POP-428') }) // no `exact`: deck, progress and result too
   })
 })
