@@ -74,5 +74,14 @@ public interface IAppDbContext
     /// <summary>"Not for me" on By taste recommendations (glossary: <c>TasteDismissal</c>, ADR-0033).</summary>
     DbSet<TasteDismissal> TasteDismissals { get; }
 
+    /// <summary>
+    /// Up to <paramref name="count"/> of <paramref name="films"/> nearest to <paramref name="vector"/> by cosine distance,
+    /// with their similarity, nearest first. Unlike <see cref="NearestFirst"/> it can return more than pgvector's
+    /// <c>hnsw.ef_search</c> (40) rows even when <paramref name="films"/> filters many out: it widens the HNSW scan for this
+    /// one query (iterative scan, pgvector ≥ 0.8, BE-25) in a transaction of its own; inside a caller's open transaction the
+    /// wider scan settings last until that transaction ends. Pass only films that have an embedding of the vector's model.
+    /// </summary>
+    Task<IReadOnlyList<NearestFilm>> NearestAsync(IQueryable<Film> films, float[] vector, int count, CancellationToken ct);
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }
