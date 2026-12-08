@@ -398,7 +398,7 @@ lint, test, build.
 - **Acceptance:** both endpoints in `openapi.json`; user → 501, anonymous → 401, `limit` outside 1–50 → 400 `errors.limit`.
   **Tests:** stub slice test; only the stub code maps to 501.
 
-### BE-25 — Taste recommendations and dismissals (ADR-0033) · `In progress`
+### BE-25 — Taste recommendations and dismissals (ADR-0033) · `Done`
 - **Objective:** By taste answers with the films nearest to the user's `TasteProfile`, without a deck.
 - **Deps:** BE-25a. **Modules:** `Domain/Taste` (`TasteDismissal`), `Application/Taste` (`TasteService`,
   `TasteProfileReader`, a pure `TasteRecommender`), `IAppDbContext` + `AppDbContext` (a vector search that can return
