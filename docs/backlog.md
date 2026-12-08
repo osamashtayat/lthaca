@@ -40,6 +40,7 @@ flowchart LR
   BE05 --> BE20[BE-20 half-star ratings] --> BE15
   BE02 --> BE16a[BE-16a profile contract] --> BE16[BE-16 profile]
   BE12 --> BE17[BE-17 remove stub plumbing]
+  BE12 & BE13 --> BE27[BE-27 room deck 15 + extend]
 
   FE00 --> FE01[FE-01 TMDB logo] & FE02[FE-02 UI kit]
   BE01 --> FE03[FE-03 auth] & FE08[FE-08 browse]
@@ -53,6 +54,7 @@ flowchart LR
   BE14b & FE13 & FE09 --> FE23[FE-23 film picker]
   BE25a & FE13 --> FE24[FE-24 taste recommendations]
   BE26 & FE23 --> FE25[FE-25 taste room blend]
+  BE27 & FE11 --> FE26[FE-26 close call + extend]
   BE15a --> FE14[FE-14 import]
   FE03 --> FE14
   OPS12 --> FE20[FE-20 half-stub rating]
@@ -526,6 +528,31 @@ lint, test, build.
 - **Acceptance:** with mocks: vote through a deck; a scripted `roomMatched` moves to the result; reconnect invalidates
   room queries.
 - **Tests:** vote idempotency; event → navigation; both result kinds render.
+
+### BE-27 — Room decks of 15, recommendations on a close call, extend to 30 (ADR-0034) · `In progress`
+- **Objective:** a room deck is 15 cards; a close call adds films like the ones the group liked; the host may extend to 30.
+- **Deps:** BE-12, BE-13. **Modules:** `Domain/Decks`, `Domain/Rooms`, `Application/Rooms`, `prompts/`, `evals/cases/`,
+  `docs/api-contract.md` §6, `docs/realtime.md`.
+- **Contract:** §6: `POST /api/rooms/{code}/extend` (host) → `RoomDto`, 409 `room.invalid_state` / `room.deck_full`;
+  `RoomPickDto.source` (`"deck"` | `"recommended"`); `RoomResultDto.canExtend`; `deckSize` fixed per round. Lands in
+  this PR: FE-26 starts after it (§10).
+- **Scope:** in: deal 15 at start, no extension on votes; a close call = the best compromise card + up to 2 films
+  outside the deck nearest the yes-weighted centroid of the yes cards (room filters, hard nos, seen films excluded);
+  no yeses → no picks; `extend` (Result → Swiping, 15 more, result cleared, decided again); reasons for recommended
+  picks (`explain-pick.v3`). Out: taste-room blend (BE-26), tiebreak (P-04), the screens (FE-26).
+- **Acceptance:** per §6 and ADR-0034. **Tests:** start deals 15 and votes never extend; recommendations never include a
+  deck film, a hard no or a seen film; extend: host only, back to swiping at 30, `room.deck_full`, not after a match;
+  the room is decided again; eval cases for `explain-pick.v3`.
+
+### FE-26 — Close call with recommendations and "Swipe 15 more" (ADR-0034) · `Todo`
+- **Objective:** the close-call board shows recommended films and lets the host extend the deck.
+- **Deps:** BE-27, FE-11. **Modules:** `src/features/rooms/`, `src/mocks/`.
+- **Contract:** §6 (`extend`, `RoomPickDto.source`, `RoomResultDto.canExtend`); event `deckExtended`.
+- **Scope:** in: `useExtendRoom`; `source: "recommended"` picks labelled "Recommended for your group" with their reason
+  and no vote lines; host button "Swipe 15 more" when `canExtend` (others: "The host can deal 15 more"); `deckExtended`
+  during a result → back to swiping for everyone; mocks. Out: taste-room blend (FE-25).
+- **Acceptance / Tests:** with mocks: a close call renders deck and recommended picks; the host extends and lands on
+  swiping at "15 OF 30"; a non-host follows on `deckExtended`; no button after a match.
 
 ## Library
 
