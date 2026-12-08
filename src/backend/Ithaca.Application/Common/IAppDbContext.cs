@@ -5,6 +5,7 @@ using Ithaca.Domain.Films;
 using Ithaca.Domain.Imports;
 using Ithaca.Domain.Library;
 using Ithaca.Domain.Rooms;
+using Ithaca.Domain.Taste;
 using Ithaca.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
@@ -69,6 +70,9 @@ public interface IAppDbContext
     /// one model (filter on <see cref="Film.EmbeddingModel"/> first).
     /// </summary>
     IQueryable<Film> NearestFirst(IQueryable<Film> films, float[] vector);
+
+    /// <summary>"Not for me" on By taste recommendations (glossary: <c>TasteDismissal</c>, ADR-0033).</summary>
+    DbSet<TasteDismissal> TasteDismissals { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken);
 }

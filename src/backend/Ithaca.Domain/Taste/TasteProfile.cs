@@ -18,6 +18,9 @@ public sealed record TasteProfile(float[] Vector, string EmbeddingModel)
     /// <summary>A rating of at most 2 stars (4 half stars) says "not for me" (the receipt's <c>notForYou</c>).</summary>
     public const short LowRatingHalfStars = 4;
 
+    /// <summary>A "Not for me" on a recommendation (<see cref="TasteDismissal"/>, ADR-0033): a mild "less like this".</summary>
+    public const double DismissalWeight = -0.5;
+
     /// <summary>The rating that says nothing either way: 3 stars (6 half stars).</summary>
     private const double NeutralHalfStars = 6;
 

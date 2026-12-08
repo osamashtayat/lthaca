@@ -6,6 +6,7 @@ using Ithaca.Domain.Imports;
 using Ithaca.Domain.Library;
 using Ithaca.Domain.Moods;
 using Ithaca.Domain.Rooms;
+using Ithaca.Domain.Taste;
 using Ithaca.Domain.Users;
 using Ithaca.Infrastructure.Identity;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
@@ -56,6 +57,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ImportItem> ImportItems => Set<ImportItem>();
 
     public DbSet<LetterboxdFilmLink> LetterboxdFilmLinks => Set<LetterboxdFilmLink>();
+
+    public DbSet<TasteDismissal> TasteDismissals => Set<TasteDismissal>();
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
