@@ -81,7 +81,7 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 | 422 | `mood.text_unavailable` | we couldn't read the mood text right now (the AI failed or the daily AI budget is spent) and no chips were tapped; nothing created. The screens say "mood text isn't available right now, pick a few moods instead" — BE-19 |
 | 429 | `rate.limited` | too many requests of this kind from one person (or, without a session, one IP address); the response has a `Retry-After` header in whole seconds — BE-19 (§2 as built below) |
 | 422 / 502 / 503 | `ai.refused` / `ai.invalid_output` / `ai.unavailable` | an AI call failed — exist (docs/ai.md); since BE-19 no endpoint returns them (mood text falls back, picks lose their reasons), only the catalog sync |
-| 501 | `server.not_implemented` | contract stub: the endpoint exists, its task hasn't landed (§10.4); today only `GET /api/taste/recommendations` and `POST /api/taste/dismissals` — BE-25a |
+| 501 | `server.not_implemented` | contract stub: the endpoint exists, its task hasn't landed (§10.4); today only `GET /api/taste/recommendations` — BE-25a |
 | 503 | `tmdb.unavailable` | trailer lookup failed and nothing is cached — exists |
 | 503 | `health.database_unavailable` | readiness only (`GET /api/health/ready`, §1): the database can't be reached — BE-21 |
 
@@ -665,8 +665,12 @@ the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stu
 - The board's "Because you loved …" lines under the first cards are not in this contract (no field yet); the first
   cards are simply the deck's first items.
 
-**As built (BE-25a):** the recommendation and dismissal rows are contract stubs: access (401) and input validation (400)
-answer as above, the use case answers 501 `server.not_implemented` until BE-25 (§10.4; BE-25a re-added the stub plumbing).
+**As built (BE-25a):** the recommendations row is a contract stub: access (401) and input validation (400) answer as
+above, the use case answers 501 `server.not_implemented` until BE-25 (§10.4; BE-25a re-added the stub plumbing).
+
+**As built (BE-25, dismissals):** `POST /api/taste/dismissals` is live: one `taste_dismissals` row per user and film
+(a repeat, even at the same moment, is a 204), −0.5 in the profile (a 5-star rating or a like weighs +1, docs/ai.md),
+deleted with the account.
 
 **As built (BE-14):** the first three rows are live (the picker rows are BE-14b and BE-14c).
 - **Signals and counts:** `signalCount` = library rows liked (a seen + "loved it" swipe sets liked) or rated ≥ 3.5;

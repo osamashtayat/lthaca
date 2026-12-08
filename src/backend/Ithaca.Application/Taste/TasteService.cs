@@ -1,5 +1,6 @@
 using Ithaca.Application.Auth;
 using Ithaca.Application.Common;
+using Ithaca.Application.Films;
 using Ithaca.Domain.Decks;
 using Ithaca.Domain.Taste;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +11,7 @@ namespace Ithaca.Application.Taste;
 /// The caller's taste (api-contract.md §12, BE-14): readiness for By taste and the taste receipt. Users only (guests have no
 /// library, ADR-0012). The server decides readiness; the screen only shows it.
 /// </summary>
-public sealed class TasteService(IAppDbContext db, ICurrentActor current, TasteProfileReader profiles)
+public sealed class TasteService(IAppDbContext db, ICurrentActor current, TasteProfileReader profiles, TimeProvider time)
 {
     /// <summary>Most recent solo swipes read for <c>notForYou</c>.</summary>
     private const int SwipeLimit = 500;
@@ -67,9 +68,45 @@ public sealed class TasteService(IAppDbContext db, ICurrentActor current, TasteP
 
     /// <summary>
     /// "Not for me" on a recommendation (ADR-0033): the film is never recommended again and counts against the caller's
-    /// taste. Idempotent. Contract stub (BE-25a); BE-25 builds it: 404 <c>film.not_found</c> for a film not in our catalog.
+    /// taste (<see cref="TasteProfile.DismissalWeight"/>). Idempotent (204 again). 401 for guests, 404 <c>film.not_found</c>
+    /// for a film not in our catalog.
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = ContractStub.Justification)]
-    public Task<Result> DismissAsync(DismissRecommendationRequest request, CancellationToken ct) =>
-        ContractStub.Command();
+    public async Task<Result> DismissAsync(DismissRecommendationRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (current.Actor is not { IsUser: true } actor)
+        {
+            return AuthErrors.Unauthenticated;
+        }
+
+        var filmId = await db.Films.Where(f => f.TmdbId == request.TmdbId).Select(f => (Guid?)f.Id).FirstOrDefaultAsync(ct);
+        if (filmId is not { } id)
+        {
+            return FilmErrors.NotFound;
+        }
+
+        if (await IsDismissedAsync(actor.Id, id, ct))
+        {
+            return Result.Success();
+        }
+
+        db.TasteDismissals.Add(TasteDismissal.Create(actor.Id, id, time.GetUtcNow()));
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception e) when (WriteConflicts.IsWriteConflict(e))
+        {
+            // The only key a new dismissal can hit is its own: a concurrent request (a double tap) stored it first.
+            if (!await IsDismissedAsync(actor.Id, id, ct))
+            {
+                throw;
+            }
+        }
+
+        return Result.Success();
+    }
+
+    private Task<bool> IsDismissedAsync(Guid userId, Guid filmId, CancellationToken ct) =>
+        db.TasteDismissals.AsNoTracking().AnyAsync(d => d.UserId == userId && d.FilmId == filmId, ct);
 }
