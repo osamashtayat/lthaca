@@ -81,7 +81,6 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 | 422 | `mood.text_unavailable` | we couldn't read the mood text right now (the AI failed or the daily AI budget is spent) and no chips were tapped; nothing created. The screens say "mood text isn't available right now, pick a few moods instead" — BE-19 |
 | 429 | `rate.limited` | too many requests of this kind from one person (or, without a session, one IP address); the response has a `Retry-After` header in whole seconds — BE-19 (§2 as built below) |
 | 422 / 502 / 503 | `ai.refused` / `ai.invalid_output` / `ai.unavailable` | an AI call failed — exist (docs/ai.md); since BE-19 no endpoint returns them (mood text falls back, picks lose their reasons), only the catalog sync |
-| 501 | `server.not_implemented` | contract stub: the endpoint exists, its task hasn't landed (§10.4); no endpoint since BE-25 (the code goes next) — BE-25a |
 | 503 | `tmdb.unavailable` | trailer lookup failed and nothing is cached — exists |
 | 503 | `health.database_unavailable` | readiness only (`GET /api/health/ready`, §1): the database can't be reached — BE-21 |
 
@@ -106,9 +105,9 @@ limit until it ends; refused requests don't count, every other answer does (also
 `[ContractStub]` are deleted. A later contract-first task that needs stubs again (ADR-0021) re-adds them with its first
 stub and lists the code here.
 
-**As built (BE-25a):** stubs are back for `GET /api/taste/recommendations` and `POST /api/taste/dismissals` (§12):
-501 `server.not_implemented` ("This part of Ithaca isn't ready yet") until BE-25; BE-25 deletes the plumbing again if
-nothing else is stubbed by then.
+**As built (BE-25a, BE-25):** BE-25a brought the stubs back for `GET /api/taste/recommendations` and
+`POST /api/taste/dismissals` (§12); BE-25 built both and deleted the plumbing again as BE-17 did, so no endpoint answers
+501. A later contract-first task that needs stubs re-adds them.
 
 ## 3. Shared shapes
 
