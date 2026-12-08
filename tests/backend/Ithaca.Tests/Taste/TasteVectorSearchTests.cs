@@ -54,8 +54,9 @@ public sealed class TasteVectorSearchTests(PostgresFixture postgres) : IAsyncLif
     public ValueTask DisposeAsync() => _factory.DisposeAsync();
 
     /// <summary>
-    /// The HNSW index itself: with sequential scans off, a plain nearest-first query stops at <c>hnsw.ef_search</c> rows,
-    /// <c>NearestAsync</c> doesn't (iterative scan), even with a filter.
+    /// The HNSW index itself: with sequential scans and iterative scans off (pgvector before 1.0, or a database that turns
+    /// them off), a plain nearest-first query stops at <c>hnsw.ef_search</c> rows; <c>NearestAsync</c> turns iterative scan
+    /// on for its own query and doesn't, even with a filter.
     /// </summary>
     [Fact]
     public async Task NearestAsync_ThroughTheIndex_ReturnsMoreThanEfSearch()
@@ -64,7 +65,7 @@ public sealed class TasteVectorSearchTests(PostgresFixture postgres) : IAsyncLif
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var vector = (await db.Films.AsNoTracking().FirstAsync(f => f.TmdbId == FilmBase, Ct)).Embedding!;
         await db.Database.OpenConnectionAsync(Ct);
-        await db.Database.ExecuteSqlRawAsync("SET enable_seqscan = off", Ct);
+        await db.Database.ExecuteSqlRawAsync("SET enable_seqscan = off; SET hnsw.iterative_scan = off", Ct);
         var films = db.Films.AsNoTracking().Where(f => f.Embedding != null && f.VoteCount >= 1000);
 
         var plain = await db.NearestFirst(films, vector).Take(100).Select(f => f.Id).ToListAsync(Ct);
