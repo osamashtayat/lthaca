@@ -660,7 +660,8 @@ the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stu
   is a 204; an id not in our catalog → 404 `film.not_found`. Deleted with the account.
 - **The solo taste deck** (`POST /api/decks` with `source: "taste"`) is **deprecated** (ADR-0033): it still works, the UI
   no longer starts it; a later task removes it once nothing uses it (§10.3).
-- **Taste rooms** blend straight to a result (ADR-0033 decision 4); that contract change lands with BE-26.
+- **Taste rooms** go straight to a result: every ready member's films pooled into one taste and recommended like solo
+  (ADR-0034); that contract change lands with BE-26.
 - Check order once built: input validation (400: `mood` with a taste deck, a blank room name) before readiness (422).
 - The board's "Because you loved …" lines under the first cards are not in this contract (no field yet); the first
   cards are simply the deck's first items.

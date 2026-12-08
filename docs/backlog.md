@@ -34,7 +34,7 @@ flowchart LR
   BE04 --> BE14a[BE-14a taste contract] --> BE14[BE-14 taste]
   BE14 & BE17 --> BE14b[BE-14b picker contract] --> BE14c[BE-14c picker + taste readiness]
   BE14 --> BE25a[BE-25a recommendations contract] --> BE25[BE-25 recommendations]
-  BE25 & BE14c --> BE26[BE-26 taste rooms blend]
+  BE25 --> BE26[BE-26 taste rooms pooled films]
   OPS12[OPS-12 import + half-star decision] --> BE15a[BE-15a import contract] --> BE15[BE-15 import]
   BE05 --> OPS12
   BE05 --> BE20[BE-20 half-star ratings] --> BE15
@@ -416,19 +416,21 @@ lint, test, build.
   range); slice tests: 401, 422, seen / liked / rated / dismissed never recommended, `limit` honoured, a dismissal
   twice is 204, unknown film 404, nearest films beyond 40 are reachable; account deletion removes dismissals.
 
-### BE-26 — Taste rooms blend to a result (ADR-0033 decision 4) · `Todo`
-- **Objective:** a taste room finds the films nearest to everyone's taste at once, without swiping.
-- **Deps:** BE-25, BE-14c (guests' picks). **Modules:** `Application/Rooms` (start, result), a pure `GroupBlendRanker`,
-  `Application/Taste`, `docs/api-contract.md` §6/§12, `docs/realtime.md`.
+### BE-26 — Taste rooms: pooled films to a result (ADR-0034) · `Todo`
+- **Objective:** a taste room gets films for everyone at once, without swiping, by treating the room as one user.
+- **Deps:** BE-25. **Modules:** `Application/Rooms` (start, result), `Application/Taste` (`TasteProfileReader`,
+  `TasteRecommender` and the nearest-film search from BE-25), `docs/api-contract.md` §6/§12, `docs/realtime.md`.
 - **Contract:** §6: `RoomResultDto.kind` gains `"blend"`; `RoomPickDto` gains `match: number | null` and
   `because: FilmSummaryDto[]`; `POST /api/rooms/{code}/start` in a taste room decides at once (status `result`,
   `roomMatched`). If FE-25 is waiting, split the contract into BE-26a first (§10.1).
-- **Scope:** in: candidates = the nearest films to `TasteProfile.Blend` of the present ready members plus the nearest to
-  each member; skip films a user member has seen and every member's hard nos; score = 0.5 × mean + 0.5 × min of the
-  members' similarities; top 3 with MMR; stored as the room's result after commit (ADR-0026); `because` never names a
-  member; no AI reason for blend picks. Out: mood and Just swipe rooms (unchanged).
-- **Acceptance:** per §6. **Tests:** ranker unit tests (a film one member dislikes loses to a film all like); slice:
-  host start → result + one `roomMatched`; seen films and hard nos never picked; members not ready add nothing.
+- **Scope:** in: collect the source films of every present ready member (users: liked and rated library rows, ≤ 200
+  each, as solo; guests: their picks once BE-14c stores them, until then guests add nothing) and build **one**
+  `TasteProfile` from all of them; run the solo recommendation path on it, excluding films any user member has seen,
+  liked or rated and every member's hard nos; the top 3 are the room's result after commit (ADR-0026); `because` from
+  the pooled films, never naming a member; no AI reason. Out: mood and Just swipe rooms; per-member weighting (ADR-0034
+  consequences).
+- **Acceptance:** per §6. **Tests:** slice: host start → result + one `roomMatched`; the pooled profile leans towards
+  films both members' libraries point to; seen films and hard nos never picked; members not ready add nothing.
 
 ### FE-24 — By taste recommendations screen (ADR-0033) · `Todo`
 - **Objective:** `/taste` shows the films we recommend instead of "Deal my deck".
@@ -441,7 +443,7 @@ lint, test, build.
 - **Acceptance:** with mocks: the list renders from the API only; each action calls its endpoint and the card leaves;
   422 → the import screen. **Tests:** list, actions, empty state, not ready.
 
-### FE-25 — Taste room blend result (ADR-0033 decision 4) · `Todo`
+### FE-25 — Taste room blend result (ADR-0034) · `Todo`
 - **Objective:** taste rooms go from the lobby straight to the group's films.
 - **Deps:** BE-26 (or BE-26a), FE-23. **Modules:** `src/features/rooms/`, `src/mocks/`.
 - **Scope:** in: "Find our film" as the host's start button in taste rooms; `RoomResultPage` shows `kind: "blend"` with
