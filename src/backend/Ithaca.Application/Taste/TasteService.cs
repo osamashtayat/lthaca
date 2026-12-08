@@ -4,17 +4,23 @@ using Ithaca.Application.Films;
 using Ithaca.Domain.Decks;
 using Ithaca.Domain.Taste;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Ithaca.Application.Taste;
 
 /// <summary>
-/// The caller's taste (api-contract.md §12, BE-14): readiness for By taste and the taste receipt. Users only (guests have no
+/// The caller's taste (api-contract.md §12, BE-14): readiness for By taste, the taste receipt, recommendations and
+/// dismissals (ADR-0033, BE-25). Users only (guests have no
 /// library, ADR-0012). The server decides readiness; the screen only shows it.
 /// </summary>
-public sealed class TasteService(IAppDbContext db, ICurrentActor current, TasteProfileReader profiles, TimeProvider time)
+public sealed class TasteService(
+    IAppDbContext db, ICurrentActor current, TasteProfileReader profiles, IOptions<TasteOptions> options, TimeProvider time)
 {
     /// <summary>Most recent solo swipes read for <c>notForYou</c>.</summary>
     private const int SwipeLimit = 500;
+
+    /// <summary>Nearest eligible films the recommender ranks (ADR-0033): enough for variety beyond the 50 shown at most.</summary>
+    private const int PoolSize = 200;
 
     public async Task<Result<TasteDto>> GetAsync(CancellationToken ct)
     {
@@ -59,12 +65,72 @@ public sealed class TasteService(IAppDbContext db, ICurrentActor current, TasteP
     }
 
     /// <summary>
-    /// The <paramref name="limit"/> films nearest to the caller's taste, best first (api-contract.md §12, ADR-0033). Contract stub (BE-25a); BE-25 builds it:
-    /// 401 for guests, 422 <c>taste.not_ready</c> below the threshold.
+    /// The <paramref name="limit"/> films nearest to the caller's taste, best first (api-contract.md §12, ADR-0033): the
+    /// <see cref="PoolSize"/> nearest available films of the profile's model with at least <c>Taste:MinVoteCount</c> votes,
+    /// never one the caller has seen, liked, rated or dismissed, ranked by <see cref="TasteRecommender"/>. Only stored
+    /// vectors are compared (no AI call, ADR-0017). 401 for guests, 422 <c>taste.not_ready</c> below the threshold.
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = ContractStub.Justification)]
-    public Task<Result<TasteRecommendationsDto>> RecommendationsAsync(int limit, CancellationToken ct) =>
-        ContractStub.Of<TasteRecommendationsDto>();
+    public async Task<Result<TasteRecommendationsDto>> RecommendationsAsync(int limit, CancellationToken ct)
+    {
+        if (current.Actor is not { IsUser: true } actor)
+        {
+            return AuthErrors.Unauthenticated;
+        }
+
+        var userId = actor.Id;
+        if (!await profiles.IsReadyAsync(userId, ct))
+        {
+            return TasteErrors.NotReady;
+        }
+
+        if (await profiles.TasteAsync(userId, ct) is not { } taste)
+        {
+            return new TasteRecommendationsDto([]);
+        }
+
+        var model = taste.Profile.EmbeddingModel;
+        var minVotes = options.Value.MinVoteCount;
+        var known = db.UserFilms.Where(u => u.UserId == userId && (u.Seen || u.Liked || u.RatingHalfStars != null)).Select(u => u.FilmId);
+        var dismissed = db.TasteDismissals.Where(d => d.UserId == userId).Select(d => d.FilmId);
+        var eligible = db.Films.AsNoTracking().Where(f =>
+            f.IsAvailable && f.Embedding != null && f.EmbeddingModel == model && (f.VoteCount ?? 0) >= minVotes
+            && !known.Contains(f.Id) && !dismissed.Contains(f.Id));
+        var nearest = await db.NearestAsync(eligible, taste.Profile.Vector, PoolSize, ct);
+
+        var ids = nearest.Select(n => n.FilmId).ToList();
+        var films = await db.Films.AsNoTracking()
+            .Where(f => ids.Contains(f.Id))
+            .Select(f => new { f.Id, f.TmdbId, f.Embedding, f.VoteAverage })
+            .ToListAsync(ct);
+        var candidates = nearest
+            .Join(films, n => n.FilmId, f => f.Id, (n, f) => new TasteCandidate(f.Id, f.TmdbId, f.Embedding!, n.Similarity, f.VoteAverage))
+            .ToList();
+        var picks = TasteRecommender.Rank(candidates, taste.Sources, limit);
+        if (picks.Count == 0)
+        {
+            return new TasteRecommendationsDto([]);
+        }
+
+        var tmdbIds = picks.Select(p => p.TmdbId).Concat(picks.SelectMany(p => p.BecauseTmdbIds)).Distinct().ToList();
+        var summaries = await db.Films.AsNoTracking()
+            .Where(f => tmdbIds.Contains(f.TmdbId))
+            .Select(FilmProjections.Summary)
+            .ToDictionaryAsync(f => f.TmdbId, ct);
+        var pickedIds = picks.Select(p => p.FilmId).ToList();
+        var onWatchlist = (await db.UserFilms.AsNoTracking()
+                .Where(u => u.UserId == userId && u.OnWatchlist && pickedIds.Contains(u.FilmId))
+                .Select(u => u.FilmId)
+                .ToListAsync(ct))
+            .ToHashSet();
+
+        return new TasteRecommendationsDto(picks
+            .Select(p => new TasteRecommendationDto(
+                summaries[p.TmdbId],
+                p.Match,
+                p.BecauseTmdbIds.Select(id => summaries[id]).ToList(),
+                onWatchlist.Contains(p.FilmId)))
+            .ToList());
+    }
 
     /// <summary>
     /// "Not for me" on a recommendation (ADR-0033): the film is never recommended again and counts against the caller's

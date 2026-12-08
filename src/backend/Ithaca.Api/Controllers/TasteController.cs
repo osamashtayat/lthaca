@@ -25,7 +25,6 @@ public sealed class TasteController(TasteService taste) : ControllerBase
         this.ToActionResult(await taste.GetAsync(ct));
 
     [HttpGet("recommendations")]
-    [ContractStub]
     [ProducesResponseType<TasteRecommendationsDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
