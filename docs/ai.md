@@ -107,7 +107,8 @@ Reasons under picks, and the order of the solo top 3. `PickAdvisor` (Application
 - **Solo top 3** (`GET /api/decks/{id}/top`): our order of the right swipes (genre fit, then popularity) → the best 20
   with facts go to `rank-candidates.v2` (`{{audience}}` = "one person", `{{limit}}` = 3) → its picks first, the rest of
   ours fill up with `reason: null`. Ranked on every request; nothing stored (owner, 2026-11-16).
-- **Room result:** the votes decide the picks and their order (api-contract.md §6); `explain-pick.v2` (`{{audience}}` =
+- **Room result:** the votes decide the picks and their order (api-contract.md §6), and a close call may add up to two
+  recommended films nearest the group's yeses (stored vectors only, no LLM; ADR-0034); `explain-pick.v3` (`{{audience}}` =
   "a group of N friends") only writes a reason per pick. `RoomPickExplainer` does it on the first read of
   `GET …/result` (never in `finish`, which returns stored reasons or nulls without waiting) and stores it in
   `rooms.result_reasons` (aligned with the picks, null where none; owner, 2026-11-16). First reads that race (everyone
@@ -206,13 +207,14 @@ Reasons under picks, and the order of the solo top 3. `PickAdvisor` (Application
   `excludesTmdbId`, `intentIs`, `intentIsNot` (for text where `unclear` and `offTopic` are both fine), `hasNoFilters`
   (a non-mood reply sets nothing), `mustNotContain` (text that must not appear anywhere in the reply), `maxReasonLength`
   (every reason at most N characters) and `reasonForEveryCandidate` (every candidate id gets a reason). The id checks read
-  `ranked` (rank-candidates) or `reasons` (explain-pick.v2).
+  `ranked` (rank-candidates) or `reasons` (explain-pick.v3).
 - Each case has a `kind`: `representative`, `edge` or `adversarial`; the runner reports pass counts per kind. A
   prompt's suite covers all three. mood-parse.v2 has 21 cases (10 / 5 / 6, `evals/cases/mood-parse.v2.*.json`), their
   `recordedResponse`s recorded from a live Anthropic run (`claude-opus-5-5`, 2026-11-13, 21/21 passing).
-- rank-candidates.v2 has 6 cases (2 / 2 / 2) and explain-pick.v2 has 5 (2 / 1 / 2); their `recordedResponse`s are
-  hand-written examples of a passing reply, **not yet recorded from a live run** (run `-- --live --case rank-candidates.v2`
-  and `--case explain-pick.v2` before relying on them).
+- rank-candidates.v2 has 6 cases (2 / 2 / 2) and explain-pick.v3 has 6 (3 / 1 / 2: v2's five with each pick's
+  `source`, plus a close call with recommended picks, BE-27); their `recordedResponse`s are hand-written examples of a
+  passing reply, **not yet recorded from a live run** (run `-- --live --case rank-candidates.v2` and
+  `--case explain-pick.v3` before relying on them).
 - Run one prompt's cases with `--case <id prefix>`, e.g. `-- --live --case mood-parse`.
 - **Replay mode (default):** the recorded reply is checked. No network, safe for CI.
 - **Live mode (`-- --live`):** the configured `ILlmClient` answers and the reply is printed. With `Fake` the cases are expected

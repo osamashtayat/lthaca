@@ -9,7 +9,7 @@ public sealed class RoomResultRulesTests
     private static readonly DateTimeOffset Now = new(2026, 11, 15, 20, 0, 0, TimeSpan.Zero);
 
     private static CardTally Card(int position, int yes, int no, int votes, double? popularity = 10) =>
-        new(new Guid(position, 0, 0, new byte[8]), position, popularity, yes, no, votes);
+        new(new Guid(position, 0, 0, new byte[8]), new Guid(0, (short)position, 0, new byte[8]), position, popularity, yes, no, votes);
 
     private static Guid Id(int position) => new(position, 0, 0, new byte[8]);
 
@@ -118,6 +118,60 @@ public sealed class RoomResultRulesTests
     }
 
     /// <summary>Records compare their list by reference; compare kind and picks instead.</summary>
+    [Fact]
+    public void WithRecommendations_KeepsTheBestCard_AndAtMostTwoFilms_OnlyOnACloseCallWithPicks()
+    {
+        Guid[] films = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
+        var compromise = new RoomVerdict(RoomResultKind.Compromise, [Id(4), Id(2), Id(9)]);
+
+        var withFilms = RoomResultRules.WithRecommendations(compromise, films);
+
+        withFilms.Kind.ShouldBe(RoomResultKind.Compromise);
+        withFilms.Picks.ShouldBe([Id(4)]);
+        withFilms.Recommendations.ShouldBe(films.Take(RoomResultRules.MaxRecommendations));
+        RoomResultRules.WithRecommendations(compromise, []).ShouldBeSameAs(compromise, "nothing near: the compromise stays as it was");
+        var nobodyYes = new RoomVerdict(RoomResultKind.Compromise, []);
+        RoomResultRules.WithRecommendations(nobodyYes, films).ShouldBeSameAs(nobodyYes, "no yes, nothing to recommend from");
+        var match = new RoomVerdict(RoomResultKind.Match, [Id(1)]);
+        RoomResultRules.WithRecommendations(match, films).ShouldBeSameAs(match);
+    }
+
+    [Fact]
+    public void Reopen_OnlyAfterACloseCall_ClearsTheResult_AndTheRoomCanBeDecidedAgain()
+    {
+        var room = Room.Create("POP-428", "Friday", RoomMode.JustSwipe, null, Now);
+        Guid[] members = [Guid.NewGuid()];
+        room.Reopen().ShouldBeFalse("a lobby has no result");
+        room.Start();
+        var closeCall = new RoomVerdict(RoomResultKind.Compromise, [Id(1)]) { Recommendations = [Guid.NewGuid(), Guid.NewGuid()] };
+        room.Decide(closeCall, members, [Guid.NewGuid()], Now).ShouldBeTrue();
+        room.Explain(["a", null, "c"]).ShouldBeTrue("one reason per deck pick and recommendation");
+
+        room.Reopen().ShouldBeTrue();
+
+        room.Status.ShouldBe(RoomStatus.Swiping);
+        room.ResultKind.ShouldBeNull();
+        room.DecidedAt.ShouldBeNull();
+        room.ResultPicks.ShouldBeEmpty();
+        room.ResultRecommendations.ShouldBeEmpty();
+        room.ResultVotes.ShouldBeEmpty();
+        room.ResultReasons.ShouldBeNull();
+        room.Decide(new RoomVerdict(RoomResultKind.Match, [Id(2)]), members, [], Now).ShouldBeTrue("a new round is decided again");
+        room.Reopen().ShouldBeFalse("a match is final");
+    }
+
+    [Fact]
+    public void Decide_RecommendationsComeOnlyAfterOneDeckPick_AndAtMostTwo()
+    {
+        var room = Room.Create("POP-428", "Friday", RoomMode.JustSwipe, null, Now);
+        room.Start();
+        Guid[] members = [Guid.NewGuid()];
+
+        Should.Throw<DomainException>(() => room.Decide(new RoomVerdict(RoomResultKind.Compromise, [Id(1), Id(2)]) { Recommendations = [Guid.NewGuid()] }, members, [], Now));
+        Should.Throw<DomainException>(() => room.Decide(new RoomVerdict(RoomResultKind.Compromise, [Id(1)]) { Recommendations = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()] }, members, [], Now));
+        Should.Throw<DomainException>(() => room.Decide(new RoomVerdict(RoomResultKind.Match, [Id(1)]) { Recommendations = [Guid.NewGuid()] }, members, [], Now));
+    }
+
     private sealed class MatchComparer : IEqualityComparer<RoomVerdict?>
     {
         public bool Equals(RoomVerdict? x, RoomVerdict? y) =>

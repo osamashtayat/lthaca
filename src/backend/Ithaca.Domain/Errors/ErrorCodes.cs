@@ -57,6 +57,7 @@ public static class ErrorCodes
     public const string RoomFull = "room.full";
     public const string RoomInvalidState = "room.invalid_state";
     public const string RoomNoResult = "room.no_result";
+    public const string RoomDeckFull = "room.deck_full";
 
     /// <summary>Mood text isn't a mood (unclear or off-topic) and no chips were tapped; nothing is created (ADR-0022).</summary>
     public const string MoodUnclear = "mood.unclear";

@@ -32,7 +32,7 @@ public sealed class RoomPickExplainer(IAppDbContext db, PickAdvisor advisor)
         ArgumentNullException.ThrowIfNull(picks);
         var facts = await advisor.FactsAsync(picks.Select(p => p.Film.TmdbId), ct);
         var explained = picks.Where(p => facts.ContainsKey(p.Film.TmdbId))
-            .Select(p => new GroupPick(p.Film.TmdbId, p.YesCount, p.NoCount, p.Seen.Count, facts[p.Film.TmdbId]))
+            .Select(p => new GroupPick(p.Film.TmdbId, SourceOf(p.Source), p.YesCount, p.NoCount, p.Seen.Count, facts[p.Film.TmdbId]))
             .ToList();
         Dictionary<int, string?> byFilm = [];
         if (explained.Count > 0)
@@ -48,6 +48,8 @@ public sealed class RoomPickExplainer(IAppDbContext db, PickAdvisor advisor)
 
         return await StoreAsync(roomId, picks.Select(p => byFilm.GetValueOrDefault(p.Film.TmdbId)).ToArray(), ct);
     }
+
+    private static string SourceOf(RoomPickSource source) => source == RoomPickSource.Recommended ? "recommended" : "deck";
 
     private static string Audience(int memberCount) =>
         $"a group of {memberCount.ToString(CultureInfo.InvariantCulture)} friends";

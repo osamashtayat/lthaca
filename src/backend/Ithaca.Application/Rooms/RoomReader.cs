@@ -22,6 +22,10 @@ public sealed class RoomReader(IAppDbContext db)
     public IQueryable<DeckItem> DeckItemsOf(Guid roomId) =>
         db.DeckItems.AsNoTracking().Where(i => db.Decks.Any(d => d.Id == i.DeckId && d.RoomId == roomId));
 
+    /// <summary>The room's shared deck, or <see cref="Guid.Empty"/> before the host starts.</summary>
+    public Task<Guid> DeckIdAsync(Guid roomId, CancellationToken ct) =>
+        db.Decks.AsNoTracking().Where(d => d.RoomId == roomId).Select(d => d.Id).SingleOrDefaultAsync(ct);
+
     /// <summary>Present members, host first, with their names (a user's from the account, a guest's from the join).</summary>
     public async Task<List<RoomMemberDto>> MembersAsync(Guid roomId, RoomMode mode, CancellationToken ct)
     {

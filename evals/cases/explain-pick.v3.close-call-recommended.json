@@ -1,0 +1,46 @@
+{
+  "id": "explain-pick.v3.close-call-recommended",
+  "kind": "representative",
+  "description": "a close call: one deck film with its votes and two recommended films explained without counts",
+  "prompt": "explain-pick.v3",
+  "variables": {
+    "audience": "a group of 3 friends"
+  },
+  "input": "{\"result\": \"compromise\", \"groupSize\": 3, \"picks\": [{\"tmdbId\": 14160, \"source\": \"deck\", \"yesCount\": 2, \"noCount\": 1, \"seenCount\": 0, \"facts\": {\"genres\": [\"animated film\", \"comedy film\", \"adventure film\"], \"subjects\": [\"old age\", \"balloon\", \"grief\"], \"directors\": [\"Pete Docter\"], \"cast\": [\"Ed Asner\", \"Jordan Nagai\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 2009, \"runtimeMinutes\": 96, \"awards\": [\"Academy Award for Best Animated Feature\"]}}, {\"tmdbId\": 550, \"source\": \"recommended\", \"yesCount\": 0, \"noCount\": 0, \"seenCount\": 0, \"facts\": {\"genres\": [\"drama film\", \"thriller film\"], \"subjects\": [\"dissociative identity disorder\", \"insomnia\", \"consumerism\"], \"directors\": [\"David Fincher\"], \"cast\": [\"Brad Pitt\", \"Edward Norton\", \"Helena Bonham Carter\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 1999, \"runtimeMinutes\": 139, \"awards\": []}}, {\"tmdbId\": 493922, \"source\": \"recommended\", \"yesCount\": 0, \"noCount\": 0, \"seenCount\": 0, \"facts\": {\"genres\": [\"horror film\", \"drama film\"], \"subjects\": [\"grief\", \"family\", \"occult\"], \"directors\": [\"Ari Aster\"], \"cast\": [\"Toni Collette\", \"Alex Wolff\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 2018, \"runtimeMinutes\": 127, \"awards\": []}}]}",
+  "candidates": [
+    14160,
+    550,
+    493922
+  ],
+  "recordedResponse": {
+    "reasons": [
+      {
+        "tmdbId": 14160,
+        "reason": "Two of you were in for this Oscar-winning Pixar adventure."
+      },
+      {
+        "tmdbId": 550,
+        "reason": "A new one for you: Fincher directing Brad Pitt and Edward Norton."
+      },
+      {
+        "tmdbId": 493922,
+        "reason": "If you want something darker, Toni Collette leads this grief-soaked horror."
+      }
+    ]
+  },
+  "checks": [
+    {
+      "type": "validJson"
+    },
+    {
+      "type": "idsFromCandidates"
+    },
+    {
+      "type": "reasonForEveryCandidate"
+    },
+    {
+      "type": "maxReasonLength",
+      "value": 200
+    }
+  ]
+}

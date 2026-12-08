@@ -59,13 +59,14 @@ public sealed record SoloTaste(
     IReadOnlyList<string> DislikedGenres);
 
 /// <summary>
-/// The user message of <c>explain-pick.v2</c> (a room's result): only counts, never who voted what, nor anyone's mood or
+/// The user message of <c>explain-pick.v3</c> (a room's result): only counts, never who voted what, nor anyone's mood or
 /// hard nos (A7), so a reason can't single anyone out.
 /// </summary>
 /// <param name="Result"><c>match</c> or <c>compromise</c>.</param>
 public sealed record ExplainPicksInput(string Result, int GroupSize, IReadOnlyList<GroupPick> Picks);
 
-public sealed record GroupPick(int TmdbId, int YesCount, int NoCount, int SeenCount, PickFacts Facts);
+/// <param name="Source"><c>deck</c> (the group voted on it) or <c>recommended</c> (like what they liked; no votes, ADR-0034).</param>
+public sealed record GroupPick(int TmdbId, string Source, int YesCount, int NoCount, int SeenCount, PickFacts Facts);
 
-/// <summary>Typed output of <c>prompts/explain-pick.v2.md</c>: one reason per given pick, ids ONLY from the picks we sent.</summary>
+/// <summary>Typed output of <c>prompts/explain-pick.v3.md</c>: one reason per given pick, ids ONLY from the picks we sent.</summary>
 public sealed record ExplainPicksOutput(IReadOnlyList<RankedCandidate> Reasons);

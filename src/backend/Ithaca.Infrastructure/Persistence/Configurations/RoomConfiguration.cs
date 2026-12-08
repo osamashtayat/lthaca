@@ -21,6 +21,7 @@ internal sealed class RoomConfiguration : IEntityTypeConfiguration<Room>
         builder.Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
         builder.Property(r => r.ResultKind).HasConversion<string>().HasMaxLength(20);
         builder.PrimitiveCollection(r => r.ResultPicks).IsRequired();
+        builder.PrimitiveCollection(r => r.ResultRecommendations).IsRequired(); // film ids, ADR-0034
         builder.PrimitiveCollection(r => r.ResultMembers).IsRequired();
         builder.PrimitiveCollection(r => r.ResultVotes).IsRequired();
         builder.PrimitiveCollection(r => r.ResultReasons); // null until the AI explained the picks (BE-13)

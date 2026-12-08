@@ -4,6 +4,7 @@ using Ithaca.Application.Common;
 using Ithaca.Application.Tmdb;
 using Ithaca.Domain.Decks;
 using Ithaca.Domain.Films;
+using Ithaca.Domain.Rooms;
 using Ithaca.Infrastructure.Persistence;
 using Ithaca.Infrastructure.Tmdb;
 using Ithaca.Tests.Harness;
@@ -180,6 +181,28 @@ public sealed class CatalogRetentionTests(PostgresFixture postgres)
         db.ChangeTracker.Clear();
         var film = await db.Films.AsNoTracking().SingleAsync(f => f.TmdbId == 777001, Ct);
         film.Title.ShouldBe("Still Here", "a film in a deck is refreshed by id, not purged (ADR-0019)");
+    }
+
+    [Fact]
+    public async Task Sync_NeverPurgesAFilmARoomRecommended()
+    {
+        await using var factory = await IthacaApiFactory.StartAsync(postgres.ConnectionString);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await AddStaleFilmsAsync(db, 777002);
+        var filmId = await db.Films.Where(f => f.TmdbId == 777002).Select(f => f.Id).SingleAsync(Ct);
+        var room = Room.Create(RoomCode.New(), "Recommended", RoomMode.JustSwipe, null, DateTimeOffset.UtcNow);
+        room.Start();
+        room.Decide(new RoomVerdict(RoomResultKind.Compromise, [Guid.NewGuid()]) { Recommendations = [filmId] }, [Guid.NewGuid()], [], DateTimeOffset.UtcNow);
+        db.Rooms.Add(room);
+        await db.SaveChangesAsync(Ct);
+
+        var result = await Sync(scope, db, new StubTmdb(known: new() { [777002] = "Recommended Still" })).RunAsync(Ct);
+
+        result.IsSuccess.ShouldBeTrue();
+        db.ChangeTracker.Clear();
+        var film = await db.Films.AsNoTracking().SingleAsync(f => f.TmdbId == 777002, Ct);
+        film.Title.ShouldBe("Recommended Still", "a room's recommended film is referenced: refreshed, never purged (ADR-0019, ADR-0034)");
     }
 
     private static CatalogSyncService Sync(AsyncServiceScope scope, AppDbContext db, ITmdbClient tmdb) =>

@@ -204,6 +204,7 @@ public sealed class PickReasonsEndpointTests(PostgresFixture postgres) : IAsyncL
         var input = JsonNode.Parse(request.Input)!;
         input["result"]!.GetValue<string>().ShouldBe("match");
         input["picks"]![0]!["yesCount"]!.GetValue<int>().ShouldBe(2);
+        input["picks"]![0]!["source"]!.GetValue<string>().ShouldBe("deck");
         request.Input.ShouldNotContain(host.Id.ToString());
         request.Input.ShouldNotContain(guest.Id.ToString());
         request.Input.ShouldNotContain("Ada");
@@ -313,7 +314,10 @@ public sealed class PickReasonsEndpointTests(PostgresFixture postgres) : IAsyncL
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync(Ct));
     }
 
-    /// <summary>A started mood room (host + one guest) whose deck is exactly films 793000–793009.</summary>
+    /// <summary>
+    /// A started mood room (host + one guest) whose deck is exactly films 793000–793009: a room round is 15 (ADR-0034), so
+    /// the dealt round is replaced by this class's 10 films.
+    /// </summary>
     private async Task<(string Code, Member Host, Member Guest)> MoodRoomAsync()
     {
         _llm.Script("mood-parse", _ => MoodReply());
@@ -329,6 +333,8 @@ public sealed class PickReasonsEndpointTests(PostgresFixture postgres) : IAsyncL
         mood.StatusCode.ShouldBe(HttpStatusCode.OK, await mood.Content.ReadAsStringAsync(Ct));
         using var start = await host.PostAsync(new Uri($"/api/rooms/{code}/start", UriKind.Relative), null, Ct);
         start.StatusCode.ShouldBe(HttpStatusCode.OK, await start.Content.ReadAsStringAsync(Ct));
+        var roomId = (await start.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        await RoomTestDecks.ReplaceAsync(_factory.Services, roomId, Enumerable.Range(First, Count), Ct);
         (await RoomDeckAsync(host, code)).Select(c => c.TmdbId).Order().ShouldBe(Enumerable.Range(First, Count));
         return (code, new Member(host, created.GetProperty("me").GetProperty("id").GetGuid()), new Member(guestClient, guestId));
     }

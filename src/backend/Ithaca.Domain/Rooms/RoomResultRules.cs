@@ -1,13 +1,20 @@
 namespace Ithaca.Domain.Rooms;
 
 /// <summary>One card of a room's shared deck with the votes of the members who count (the present ones).</summary>
+/// <param name="FilmId">The card's film (a close call recommends films like the ones said yes to, ADR-0034).</param>
 /// <param name="Yes">Votes "right".</param>
 /// <param name="No">Votes "left".</param>
 /// <param name="Votes">All votes, "up" (seen it) included.</param>
-public sealed record CardTally(Guid DeckItemId, int Position, double? Popularity, int Yes, int No, int Votes);
+public sealed record CardTally(Guid DeckItemId, Guid FilmId, int Position, double? Popularity, int Yes, int No, int Votes);
 
-/// <summary>What a room decided: the picks are deck item ids, best first.</summary>
-public sealed record RoomVerdict(RoomResultKind Kind, IReadOnlyList<Guid> Picks);
+/// <summary>
+/// What a room decided: the picks are deck item ids, best first; then the recommended films (film ids, outside the deck),
+/// best first, only on a close call (ADR-0034).
+/// </summary>
+public sealed record RoomVerdict(RoomResultKind Kind, IReadOnlyList<Guid> Picks)
+{
+    public IReadOnlyList<Guid> Recommendations { get; init; } = [];
+}
 
 /// <summary>
 /// How the server decides a room (api-contract.md §6, BE-12). Only present members' votes count (owner, 2026-11-15).
@@ -15,12 +22,17 @@ public sealed record RoomVerdict(RoomResultKind Kind, IReadOnlyList<Guid> Picks)
 /// <item><b>Match:</b> every present member voted "right" on the same card; with several, the earliest in the deck.</item>
 /// <item><b>Best compromise:</b> when every present member voted on every card without a match, or when the host
 /// finishes. Cards with at least one "right" vote (owner, 2026-11-15), ranked by "right" votes, then fewer "left", then
-/// TMDB popularity (unknown last), then deck position; the top <see cref="MaxCompromisePicks"/>.</item>
+/// TMDB popularity (unknown last), then deck position; the top <see cref="MaxCompromisePicks"/>. With recommendations
+/// (<see cref="WithRecommendations"/>, ADR-0034) only the best card stays, followed by up to
+/// <see cref="MaxRecommendations"/> films like the ones said yes to.</item>
 /// </list>
 /// </summary>
 public static class RoomResultRules
 {
     public const int MaxCompromisePicks = 3;
+
+    /// <summary>Films outside the deck a close call may add after its best card (ADR-0034).</summary>
+    public const int MaxRecommendations = 2;
 
     /// <summary>The verdict a vote (or a member leaving) brings about, or null while swiping goes on.</summary>
     public static RoomVerdict? Due(IReadOnlyCollection<CardTally> cards, int memberCount) =>
@@ -62,5 +74,31 @@ public static class RoomResultRules
             .Select(c => c.DeckItemId)
             .ToList();
         return new RoomVerdict(RoomResultKind.Compromise, picks);
+    }
+
+    /// <summary>
+    /// The host may deal another round (ADR-0034): the room holds a close call and its deck is under
+    /// <see cref="Decks.Deck.RoomMaxItems"/>. The one rule behind <c>canExtend</c> and <c>POST …/extend</c>.
+    /// </summary>
+    public static bool CanExtend(RoomStatus status, RoomResultKind? kind, int dealt) =>
+        status == RoomStatus.Result && kind == RoomResultKind.Compromise && dealt < Decks.Deck.RoomMaxItems;
+
+    /// <summary>
+    /// A close call with recommendations keeps its best card and adds them (at most <see cref="MaxRecommendations"/>). A
+    /// match, a close call without picks, or no recommendations: the verdict as it was.
+    /// </summary>
+    public static RoomVerdict WithRecommendations(RoomVerdict verdict, IReadOnlyList<Guid> recommendations)
+    {
+        ArgumentNullException.ThrowIfNull(verdict);
+        ArgumentNullException.ThrowIfNull(recommendations);
+        if (verdict.Kind != RoomResultKind.Compromise || verdict.Picks.Count == 0 || recommendations.Count == 0)
+        {
+            return verdict;
+        }
+
+        return new RoomVerdict(RoomResultKind.Compromise, [verdict.Picks[0]])
+        {
+            Recommendations = [.. recommendations.Distinct().Take(MaxRecommendations)],
+        };
     }
 }

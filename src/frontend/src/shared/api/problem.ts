@@ -40,6 +40,7 @@ export const PROBLEM_MESSAGES = {
   'room.full': 'This room is full.',
   'room.invalid_state': 'The room has moved on. Refresh to catch up.',
   'room.no_result': "There's no result yet. Keep swiping.",
+  'room.deck_full': "This room has already dealt all its films.",
   'mood.unclear': 'We couldn\'t find a mood in that. Try something like "funny and under 2 hours", or tap a mood above.',
   'mood.text_unavailable': "Mood text isn't available right now. Pick a few moods instead.",
   'rate.limited': "You're going a bit fast. Wait a moment, then try again.",

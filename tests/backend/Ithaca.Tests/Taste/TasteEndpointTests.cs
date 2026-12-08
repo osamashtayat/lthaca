@@ -244,7 +244,7 @@ public sealed class TasteEndpointTests(PostgresFixture postgres) : IAsyncLifetim
 
         start.StatusCode.ShouldBe(HttpStatusCode.OK, await start.Content.ReadAsStringAsync(Ct));
         var cards = (await guest.GetFromJsonAsync<JsonElement>($"/api/rooms/{code}/deck", Ct)).EnumerateArray().Select(TmdbId).ToList();
-        cards.Count.ShouldBe(10);
+        cards.Count.ShouldBe(Deck.RoomBatchSize);
         cards.ShouldNotContain(id => Rated.Contains(id) || friendSeen.Contains(id), "a film any member has seen is skipped");
         cards.Count(id => SciFi.Contains(id)).ShouldBeGreaterThanOrEqualTo(7, "the host's taste leads; the friend and guest add none");
     }

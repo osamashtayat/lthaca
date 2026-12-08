@@ -52,6 +52,7 @@ public static class ErrorStatusCodes
         [ErrorCodes.RoomFull] = StatusCodes.Status409Conflict,
         [ErrorCodes.RoomInvalidState] = StatusCodes.Status409Conflict,
         [ErrorCodes.RoomNoResult] = StatusCodes.Status409Conflict,
+        [ErrorCodes.RoomDeckFull] = StatusCodes.Status409Conflict,
     };
 
     public static IReadOnlyCollection<string> MappedCodes => StatusByCode.Keys;

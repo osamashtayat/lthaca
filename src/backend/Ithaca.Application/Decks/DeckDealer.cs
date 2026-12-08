@@ -79,6 +79,39 @@ public sealed class DeckDealer(IAppDbContext db)
         return items;
     }
 
+    /// <summary>
+    /// Up to <paramref name="count"/> available films nearest to <paramref name="target"/> (its model's vectors only) that
+    /// pass <paramref name="filters"/> (tried in order, each topping up the previous) and aren't in the deck or
+    /// <paramref name="excludedFilms"/>, nearest first. A room's close call recommends these (ADR-0034).
+    /// </summary>
+    public async Task<List<Guid>> NearestAsync(
+        Guid deckId, IReadOnlyList<DeckFilter> filters, IQueryable<Guid>? excludedFilms, TasteProfile target, int count, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(filters);
+        ArgumentNullException.ThrowIfNull(target);
+        var picked = new List<Guid>();
+        foreach (var filter in filters)
+        {
+            if (picked.Count >= count)
+            {
+                break;
+            }
+
+            var inDeck = db.DeckItems.Where(i => i.DeckId == deckId).Select(i => i.FilmId);
+            var films = Filtered(db.Films.AsNoTracking(), filter)
+                .Where(f => f.IsAvailable && f.Embedding != null && f.EmbeddingModel == target.EmbeddingModel)
+                .Where(f => !inDeck.Contains(f.Id) && !picked.Contains(f.Id));
+            if (excludedFilms is not null)
+            {
+                films = films.Where(f => !excludedFilms.Contains(f.Id));
+            }
+
+            picked.AddRange(await db.NearestFirst(films, target.Vector).Take(count - picked.Count).Select(f => f.Id).ToListAsync(ct));
+        }
+
+        return picked;
+    }
+
     private static Task<List<SamplerFilm>> ToSamplerFilms(IQueryable<Film> films, string? embeddingModel, CancellationToken ct) =>
         films.Select(f => new SamplerFilm(
                 f.Id, f.Genres, f.ReleaseYear, f.RuntimeMinutes, f.Popularity ?? 0,

@@ -59,6 +59,12 @@ public sealed class Room
     /// <summary>The picked deck items, best first: one for a match, up to <see cref="RoomResultRules.MaxCompromisePicks"/> for a compromise.</summary>
     public Guid[] ResultPicks { get; private set; } = [];
 
+    /// <summary>
+    /// Films outside the deck recommended on a close call, best first, after <see cref="ResultPicks"/> (ADR-0034); empty
+    /// otherwise.
+    /// </summary>
+    public Guid[] ResultRecommendations { get; private set; } = [];
+
     /// <summary>The members present when the room was decided: whose votes the result shows, so it doesn't change when people leave.</summary>
     public Guid[] ResultMembers { get; private set; } = [];
 
@@ -69,7 +75,7 @@ public sealed class Room
     public Guid[] ResultVotes { get; private set; } = [];
 
     /// <summary>
-    /// One reason per pick, aligned with <see cref="ResultPicks"/> (null where there is none), written once by the AI after
+    /// One reason per pick, aligned with <see cref="ResultPicks"/> then <see cref="ResultRecommendations"/> (null where there is none), written once by the AI after
     /// the decision (BE-13). Null until then, so everyone in the room sees the same reasons.
     /// </summary>
     public string?[]? ResultReasons { get; private set; }
@@ -115,7 +121,7 @@ public sealed class Room
 
     /// <summary>
     /// Records the room's result and ends swiping. False unless the room was swiping (nothing changed): a room is decided
-    /// once.
+    /// once per round (<see cref="Reopen"/> starts another, ADR-0034).
     /// </summary>
     public bool Decide(RoomVerdict verdict, IReadOnlyCollection<Guid> memberIds, IEnumerable<Guid> voteIds, DateTimeOffset now)
     {
@@ -124,13 +130,17 @@ public sealed class Room
         ArgumentNullException.ThrowIfNull(voteIds);
         var valid = verdict.Kind switch
         {
-            RoomResultKind.Match => verdict.Picks.Count == 1,
-            RoomResultKind.Compromise => verdict.Picks.Count <= RoomResultRules.MaxCompromisePicks,
+            RoomResultKind.Match => verdict.Picks.Count == 1 && verdict.Recommendations.Count == 0,
+            RoomResultKind.Compromise => verdict.Recommendations.Count == 0
+                ? verdict.Picks.Count <= RoomResultRules.MaxCompromisePicks
+                : verdict.Picks.Count == 1 && verdict.Recommendations.Count <= RoomResultRules.MaxRecommendations,
             _ => false,
         };
         if (!valid || memberIds.Count == 0)
         {
-            throw new DomainException(ErrorCodes.Validation, "A match has one pick, a compromise at most three, and someone decided.");
+            throw new DomainException(
+                ErrorCodes.Validation,
+                "A match has one pick; a compromise at most three, or one with up to two recommendations; and someone decided.");
         }
 
         if (Status != RoomStatus.Swiping)
@@ -142,6 +152,7 @@ public sealed class Room
         ResultKind = verdict.Kind;
         DecidedAt = now;
         ResultPicks = [.. verdict.Picks];
+        ResultRecommendations = [.. verdict.Recommendations];
         ResultMembers = [.. memberIds];
         ResultVotes = [.. voteIds];
         return true;
@@ -154,7 +165,7 @@ public sealed class Room
     public bool Explain(IReadOnlyList<string?> reasons)
     {
         ArgumentNullException.ThrowIfNull(reasons);
-        if (ResultKind is null || reasons.Count != ResultPicks.Length || reasons.Any(r => r is not null && PickReason.Clean(r) != r))
+        if (ResultKind is null || reasons.Count != ResultPicks.Length + ResultRecommendations.Length || reasons.Any(r => r is not null && PickReason.Clean(r) != r))
         {
             throw new DomainException(ErrorCodes.Validation, "A decided room gets one trimmed reason (or none) per pick.");
         }
@@ -165,6 +176,28 @@ public sealed class Room
         }
 
         ResultReasons = [.. reasons];
+        return true;
+    }
+
+    /// <summary>
+    /// The host extends a close call (ADR-0034): swiping again, the result cleared; the deal and the deck cap are the
+    /// caller's. False unless the room holds a compromise (nothing changed): a match or a closed room stays as it is.
+    /// </summary>
+    public bool Reopen()
+    {
+        if (Status != RoomStatus.Result || ResultKind != RoomResultKind.Compromise)
+        {
+            return false;
+        }
+
+        Status = RoomStatus.Swiping;
+        ResultKind = null;
+        DecidedAt = null;
+        ResultPicks = [];
+        ResultRecommendations = [];
+        ResultMembers = [];
+        ResultVotes = [];
+        ResultReasons = null;
         return true;
     }
 

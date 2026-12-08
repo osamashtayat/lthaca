@@ -529,7 +529,7 @@ lint, test, build.
   room queries.
 - **Tests:** vote idempotency; event → navigation; both result kinds render.
 
-### BE-27 — Room decks of 15, recommendations on a close call, extend to 30 (ADR-0034) · `In progress`
+### BE-27 — Room decks of 15, recommendations on a close call, extend to 30 (ADR-0034) · `Done` (PR #115)
 - **Objective:** a room deck is 15 cards; a close call adds films like the ones the group liked; the host may extend to 30.
 - **Deps:** BE-12, BE-13. **Modules:** `Domain/Decks`, `Domain/Rooms`, `Application/Rooms`, `prompts/`, `evals/cases/`,
   `docs/api-contract.md` §6, `docs/realtime.md`.
