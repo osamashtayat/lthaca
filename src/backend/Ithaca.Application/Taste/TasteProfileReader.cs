@@ -43,14 +43,15 @@ public sealed class TasteProfileReader(IAppDbContext db, IOptions<TasteOptions> 
     /// <summary>
     /// The user's taste from their liked and rated films that have a vector (<see cref="TasteProfile.WeightOf"/>) and their
     /// "Not for me" dismissals (<see cref="TasteProfile.DismissalWeight"/>, ADR-0033), using the embedding model most of
-    /// those films share, with the films it was built from (recommendations name the nearest as "Because you loved …").
-    /// Null when nothing counts.
+    /// those films share, with the films it was built from (recommendations name the nearest as "Because you loved …"),
+    /// one per film: a dismissed film that is also liked or rated counts by its library row, since such a film is never
+    /// recommended and the dismissal predates or contradicts the like. Null when nothing counts.
     /// </summary>
     public async Task<UserTaste?> TasteAsync(Guid userId, CancellationToken ct)
     {
         var embedded = db.Films.AsNoTracking().Where(f => f.EmbeddingModel != null && f.Embedding != null);
-        var library = await db.UserFilms.AsNoTracking()
-            .Where(u => u.UserId == userId && (u.Liked || u.RatingHalfStars != null))
+        var likedOrRated = db.UserFilms.AsNoTracking().Where(u => u.UserId == userId && (u.Liked || u.RatingHalfStars != null));
+        var library = await likedOrRated
             .Join(embedded, u => u.FilmId, f => f.Id, (u, f) => new
             {
                 f.Id,
@@ -65,7 +66,7 @@ public sealed class TasteProfileReader(IAppDbContext db, IOptions<TasteOptions> 
             .Take(ProfileFilmLimit)
             .ToListAsync(ct);
         var dismissed = await db.TasteDismissals.AsNoTracking()
-            .Where(d => d.UserId == userId)
+            .Where(d => d.UserId == userId && !likedOrRated.Any(u => u.FilmId == d.FilmId))
             .Join(embedded, d => d.FilmId, f => f.Id, (d, f) => new { f.Id, f.TmdbId, d.CreatedAt, f.Embedding, f.EmbeddingModel })
             .OrderByDescending(x => x.CreatedAt)
             .Take(ProfileFilmLimit)
