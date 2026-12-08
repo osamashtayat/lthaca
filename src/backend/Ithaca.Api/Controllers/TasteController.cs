@@ -35,7 +35,6 @@ public sealed class TasteController(TasteService taste) : ControllerBase
         this.ToActionResult(await taste.RecommendationsAsync(limit, ct));
 
     [HttpPost("dismissals")]
-    [ContractStub]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]

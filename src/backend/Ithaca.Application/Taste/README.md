@@ -3,8 +3,8 @@
 `TasteProfile` (taste vector) built from likes, ratings and imports; similarity search over `films.embedding`.
 
 - `TasteService.GetAsync` → `TasteDto` (readiness + taste receipt; api-contract.md §12). `TasteErrors.NotReady` (`taste.not_ready`).
-- `TasteService.RecommendationsAsync` / `DismissAsync` → the By taste list and "Not for me" (ADR-0033; contract stubs
-  until BE-25).
+- `TasteService.DismissAsync` → "Not for me" (ADR-0033, BE-25): a `TasteDismissal` row, idempotent.
+- `TasteService.RecommendationsAsync` → the By taste list (ADR-0033; a contract stub until BE-25 wires it).
 - `TasteProfileReader`: collaborator for readiness (`Taste:SignalsNeeded`, `TasteOptions`) and profiles (with their source films, `TasteAsync`; dismissals weigh −0.5), used by
   `DeckService` (decks by taste), `RoomService` (host readiness) and `RoomDeckService` (the blended room deck).
 - `TasteRecommender`: pure ranking of recommendations (cosine + quality prior, MMR λ 0.8, `match` 1–99, `because`),

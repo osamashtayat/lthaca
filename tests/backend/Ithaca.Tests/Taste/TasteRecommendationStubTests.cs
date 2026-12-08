@@ -1,13 +1,12 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 using Ithaca.Tests.Harness;
 
 namespace Ithaca.Tests.Taste;
 
 /// <summary>
-/// BE-25a: the recommendation rows of api-contract.md §12 (ADR-0033) exist as contract stubs: access and input validation
-/// answer as documented, the use case answers 501 <c>server.not_implemented</c> until BE-25 builds it.
+/// BE-25a: the recommendations row of api-contract.md §12 (ADR-0033) is a contract stub (dismissals are live since BE-25):
+/// access and input validation answer as documented, the use case answers 501 <c>server.not_implemented</c> until BE-25 builds it.
 /// </summary>
 [Collection(DatabaseCollectionDefinition.Name)]
 public sealed class TasteRecommendationStubTests(PostgresFixture postgres) : IAsyncLifetime
@@ -58,30 +57,6 @@ public sealed class TasteRecommendationStubTests(PostgresFixture postgres) : IAs
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
         problem.RootElement.GetProperty("errors").TryGetProperty("limit", out _).ShouldBeTrue(problem.RootElement.ToString());
-    }
-
-    [Fact]
-    public async Task Dismiss_Anonymous_Is401()
-    {
-        using var response = await _anonymous.PostAsJsonAsync(new Uri("/api/taste/dismissals", UriKind.Relative), new { tmdbId = 550 }, Ct);
-
-        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
-    public async Task Dismiss_User_IsTheStub()
-    {
-        using var response = await _user.PostAsJsonAsync(new Uri("/api/taste/dismissals", UriKind.Relative), new { tmdbId = 550 }, Ct);
-
-        await ShouldBeTheStubAsync(response);
-    }
-
-    [Fact]
-    public async Task Dismiss_WithoutTmdbId_Is400()
-    {
-        using var response = await _user.PostAsJsonAsync(new Uri("/api/taste/dismissals", UriKind.Relative), new { }, Ct);
-
-        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     private static async Task ShouldBeTheStubAsync(HttpResponseMessage response)
