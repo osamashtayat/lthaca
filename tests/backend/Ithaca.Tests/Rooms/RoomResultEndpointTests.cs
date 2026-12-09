@@ -281,7 +281,7 @@ public sealed class RoomResultEndpointTests(PostgresFixture postgres) : IAsyncLi
 
         using var delete = new HttpRequestMessage(HttpMethod.Delete, new Uri("/api/profile", UriKind.Relative))
         {
-            Content = JsonContent.Create(new { password = "correct horse" }),
+            Content = JsonContent.Create(new { password = "CorrectHorse1!" }),
         };
         (await leaver.SendAsync(delete, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
@@ -300,7 +300,7 @@ public sealed class RoomResultEndpointTests(PostgresFixture postgres) : IAsyncLi
 
         var aliceEmail = BrowserClient.UniqueEmail();
         using var alice = await BrowserClient.StartAsync(_factory, Ct);
-        (await alice.PostAsJsonAsync("/api/auth/register", new { email = aliceEmail, password = "correct horse", displayName = "Alice" }, Ct)).EnsureSuccessStatusCode();
+        (await alice.PostAsJsonAsync("/api/auth/register", new { email = aliceEmail, password = "CorrectHorse1!", displayName = "Alice" }, Ct)).EnsureSuccessStatusCode();
         using var aliceJoin = await alice.PostAsJsonAsync($"/api/rooms/{room.Code}/join", new { displayName = (string?)null }, Ct);
         aliceJoin.StatusCode.ShouldBe(HttpStatusCode.OK);
         var aliceMemberId = (await aliceJoin.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("me").GetProperty("id").GetGuid();
@@ -313,7 +313,7 @@ public sealed class RoomResultEndpointTests(PostgresFixture postgres) : IAsyncLi
         await VoteOkAsync(alice, room.Code, card.Id, "right");
         _events.Of(room.Id, RoomEvents.RoomMatched).ShouldBeEmpty();
 
-        using var signIn = await duplicateGuest.Client.PostAsJsonAsync("/api/auth/sign-in", new { email = aliceEmail, password = "correct horse" }, Ct);
+        using var signIn = await duplicateGuest.Client.PostAsJsonAsync("/api/auth/sign-in", new { email = aliceEmail, password = "CorrectHorse1!" }, Ct);
         signIn.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         JsonSerializer.Serialize(_events.Of(room.Id, RoomEvents.MemberLeft).ShouldHaveSingleItem())
@@ -336,7 +336,7 @@ public sealed class RoomResultEndpointTests(PostgresFixture postgres) : IAsyncLi
 
         var aliceEmail = BrowserClient.UniqueEmail();
         using var alice = await BrowserClient.StartAsync(_factory, Ct);
-        (await alice.PostAsJsonAsync("/api/auth/register", new { email = aliceEmail, password = "correct horse", displayName = "Alice" }, Ct)).EnsureSuccessStatusCode();
+        (await alice.PostAsJsonAsync("/api/auth/register", new { email = aliceEmail, password = "CorrectHorse1!", displayName = "Alice" }, Ct)).EnsureSuccessStatusCode();
         (await alice.PostAsJsonAsync($"/api/rooms/{room.Code}/join", new { displayName = (string?)null }, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var duplicateGuest = await JoinAsync(room.Code, "Alice on phone");
@@ -346,7 +346,7 @@ public sealed class RoomResultEndpointTests(PostgresFixture postgres) : IAsyncLi
         await VoteAllAsync(alice, room.Code, _ => "left");
         _events.Of(room.Id, RoomEvents.RoomMatched).ShouldBeEmpty();
 
-        using var signIn = await duplicateGuest.Client.PostAsJsonAsync("/api/auth/sign-in", new { email = aliceEmail, password = "correct horse" }, Ct);
+        using var signIn = await duplicateGuest.Client.PostAsJsonAsync("/api/auth/sign-in", new { email = aliceEmail, password = "CorrectHorse1!" }, Ct);
         signIn.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         JsonSerializer.Serialize(_events.Of(room.Id, RoomEvents.MemberLeft).ShouldHaveSingleItem())

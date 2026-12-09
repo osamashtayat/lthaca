@@ -19,8 +19,8 @@ namespace Ithaca.Tests.Users;
 [Collection(DatabaseCollectionDefinition.Name)]
 public sealed partial class PasswordResetTests(PostgresFixture postgres) : IAsyncLifetime
 {
-    private const string Password = "correct horse";
-    private const string NewPassword = "battery staple";
+    private const string Password = "CorrectHorse1!";
+    private const string NewPassword = "BatteryStaple2@";
 
     private readonly ShiftableClock _clock = new();
     private IthacaApiFactory _base = null!;
@@ -129,7 +129,7 @@ public sealed partial class PasswordResetTests(PostgresFixture postgres) : IAsyn
         (await user.PutAsJsonAsync("/api/profile/password", new { currentPassword = Password, newPassword = NewPassword }, Ct)).EnsureSuccessStatusCode();
         using var visitor = await BrowserClient.StartAsync(_factory, Ct);
 
-        await ShouldBeInvalidAsync(await ResetAsync(visitor, token, "another password"));
+        await ShouldBeInvalidAsync(await ResetAsync(visitor, token, "AnotherPass3#"));
     }
 
     [Theory]

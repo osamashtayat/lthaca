@@ -23,8 +23,8 @@ namespace Ithaca.Tests.Users;
 [Collection(DatabaseCollectionDefinition.Name)]
 public sealed class ProfileEndpointTests(PostgresFixture postgres) : IAsyncLifetime
 {
-    private const string Password = "correct horse";
-    private const string NewPassword = "battery staple";
+    private const string Password = "CorrectHorse1!";
+    private const string NewPassword = "BatteryStaple2@";
 
     private readonly RecordingPublisher _events = new();
     private IthacaApiFactory _base = null!;
@@ -49,8 +49,8 @@ public sealed class ProfileEndpointTests(PostgresFixture postgres) : IAsyncLifet
     {
         { "GET", "/api/profile", null },
         { "PUT", "/api/profile", """{"displayName":"Lina"}""" },
-        { "PUT", "/api/profile/password", """{"currentPassword":"correct horse","newPassword":"battery staple"}""" },
-        { "DELETE", "/api/profile", """{"password":"correct horse"}""" },
+        { "PUT", "/api/profile/password", """{"currentPassword":"CorrectHorse1!","newPassword":"BatteryStaple2@"}""" },
+        { "DELETE", "/api/profile", """{"password":"CorrectHorse1!"}""" },
     };
 
     [Fact]
@@ -115,9 +115,11 @@ public sealed class ProfileEndpointTests(PostgresFixture postgres) : IAsyncLifet
     [Theory]
     [InlineData("PUT", "/api/profile", """{"displayName":""}""", "displayName")]
     [InlineData("PUT", "/api/profile", """{"displayName":"12345678901234567890123456789012345678901"}""", "displayName")]
-    [InlineData("PUT", "/api/profile/password", """{"currentPassword":"correct horse","newPassword":"short"}""", "newPassword")]
+    [InlineData("PUT", "/api/profile/password", """{"currentPassword":"CorrectHorse1!","newPassword":"short"}""", "newPassword")]
     [InlineData("PUT", "/api/profile/password", """{"currentPassword":"wrong one","newPassword":"short"}""", "newPassword")]
-    [InlineData("PUT", "/api/profile/password", """{"currentPassword":"","newPassword":"battery staple"}""", "currentPassword")]
+    [InlineData("PUT", "/api/profile/password", """{"currentPassword":"CorrectHorse1!","newPassword":"alllowercase1!"}""", "newPassword")]
+    [InlineData("PUT", "/api/profile/password", """{"currentPassword":"wrong one","newPassword":"NoSpecialChar1"}""", "newPassword")]
+    [InlineData("PUT", "/api/profile/password", """{"currentPassword":"","newPassword":"BatteryStaple2@"}""", "currentPassword")]
     [InlineData("DELETE", "/api/profile", """{"password":""}""", "password")]
     public async Task Action_InvalidBody_IsValidationErrorOnTheField_BeforeThePasswordCheck(string method, string path, string body, string field)
     {
@@ -225,7 +227,7 @@ public sealed class ProfileEndpointTests(PostgresFixture postgres) : IAsyncLifet
         using var otherDevice = await BrowserClient.StartAsync(_factory, Ct);
         (await otherDevice.PostAsJsonAsync("/api/auth/sign-in", new { email, password = Password }, Ct)).EnsureSuccessStatusCode();
 
-        using var response = await user.SendAsync(Request("DELETE", "/api/profile", """{"password":"correct horse"}"""), Ct);
+        using var response = await user.SendAsync(Request("DELETE", "/api/profile", """{"password":"CorrectHorse1!"}"""), Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync(Ct));
         BrowserClient.SetCookie(response, "XSRF-TOKEN").ShouldNotBeNull();
@@ -262,7 +264,7 @@ public sealed class ProfileEndpointTests(PostgresFixture postgres) : IAsyncLifet
         var hostedId = Guid.Parse(hosted.GetProperty("id").GetString()!);
         var joinedId = Guid.Parse(joined.GetProperty("id").GetString()!);
 
-        using var response = await user.SendAsync(Request("DELETE", "/api/profile", """{"password":"correct horse"}"""), Ct);
+        using var response = await user.SendAsync(Request("DELETE", "/api/profile", """{"password":"CorrectHorse1!"}"""), Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync(Ct));
         await using (var scope = _factory.Services.CreateAsyncScope())
@@ -286,7 +288,7 @@ public sealed class ProfileEndpointTests(PostgresFixture postgres) : IAsyncLifet
     {
         using var user = await BrowserClient.RegisteredAsync(_factory, Ct);
         using var plain = _factory.CreateClient();
-        using var request = Request("DELETE", "/api/profile", """{"password":"correct horse"}""");
+        using var request = Request("DELETE", "/api/profile", """{"password":"CorrectHorse1!"}""");
         request.Headers.Add("Cookie", BrowserClient.CookieHeader(user));
 
         using var response = await plain.SendAsync(request, Ct);

@@ -69,10 +69,21 @@ const filmHandlers = [
 type CurrentUser = ResponseOf<'/api/auth/me', 'get', 200>
 
 /** The few rules the screens need to be exercised: field validation, one taken email, one wrong-password path. */
+function passwordViolations(password: string): string[] {
+  const errors: string[] = []
+  if (password.length < 8 || password.length > 128) errors.push('Use 8 to 128 characters.')
+  if (!/[A-Z]/.test(password)) errors.push('Include at least one uppercase letter.')
+  if (!/[a-z]/.test(password)) errors.push('Include at least one lowercase letter.')
+  if (!/[0-9]/.test(password)) errors.push('Include at least one number.')
+  if (!/[^a-zA-Z0-9]/.test(password)) errors.push('Include at least one special character.')
+  return errors
+}
+
 function credentialErrors(email: string, password: string): Record<string, string[]> {
   const errors: Record<string, string[]> = {}
   if (!email.includes('@')) errors.email = ['Enter a valid email address.']
-  if (password.length < 8 || password.length > 128) errors.password = ['Use 8 to 128 characters.']
+  const passwordErrors = passwordViolations(password)
+  if (passwordErrors.length > 0) errors.password = passwordErrors
   return errors
 }
 
@@ -111,7 +122,8 @@ const authHandlers = [
   }),
   http.post(apiPath('/api/auth/reset-password'), async ({ request }) => {
     const body = (await request.json()) as RequestOf<'/api/auth/reset-password', 'post'>
-    if (body.newPassword.length < 8 || body.newPassword.length > 128) return problem(400, 'validation', { newPassword: ['Use 8 to 128 characters.'] })
+    const passwordErrors = passwordViolations(body.newPassword)
+    if (passwordErrors.length > 0) return problem(400, 'validation', { newPassword: passwordErrors })
     if (body.token !== MOCK_RESET_TOKEN) return problem(400, 'auth.invalid_reset_token')
     // The mock is single-account: its one valid token resets the default mock user, whatever email was asked for.
     const user = resetMockPassword(MOCK_USER.email ?? '', body.newPassword)
@@ -166,7 +178,8 @@ const profileHandlers = [
   http.put(apiPath('/api/profile/password'), async ({ request }) => {
     if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
     const body = (await request.json()) as RequestOf<'/api/profile/password', 'put'>
-    if (body.newPassword.length < 8 || body.newPassword.length > 128) return problem(400, 'validation', { newPassword: ['Use 8 to 128 characters.'] })
+    const passwordErrors = passwordViolations(body.newPassword)
+    if (passwordErrors.length > 0) return problem(400, 'validation', { newPassword: passwordErrors })
     if (!isMockPassword(body.currentPassword)) return problem(400, 'profile.wrong_password')
     setMockPassword(body.newPassword)
     return new HttpResponse(null, { status: 204 })

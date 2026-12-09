@@ -366,7 +366,7 @@ public sealed class RoomsEndpointTests(PostgresFixture postgres) : IAsyncLifetim
         using var guest = await BrowserClient.StartAsync(_factory, Ct);
         var asGuest = await JoinAsync(guest, code, displayName: "Omar");
 
-        using var register = await guest.PostAsJsonAsync("/api/auth/register", new { email = BrowserClient.UniqueEmail(), password = "correct horse", displayName = "Omar K" }, Ct);
+        using var register = await guest.PostAsJsonAsync("/api/auth/register", new { email = BrowserClient.UniqueEmail(), password = "CorrectHorse1!", displayName = "Omar K" }, Ct);
         register.StatusCode.ShouldBe(HttpStatusCode.Created, await register.Content.ReadAsStringAsync(Ct));
 
         var room = await guest.GetFromJsonAsync<JsonElement>($"/api/rooms/{code}", Ct);
@@ -384,18 +384,18 @@ public sealed class RoomsEndpointTests(PostgresFixture postgres) : IAsyncLifetim
         var email = BrowserClient.UniqueEmail();
         using (var account = await BrowserClient.StartAsync(_factory, Ct))
         {
-            (await account.PostAsJsonAsync("/api/auth/register", new { email, password = "correct horse", displayName = "Lina" }, Ct)).EnsureSuccessStatusCode();
+            (await account.PostAsJsonAsync("/api/auth/register", new { email, password = "CorrectHorse1!", displayName = "Lina" }, Ct)).EnsureSuccessStatusCode();
         }
 
         using var guest = await JoinAsGuestAsync(code, "Lina on her phone");
-        (await guest.PostAsJsonAsync("/api/auth/sign-in", new { email, password = "correct horse" }, Ct)).EnsureSuccessStatusCode();
+        (await guest.PostAsJsonAsync("/api/auth/sign-in", new { email, password = "CorrectHorse1!" }, Ct)).EnsureSuccessStatusCode();
         var room = await guest.GetFromJsonAsync<JsonElement>($"/api/rooms/{code}", Ct);
         room.GetProperty("me").GetProperty("kind").GetString().ShouldBe("user");
         room.GetProperty("me").GetProperty("displayName").GetString().ShouldBe("Lina");
 
         // Already present as that user: the guest's place ends, the user's stays.
         using var secondGuest = await JoinAsGuestAsync(code, "Lina again");
-        (await secondGuest.PostAsJsonAsync("/api/auth/sign-in", new { email, password = "correct horse" }, Ct)).EnsureSuccessStatusCode();
+        (await secondGuest.PostAsJsonAsync("/api/auth/sign-in", new { email, password = "CorrectHorse1!" }, Ct)).EnsureSuccessStatusCode();
         var after = await secondGuest.GetFromJsonAsync<JsonElement>($"/api/rooms/{code}", Ct);
         after.GetProperty("me").GetProperty("id").GetString().ShouldBe(room.GetProperty("me").GetProperty("id").GetString());
         after.GetProperty("members").GetArrayLength().ShouldBe(2);

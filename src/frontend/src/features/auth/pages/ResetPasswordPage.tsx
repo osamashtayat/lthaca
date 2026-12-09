@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { serverFieldError, toUserMessage } from '@/shared/api'
-import { Button, ErrorState, LoadingState, TextField, TicketCard } from '@/shared/ui'
+import { Button, ErrorState, LoadingState, TicketCard } from '@/shared/ui'
 import { useCurrentUser } from '../api/useCurrentUser'
 import { useResetPassword } from '../api/useResetPassword'
+import { NewPasswordFields } from '../components/NewPasswordFields'
+import { evaluatePassword, passwordsMatch } from '../passwordRules'
 
 /** The emailed link's page: `/reset-password?token=…`. The token is opaque; the server decides whether it still works. */
 export function ResetPasswordPage() {
@@ -13,6 +15,8 @@ export function ResetPasswordPage() {
   const [token] = useState(() => params.get('token') ?? '')
   const navigate = useNavigate()
   const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [submitted, setSubmitted] = useState(false)
   const reset = useResetPassword()
   const error = reset.error
   const passwordError = serverFieldError(error, 'newPassword')
@@ -30,6 +34,10 @@ export function ResetPasswordPage() {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()
+    setSubmitted(true)
+    if (!evaluatePassword(newPassword).isValid || !passwordsMatch(newPassword, confirmPassword)) {
+      return
+    }
     reset.mutate({ token, newPassword }, { onSuccess: () => void navigate('/', { replace: true }) })
   }
 
@@ -50,13 +58,15 @@ export function ResetPasswordPage() {
           </div>
         ) : (
           <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-            <TextField
+            <NewPasswordFields
               label="New password"
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              autoComplete="new-password"
-              error={passwordError}
+              confirmLabel="Confirm new password"
+              password={newPassword}
+              onPasswordChange={setNewPassword}
+              confirmPassword={confirmPassword}
+              onConfirmPasswordChange={setConfirmPassword}
+              serverError={passwordError}
+              submitted={submitted}
             />
             {error && !passwordError && (
               <div role="alert" className="flex flex-col gap-2">

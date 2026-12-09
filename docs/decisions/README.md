@@ -41,3 +41,4 @@ ADRs marked *deviation* record where Ithaca differs from the FlowOps reference p
 | [0034](0034-room-deck-15-recommend-extend.md) | Room decks are 15 cards dealt at start; a close call adds up to two films nearest the group's yeses; the host may extend once to 30 |
 | [0035](0035-taste-rooms-pool-films.md) | Taste rooms pool every ready member's films into one `TasteProfile` and get the top 3 like solo By taste; supersedes ADR-0033 decision 4 |
 | [0036](0036-taste-refresh.md) | Refresh By taste: solo "Show me others" skips the shown films for one request (`exclude`, nothing stored); in taste rooms any member says "None of these" and at half the room the host gets 3 new films; amends ADR-0035 |
+| [0037](0037-password-complexity-rules.md) | New passwords require 8–128 chars, uppercase, lowercase, digit and special char with live UI checklist and confirm-password; amends ADR-0023 |

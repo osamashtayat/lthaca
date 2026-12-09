@@ -134,7 +134,7 @@ public sealed class ImportsContractTests(PostgresFixture postgres) : IAsyncLifet
         kestrel.StartServer();
         var address = new Uri(kestrel.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First());
         using var user = await BrowserClient.StartAsync(kestrel, Ct, address);
-        (await user.PostAsJsonAsync("/api/auth/register", new { email = BrowserClient.UniqueEmail(), password = "correct horse", displayName = "Ada" }, Ct)).EnsureSuccessStatusCode();
+        (await user.PostAsJsonAsync("/api/auth/register", new { email = BrowserClient.UniqueEmail(), password = "CorrectHorse1!", displayName = "Ada" }, Ct)).EnsureSuccessStatusCode();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/imports") { Content = Form(new byte[(int)ImportLimits.MaxUploadBytes + 1024], "watched.csv") };
         request.Headers.ExpectContinue = true; // read the server's early answer instead of failing mid-upload
 

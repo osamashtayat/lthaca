@@ -1,18 +1,35 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router'
+import { passwordsMatch } from '@/features/auth'
 import { serverFieldError, toUserMessage } from '@/shared/api'
 import { Button, Sheet, TextField } from '@/shared/ui'
 import { useDeleteAccount } from '../api/useDeleteAccount'
 
 function DeleteAccountForm() {
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [confirmTouched, setConfirmTouched] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
   const navigate = useNavigate()
   const remove = useDeleteAccount()
   const fieldError = serverFieldError(remove.error, 'password')
+  const showMismatch =
+    confirmPassword.length > 0
+      ? password !== confirmPassword
+      : submitted || (confirmTouched && password.length > 0)
+  const confirmError = showMismatch
+    ? confirmPassword.length === 0
+      ? 'Confirm your password.'
+      : "Passwords don't match."
+    : undefined
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()
+    setSubmitted(true)
+    if (!passwordsMatch(password, confirmPassword)) {
+      return
+    }
     remove.mutate(password, { onSuccess: () => void navigate('/', { replace: true }) })
   }
 
@@ -30,6 +47,15 @@ function DeleteAccountForm() {
         onChange={(e) => setPassword(e.target.value)}
         autoComplete="current-password"
         error={fieldError}
+      />
+      <TextField
+        label="Confirm password"
+        type="password"
+        value={confirmPassword}
+        onChange={(e) => setConfirmPassword(e.target.value)}
+        onBlur={() => setConfirmTouched(true)}
+        autoComplete="current-password"
+        error={confirmError}
       />
       {remove.isError && !fieldError && (
         <p role="alert" className="font-bold text-pink-text">

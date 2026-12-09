@@ -174,10 +174,10 @@ sign-in, sign-out, room join, and a guest's room leave) re-issues it.
 | `POST /api/auth/resend-verification` | user | — | 204 (sends link if unverified; idempotent) | 401 `auth.unauthenticated` |
 
 ```ts
-type RegisterRequest = { email: string; password: string; displayName: string }  // password 8–128; name 1–40
+type RegisterRequest = { email: string; password: string; displayName: string }  // password: 8–128, upper, lower, digit, special (ADR-0037); name 1–40
 type SignInRequest   = { email: string; password: string }
 type ForgotPasswordRequest = { email: string }                     // a valid email, ≤ 256
-type ResetPasswordRequest  = { token: string; newPassword: string } // token ≤ 1024, opaque; new password 8–128
+type ResetPasswordRequest  = { token: string; newPassword: string } // token ≤ 1024, opaque; new password: 8–128, upper, lower, digit, special (ADR-0037)
 type CurrentUserDto  = {
   kind: "user" | "guest"; id: string; displayName: string;
   email: string | null;      // users only
@@ -215,7 +215,7 @@ code and 501 stubs; BE-18 the logic (`PasswordResetService` in `Application/User
 - **The token** is opaque to the client: send it back exactly as it came in the link (URL-decoded). It is valid for
   **1 hour** and **one use**. Any password change (a reset, or §14's change) also invalidates every outstanding link.
 - **Reset:** input validation first (400 `validation`), then the token; a bad token is 400 `auth.invalid_reset_token`
-  with nothing changed. On success the new password is set (length is the only rule, as at registration), a sign-in
+  with nothing changed. On success the new password is set (complexity rules as at registration, ADR-0037), a sign-in
   **lockout is lifted** and the failure count cleared, every other session of the user ends (security stamp, ADR-0027),
   and the caller is **signed in** as that user: 200 `CurrentUserDto`, a session cookie and a new `XSRF-TOKEN`, as after
   sign-in. A guest caller is upgraded exactly as at sign-in (ADR-0012).
@@ -935,7 +935,7 @@ changing the password, and deleting the account. BE-16a adds the DTOs, the code 
 ```ts
 type ProfileDto           = { id: string; displayName: string; email: string; createdAt: string }  // "since Nov 2026"
 type UpdateProfileRequest = { displayName: string }                           // trimmed, 1–40, as at registration
-type ChangePasswordRequest = { currentPassword: string; newPassword: string } // new: 8–128, length only (ADR-0023)
+type ChangePasswordRequest = { currentPassword: string; newPassword: string } // new: 8–128, upper, lower, digit, special (ADR-0037)
 type DeleteAccountRequest  = { password: string }                             // the current password
 ```
 
@@ -949,7 +949,7 @@ type DeleteAccountRequest  = { password: string }                             //
   A wrong password counts toward the sign-in lockout (5 failures, 15 minutes, §4), and while locked out the answer is
   the same `profile.wrong_password` (it never reveals the lockout). Check order: input validation (400 `validation`)
   first, then the password.
-- **Password change:** the new password may equal the old one (length is the only rule). The security stamp changes:
+- **Password change:** the new password may equal the old one (must meet complexity rules, ADR-0037). The security stamp changes:
   the caller's session stays signed in (re-issued cookie), every other session of that user ends. Use the new
   `XSRF-TOKEN` from the response.
 - **Account deletion (owner, 2026-11-14)** removes, in one use case:

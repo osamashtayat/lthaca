@@ -22,8 +22,8 @@ namespace Ithaca.Tests.Auth;
 [Collection(DatabaseCollectionDefinition.Name)]
 public sealed partial class DataProtectionPersistenceTests(PostgresFixture postgres)
 {
-    private const string Password = "correct horse";
-    private const string NewPassword = "battery staple";
+    private const string Password = "CorrectHorse1!";
+    private const string NewPassword = "BatteryStaple2@";
     private static readonly Uri Me = new("/api/auth/me", UriKind.Relative);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

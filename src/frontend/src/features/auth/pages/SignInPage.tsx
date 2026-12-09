@@ -6,8 +6,10 @@ import { Button, ErrorState, LoadingState, SegmentedControl, TextField, TicketCa
 import { useCurrentUser } from '../api/useCurrentUser'
 import { useRegister } from '../api/useRegister'
 import { useSignIn } from '../api/useSignIn'
+import { NewPasswordFields } from '../components/NewPasswordFields'
 import { RoomCodeForm } from '../components/RoomCodeForm'
 import { safeNextPath } from '../nextPath'
+import { evaluatePassword, passwordsMatch } from '../passwordRules'
 import { isUser } from '../types'
 
 type Mode = 'sign-in' | 'register'
@@ -26,7 +28,9 @@ export function SignInPage() {
   const [mode, setMode] = useState<Mode>('sign-in')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
+  const [registerSubmitted, setRegisterSubmitted] = useState(false)
   const signIn = useSignIn()
   const register = useRegister()
   const action = mode === 'sign-in' ? signIn : register
@@ -39,8 +43,15 @@ export function SignInPage() {
     e.preventDefault()
     const trimmedEmail = email.trim()
     const onSuccess = () => void navigate(next, { replace: true })
-    if (mode === 'sign-in') signIn.mutate({ email: trimmedEmail, password }, { onSuccess })
-    else register.mutate({ email: trimmedEmail, password, displayName }, { onSuccess })
+    if (mode === 'sign-in') {
+      signIn.mutate({ email: trimmedEmail, password }, { onSuccess })
+      return
+    }
+    setRegisterSubmitted(true)
+    if (!evaluatePassword(password).isValid || !passwordsMatch(password, confirmPassword)) {
+      return
+    }
+    register.mutate({ email: trimmedEmail, password, displayName }, { onSuccess })
   }
 
   const error = action.error
@@ -61,6 +72,8 @@ export function SignInPage() {
             value={mode}
             onChange={(value) => {
               setMode(value)
+              setConfirmPassword('')
+              setRegisterSubmitted(false)
               signIn.reset()
               register.reset()
             }}
@@ -82,14 +95,25 @@ export function SignInPage() {
             autoComplete="email"
             error={serverFieldError(error, 'email')}
           />
-          <TextField
-            label="Password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'}
-            error={serverFieldError(error, 'password')}
-          />
+          {mode === 'sign-in' ? (
+            <TextField
+              label="Password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              error={serverFieldError(error, 'password')}
+            />
+          ) : (
+            <NewPasswordFields
+              password={password}
+              onPasswordChange={setPassword}
+              confirmPassword={confirmPassword}
+              onConfirmPasswordChange={setConfirmPassword}
+              serverError={serverFieldError(error, 'password')}
+              submitted={registerSubmitted}
+            />
+          )}
           {error && !hasFieldErrors && (
             <p role="alert" className="font-bold text-pink-text">
               {toUserMessage(error)}
