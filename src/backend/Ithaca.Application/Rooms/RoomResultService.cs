@@ -102,14 +102,14 @@ public sealed class RoomResultService(IAppDbContext db, RoomAccess access, RoomR
             .ToList();
         dtos.AddRange(recommendedIds
             .Select(filmId => recommended.TryGetValue(filmId, out var tmdbId) && films.TryGetValue(tmdbId, out var film) ? film : null)
-            .Select((film, i) => film is null ? null : new RoomPickDto(picks.Length + i + 1, film, 0, 0, [], [], null, RoomPickSource.Recommended))
-            .OfType<RoomPickDto>()); // the purge keeps them (ADR-0019); a missing one is skipped, never a 500
+            .OfType<FilmSummaryDto>()
+            .Select((film, i) => new RoomPickDto(picks.Length + i + 1, film, 0, 0, [], [], null, RoomPickSource.Recommended))); // the purge keeps them (ADR-0019); a missing one is skipped, never a 500
         // Stored reasons align with every pick the room kept; if a recommended film went missing they can't be matched.
         var complete = dtos.Count == picks.Length + recommendedIds.Length;
         IReadOnlyList<string?> reasons = complete && room.ResultReasons is { } stored ? stored : new string?[dtos.Count];
         if (explain && complete && room.ResultReasons is null)
         {
-            reasons = await explainer.ReasonsAsync(roomId, kind, members.Length, dtos, ct);
+            reasons = await explainer.ReasonsAsync(roomId, kind, decidedAt, members.Length, dtos, ct);
         }
 
         var canExtend = RoomResultRules.CanExtend(room.Status, kind, await reader.DeckItemsOf(roomId).CountAsync(ct));

@@ -253,13 +253,13 @@ public sealed class RoomDeckService(
             return RoomErrors.Closed;
         }
 
-        var deck = await reader.DeckIdAsync(roomId, ct);
-        var dealt = await db.DeckItems.CountAsync(i => i.DeckId == deck, ct);
         if (room.Status != RoomStatus.Result || room.ResultKind != RoomResultKind.Compromise)
         {
             return RoomErrors.InvalidState; // swiping, the lobby, or a match
         }
 
+        var deck = await reader.DeckIdAsync(roomId, ct);
+        var dealt = await db.DeckItems.CountAsync(i => i.DeckId == deck, ct);
         if (!RoomResultRules.CanExtend(room.Status, room.ResultKind, dealt))
         {
             return RoomErrors.DeckFull;

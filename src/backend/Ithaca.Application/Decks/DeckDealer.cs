@@ -106,7 +106,8 @@ public sealed class DeckDealer(IAppDbContext db)
                 films = films.Where(f => !excludedFilms.Contains(f.Id));
             }
 
-            picked.AddRange(await db.NearestFirst(films, target.Vector).Take(count - picked.Count).Select(f => f.Id).ToListAsync(ct));
+            var nearest = await db.NearestAsync(films, target.Vector, count - picked.Count, ct);
+            picked.AddRange(nearest.Select(n => n.FilmId));
         }
 
         return picked;

@@ -27,7 +27,7 @@ public sealed class RoomPickExplainer(IAppDbContext db, PickAdvisor advisor)
 
     /// <summary>One reason (or null) per pick, in pick order, for a room that has none stored yet: what the room keeps.</summary>
     public async Task<IReadOnlyList<string?>> ReasonsAsync(
-        Guid roomId, RoomResultKind kind, int memberCount, IReadOnlyList<RoomPickDto> picks, CancellationToken ct)
+        Guid roomId, RoomResultKind kind, DateTimeOffset decidedAt, int memberCount, IReadOnlyList<RoomPickDto> picks, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(picks);
         var facts = await advisor.FactsAsync(picks.Select(p => p.Film.TmdbId), ct);
@@ -46,7 +46,7 @@ public sealed class RoomPickExplainer(IAppDbContext db, PickAdvisor advisor)
             byFilm = advised;
         }
 
-        return await StoreAsync(roomId, picks.Select(p => byFilm.GetValueOrDefault(p.Film.TmdbId)).ToArray(), ct);
+        return await StoreAsync(roomId, decidedAt, picks.Select(p => byFilm.GetValueOrDefault(p.Film.TmdbId)).ToArray(), ct);
     }
 
     private static string SourceOf(RoomPickSource source) => source == RoomPickSource.Recommended ? "recommended" : "deck";
@@ -54,12 +54,17 @@ public sealed class RoomPickExplainer(IAppDbContext db, PickAdvisor advisor)
     private static string Audience(int memberCount) =>
         $"a group of {memberCount.ToString(CultureInfo.InvariantCulture)} friends";
 
-    /// <summary>Stores <paramref name="reasons"/> unless another reader stored theirs first; returns what the room keeps.</summary>
-    private async Task<string?[]> StoreAsync(Guid roomId, string?[] reasons, CancellationToken ct)
+    /// <summary>Stores <paramref name="reasons"/> unless another reader stored theirs first or the room moved on (e.g. extended); returns what the room keeps.</summary>
+    private async Task<string?[]> StoreAsync(Guid roomId, DateTimeOffset decidedAt, string?[] reasons, CancellationToken ct)
     {
         for (var attempt = 1; ; attempt++)
         {
             var room = await db.Rooms.SingleAsync(r => r.Id == roomId, ct);
+            if (room.DecidedAt != decidedAt)
+            {
+                return new string?[reasons.Length];
+            }
+
             if (room.ResultReasons is { } existing)
             {
                 return existing;
@@ -73,9 +78,14 @@ public sealed class RoomPickExplainer(IAppDbContext db, PickAdvisor advisor)
             }
             catch (Exception e) when (WriteConflicts.IsWriteConflict(e))
             {
-                // Another reader stored reasons, or a close changed the room: read it again. On the last try show the winner's,
+                // Another reader stored reasons, or an extend/close changed the room: read it again. On the last try show the winner's,
                 // or none: never reasons the room doesn't keep, so every member sees the same.
                 await db.Rooms.Entry(room).ReloadAsync(ct);
+                if (room.DecidedAt != decidedAt)
+                {
+                    return new string?[reasons.Length];
+                }
+
                 if (attempt >= Attempts)
                 {
                     return room.ResultReasons ?? new string?[reasons.Length];

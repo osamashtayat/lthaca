@@ -285,6 +285,176 @@ public sealed class PickReasonsEndpointTests(PostgresFixture postgres) : IAsyncL
         (await StoredReasonsAsync(code)).ShouldBe([shown]);
     }
 
+    [Fact]
+    public async Task RoomCloseCall_WithRecommendations_ExplainsEachPickWithItsSource_AndFreshReasonsAfterExtend()
+    {
+        var model = $"pick-recs-{Guid.NewGuid():N}";
+        var recGenre = $"Pick Recs {Guid.NewGuid():N}";
+        var tmdb = 910_000_000 + (Random.Shared.Next(0, 1_000_000) * 100);
+        int deckLiked = tmdb + 1, rec1 = tmdb + 2, rec2 = tmdb + 3;
+        await SeedEmbeddedWithFactsAsync(model, recGenre, [
+            (deckLiked, UnitVector((0, 1f))),
+            (rec1, UnitVector((0, 0.99f), (1, 0.14f))),
+            (rec2, UnitVector((0, 0.9f), (1, 0.44f))),
+        ]);
+
+        var hostClient = await BrowserClient.RegisteredAsync(_factory, Ct, "Ada");
+        using var _ = hostClient;
+        var created = await RoomsEndpointTests.CreateAsync(hostClient, mode: "justSwipe");
+        var code = RoomsEndpointTests.Code(created);
+        var guestClient = await BrowserClient.StartAsync(_factory, Ct);
+        using var __ = guestClient;
+        using (var join = await guestClient.PostAsJsonAsync($"/api/rooms/{code}/join", new { displayName = "Guest Bea" }, Ct))
+        {
+            join.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        using (var start = await hostClient.PostAsync(new Uri($"/api/rooms/{code}/start", UriKind.Relative), null, Ct))
+        {
+            start.StatusCode.ShouldBe(HttpStatusCode.OK, await start.Content.ReadAsStringAsync(Ct));
+        }
+
+        var roomId = await RoomIdAsync(code);
+        await RoomTestDecks.ReplaceAsync(_factory.Services, roomId, [deckLiked, .. Enumerable.Range(First, Count - 1)], Ct);
+        var deck = await RoomDeckAsync(hostClient, code);
+        await VoteOkAsync(hostClient, code, deck.Single(c => c.TmdbId == deckLiked).Id, "right");
+        using (var finish = await hostClient.PostAsync(new Uri($"/api/rooms/{code}/finish", UriKind.Relative), null, Ct))
+        {
+            finish.StatusCode.ShouldBe(HttpStatusCode.OK, await finish.Content.ReadAsStringAsync(Ct));
+        }
+
+        _llm.Script("explain-pick", request => Reply("reasons", Ids(request, "picks"), id => $"Reason {id}."));
+        var closeCall = await RoomResultAsync(hostClient, code);
+
+        var picks = closeCall.GetProperty("picks").EnumerateArray().ToList();
+        picks.Select(TmdbId).ShouldBe([deckLiked, rec1, rec2]);
+        picks.Select(p => p.GetProperty("source").GetString()).ShouldBe(["deck", "recommended", "recommended"]);
+        picks.Select(p => p.GetProperty("reason").GetString()).ShouldBe([$"Reason {deckLiked}.", $"Reason {rec1}.", $"Reason {rec2}."]);
+        var inputPicks = JsonNode.Parse(_llm.Requests("explain-pick").Single().Input)!["picks"]!.AsArray();
+        inputPicks.Select(p => p!["source"]!.GetValue<string>()).ShouldBe(["deck", "recommended", "recommended"]);
+        inputPicks.Select(p => p!["yesCount"]!.GetValue<int>()).ShouldBe([1, 0, 0]);
+
+        using (var extend = await hostClient.PostAsync(new Uri($"/api/rooms/{code}/extend", UriKind.Relative), null, Ct))
+        {
+            extend.StatusCode.ShouldBe(HttpStatusCode.OK, await extend.Content.ReadAsStringAsync(Ct));
+        }
+
+        var matchCard = deck.Single(c => c.TmdbId == First);
+        await VoteOkAsync(hostClient, code, matchCard.Id, "right");
+        await VoteOkAsync(guestClient, code, matchCard.Id, "right");
+        _llm.Script("explain-pick", request => Reply("reasons", Ids(request, "picks"), id => $"Round 2 {id}."));
+
+        var second = await RoomResultAsync(guestClient, code);
+        second.GetProperty("kind").GetString().ShouldBe("match");
+        second.GetProperty("picks").EnumerateArray().ShouldHaveSingleItem().GetProperty("reason").GetString().ShouldBe($"Round 2 {First}.");
+        (await StoredReasonsAsync(code)).ShouldBe([$"Round 2 {First}."]);
+    }
+
+    [Fact]
+    public async Task RoomResult_RacingWithExtend_DoesNotFailOrOverwriteNextRoundReasons()
+    {
+        var (code, host, guest) = await MoodRoomAsync();
+        using var _ = host.Client;
+        using var __ = guest.Client;
+        var deck = await RoomDeckAsync(host.Client, code);
+        foreach (var tmdbId in new[] { First + 1, First + 2, First + 3 })
+        {
+            await VoteOkAsync(host.Client, code, deck.Single(c => c.TmdbId == tmdbId).Id, "right");
+        }
+
+        using (var finish = await host.Client.PostAsync(new Uri($"/api/rooms/{code}/finish", UriKind.Relative), null, Ct))
+        {
+            finish.StatusCode.ShouldBe(HttpStatusCode.OK, await finish.Content.ReadAsStringAsync(Ct));
+        }
+
+        // Two Round-1 reads pause in the LLM: one resumes while swiping (after extend), the other after Round 2 is decided and explained.
+        var round1Started = 0;
+        var firstPaused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondPaused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resumeWhileSwiping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resumeAfterRound2 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _llm.ScriptAsync("explain-pick", async request =>
+        {
+            var ids = Ids(request, "picks");
+            if (ids.Count == 3)
+            {
+                var n = Interlocked.Increment(ref round1Started);
+                (n == 1 ? firstPaused : secondPaused).TrySetResult();
+                await (n == 1 ? resumeWhileSwiping : resumeAfterRound2).Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+                return Reply("reasons", ids, id => $"Stale {id}.");
+            }
+
+            return Reply("reasons", ids, id => $"Round 2 {id}.");
+        });
+
+        var readWhileSwiping = RoomResultAsync(host.Client, code);
+        await firstPaused.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        var readAfterRound2 = RoomResultAsync(guest.Client, code);
+        await secondPaused.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        using (var extend = await host.Client.PostAsync(new Uri($"/api/rooms/{code}/extend", UriKind.Relative), null, Ct))
+        {
+            extend.StatusCode.ShouldBe(HttpStatusCode.OK, await extend.Content.ReadAsStringAsync(Ct));
+        }
+
+        // First stale reader resumes while the room is swiping (DecidedAt is null): must not throw 400.
+        resumeWhileSwiping.TrySetResult();
+        var staleSwiping = await readWhileSwiping;
+        staleSwiping.GetProperty("picks").EnumerateArray().ShouldAllBe(p => p.GetProperty("reason").ValueKind == JsonValueKind.Null);
+
+        // Round 2 matches on a single card and stores its 1-pick reason.
+        var matchCard = deck.Single(c => c.TmdbId == First);
+        await VoteOkAsync(host.Client, code, matchCard.Id, "right");
+        await VoteOkAsync(guest.Client, code, matchCard.Id, "right");
+        var round2 = await RoomResultAsync(host.Client, code);
+        round2.GetProperty("picks").EnumerateArray().ShouldHaveSingleItem().GetProperty("reason").GetString().ShouldBe($"Round 2 {First}.");
+
+        // Second stale reader resumes after Round 2 stored a 1-element ResultReasons: must not throw 500 or overwrite Round 2.
+        resumeAfterRound2.TrySetResult();
+        var staleAfterRound2 = await readAfterRound2;
+        staleAfterRound2.GetProperty("picks").EnumerateArray().ShouldAllBe(p => p.GetProperty("reason").ValueKind == JsonValueKind.Null);
+        (await StoredReasonsAsync(code)).ShouldBe([$"Round 2 {First}."]);
+    }
+
+    private async Task<Guid> RoomIdAsync(string code)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Rooms.AsNoTracking().Where(r => r.Code == code).Select(r => r.Id).SingleAsync(Ct);
+    }
+
+    private async Task SeedEmbeddedWithFactsAsync(string model, string genre, IEnumerable<(int TmdbId, float[] Vector)> films)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (tmdbId, vector) in films)
+        {
+            var film = Film.Create(tmdbId, $"Embedded {tmdbId} {TitleMark}", now);
+            film.UpdateDetails($"Embedded {tmdbId} {TitleMark}", 2005, $"Plot {OverviewMark}", PosterMark, 105, [genre], 500, null, 7, 100, "en", now);
+            film.SetEmbedding(vector, model, new string('a', Film.EmbeddingSourceHashLength));
+            db.Films.Add(film);
+            db.FilmFacts.Add(FilmFacts.Create(
+                film.Id,
+                new WikidataFacts($"Q{tmdbId}", ["neo-noir"], ["friendship"], [$"Director {tmdbId}"], [$"Actor {tmdbId}"], ["France"], ["French"], 2005, 105, []),
+                now));
+        }
+
+        await db.SaveChangesAsync(Ct);
+    }
+
+    private static float[] UnitVector(params (int Axis, float Weight)[] parts)
+    {
+        var vector = new float[Film.EmbeddingDimensions];
+        foreach (var (axis, weight) in parts)
+        {
+            vector[axis] = weight;
+        }
+
+        var norm = MathF.Sqrt(vector.Sum(v => v * v));
+        return [.. vector.Select(v => v / norm)];
+    }
+
     private static void ShouldHoldNoTmdbText(LlmRequest request)
     {
         foreach (var mark in new[] { TitleMark, OverviewMark, PosterMark, "Reason film" })

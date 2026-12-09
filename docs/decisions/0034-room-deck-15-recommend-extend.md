@@ -36,7 +36,8 @@ compromise made only of deck films offers nothing new when the deck itself misse
 - A room can be decided twice (Result → Swiping → Result). `roomMatched` can fire twice for one room; clients already
   refetch on it.
 - A new room column (`result_recommendations`, film ids) because a recommended film has no deck item.
-- pgvector's HNSW scan returns at most `hnsw.ef_search` rows (40) under filters; two picks fit easily.
+- `DeckDealer.NearestAsync` uses `IAppDbContext.NearestAsync` (pgvector `hnsw.iterative_scan = relaxed_order`), so
+  selective room filters and seen-film exclusions keep scanning past `hnsw.ef_search` (40) instead of starving.
 
 ## Alternatives rejected
 Keep growing the deck by batches but show the cap ("x OF UP TO 30": still 30 cards by default); only recommendations,
