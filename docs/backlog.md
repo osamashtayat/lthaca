@@ -455,7 +455,7 @@ lint, test, build.
   the group match and "Because the group loved …" instead of vote counts. Out: other room modes.
 - **Acceptance / Tests:** with mocks: everyone lands on the result after `roomMatched`; blend picks show no vote counts.
 
-### FE-27 — By taste "Show me others" (ADR-0036) · `Todo`
+### FE-27 — By taste "Show me others" (ADR-0036) · `In progress`
 - **Objective:** someone who doesn't like the list can see other films without dismissing each one.
 - **Deps:** BE-28a, FE-24. **Modules:** `src/features/taste/`, `src/shared/query/queryKeys.ts`, `src/mocks/`.
 - **Contract:** §12 (`exclude`, `taste.too_many_excluded`).
