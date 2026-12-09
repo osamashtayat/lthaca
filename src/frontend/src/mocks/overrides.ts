@@ -29,6 +29,9 @@ export const noTasteRecommendations = () =>
   http.get(apiPath('/api/taste/recommendations'), () =>
     HttpResponse.json<ResponseOf<'/api/taste/recommendations', 'get', 200>>({ items: [] }),
   )
+/** "Show me others" past the contract's 200 ids (ADR-0036). */
+export const tooManyExcludedTasteRecommendations = () =>
+  http.get(apiPath('/api/taste/recommendations'), () => problem(400, 'taste.too_many_excluded'))
 export const importAlreadyRunning = () => http.post(apiPath('/api/imports'), () => problem(409, 'import.already_running'))
 export const roomResultWithoutReasons = (result: ResponseOf<'/api/rooms/{code}/result', 'get', 200>) =>
   http.get(apiPath('/api/rooms/{code}/result'), () =>

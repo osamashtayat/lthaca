@@ -41,7 +41,9 @@ export const queryKeys = {
     me: ['taste', 'me'] as const,
     // Under `taste.all`: a like or rating (useUpdateUserFilm) changes the profile, so the list refetches with it.
     recommendationsAll: ['taste', 'recommendations'] as const,
-    recommendations: (limit: number) => ['taste', 'recommendations', limit] as const,
+    // `exclude` ("Show me others", ADR-0036): the films already shown this visit, so each page is its own entry.
+    recommendations: (limit: number, exclude: readonly number[] = []) =>
+      ['taste', 'recommendations', limit, exclude.join(',')] as const,
   },
   rooms: {
     all: ['rooms'] as const,

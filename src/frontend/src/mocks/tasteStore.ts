@@ -43,15 +43,16 @@ export function getMockTaste(): TasteDto {
 /**
  * ADR-0033 recommendations, kept dumb: the catalog in fixture order minus films the user has seen, liked, rated or
  * dismissed, with a falling `match`. `because` is the user's latest loved films; a scripted taste (no library) borrows
- * the last two fixtures, which are then never recommended.
+ * the last two fixtures, which are then never recommended. `exclude` ("Show me others", ADR-0036) skips films for this
+ * request only; nothing is stored.
  */
-export function getMockRecommendations(limit: number): TasteRecommendationsDto {
+export function getMockRecommendations(limit: number, exclude: ReadonlySet<number> = new Set()): TasteRecommendationsDto {
   const touched = new Map(listMockUserFilms().map((i) => [i.film.tmdbId, i]))
   const loved = [...touched.values()].filter((i) => i.liked || (i.rating ?? 0) >= 3.5).map((i) => i.film)
   const because = loved.length > 0 ? loved.slice(0, 2) : mockFilms.slice(-2).flatMap((f) => getMockUserFilm(f.tmdbId)?.film ?? [])
   const becauseIds = new Set(because.map((f) => f.tmdbId))
   const items = mockFilms
-    .filter((f) => !dismissed.has(f.tmdbId) && !becauseIds.has(f.tmdbId))
+    .filter((f) => !dismissed.has(f.tmdbId) && !becauseIds.has(f.tmdbId) && !exclude.has(f.tmdbId))
     .filter((f) => {
       const state = touched.get(f.tmdbId)
       return !state || !(state.liked || state.seen || state.rating !== null)
@@ -63,6 +64,17 @@ export function getMockRecommendations(limit: number): TasteRecommendationsDto {
       return [{ film, match: Math.max(1, 97 - index * 4), because: because.slice(0, 1 + (index % 2)), onWatchlist: isOnMockWatchlist(f.tmdbId) }]
     })
   return { items }
+}
+
+/** The contract's cap on distinct `exclude` ids (api-contract §12). */
+export const MOCK_MAX_EXCLUDED = 200
+
+/** Parses `exclude` like the server: positive whole numbers, comma-separated; `null` when malformed. Repeats count once. */
+export function parseMockExclude(raw: string | null): Set<number> | null {
+  if (raw === null || raw.trim() === '') return new Set()
+  const ids = raw.split(',').map((part) => part.trim())
+  if (ids.some((id) => !/^\d+$/.test(id) || Number(id) < 1)) return null
+  return new Set(ids.map(Number))
 }
 
 /** "Not for me" (idempotent). */
