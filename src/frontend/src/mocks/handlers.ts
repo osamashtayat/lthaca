@@ -94,9 +94,11 @@ const authHandlers = [
   }),
   http.post(apiPath('/api/auth/sign-in'), async ({ request }) => {
     const body = (await request.json()) as RequestOf<'/api/auth/sign-in', 'post'>
-    const errors = credentialErrors(body.email, body.password)
+    const errors: Record<string, string[]> = {}
+    if (!body.email || body.email.length > 256) errors.email = ['Enter your email address.']
+    if (!body.password || body.password.length > 128) errors.password = ['Enter your password.']
     if (Object.keys(errors).length > 0) return problem(400, 'validation', errors)
-    const user = findMockAccount(body.email, body.password)
+    const user = findMockAccount(body.email.trim(), body.password)
     if (!user) return problem(401, 'auth.invalid_credentials')
     setMockSession(user)
     return HttpResponse.json<ResponseOf<'/api/auth/sign-in', 'post', 200>>(user)

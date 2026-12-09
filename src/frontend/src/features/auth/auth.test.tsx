@@ -75,11 +75,20 @@ describe('SignInPage', () => {
   it('shows 400 field errors under the fields', async () => {
     setMockSession(null)
     renderAt('/sign-in', guarded)
-    await userEvent.type(await screen.findByLabelText('Email'), 'nope')
-    await userEvent.type(screen.getByLabelText('Password'), 'short')
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }))
     await waitFor(() => expect(screen.getByLabelText('Email').getAttribute('aria-invalid')).toBe('true'))
     expect(screen.getByLabelText('Password').getAttribute('aria-invalid')).toBe('true')
+  })
+
+  it('trims whitespace around email on register', async () => {
+    setMockSession(null)
+    renderAt('/sign-in', guarded)
+    await userEvent.click(await screen.findByRole('radio', { name: 'Create account' }))
+    await userEvent.type(screen.getByLabelText('Name'), 'Sam')
+    await userEvent.type(screen.getByLabelText('Email'), '  sam@example.com  ')
+    await userEvent.type(screen.getByLabelText('Password'), 'password123')
+    await userEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(await screen.findByText('home')).toBeTruthy()
   })
 
   it('signs in and follows ?next=', async () => {
@@ -166,10 +175,12 @@ describe('Forgot password', () => {
 })
 
 describe('Reset password', () => {
-  it('sets the password, signs in and goes home', async () => {
+  it('strips the token from the URL, sets the password, signs in and goes home', async () => {
     setMockSession(null)
     renderAt(`/reset-password?token=${MOCK_RESET_TOKEN}`, resetRoutes)
-    await userEvent.type(await screen.findByLabelText('New password'), 'brand-new-pass')
+    const passwordInput = await screen.findByLabelText('New password')
+    expect(screen.getByTestId('where').textContent).toBe('/reset-password')
+    await userEvent.type(passwordInput, 'brand-new-pass')
     await userEvent.click(screen.getByRole('button', { name: 'Save password' }))
     expect(await screen.findByText('home')).toBeTruthy()
   })
