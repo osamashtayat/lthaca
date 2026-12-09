@@ -67,7 +67,11 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 | 409 | `room.closed` | the room is closed (or finished) and takes no joins, votes or changes |
 | 409 | `room.full` | the room already has 8 members |
 | 409 | `room.invalid_state` | action not allowed in the room's current `status` (e.g. vote in the lobby, start twice) |
-| 409 | `room.no_result` | result requested before there is one |
+| 409 | `room.no_result` | result requested before there is one; "None of these" or a refresh on a room whose result isn't a taste blend (ADR-0036) |
+| 409 | `room.refresh_not_allowed` | the host asked for other films before at least half the present members said "None of these" (ADR-0036) — BE-28a |
+| 409 | `room.no_more_films` | a taste room's refresh found no film the room hasn't been shown (ADR-0036) — BE-28a |
+| 400 | `taste.too_many_excluded` | "Show me others" sent more than 200 distinct film ids in `exclude` (§12, ADR-0036) — BE-28a |
+| 501 | `server.not_implemented` | contract stub: the endpoint (or parameter) exists, its backlog task hasn't landed (§10.4) — BE-28a until BE-28, BE-14b until BE-14c |
 | 413 | `request.too_large` | the request body is over the server's limit for that endpoint (the pipeline refuses it before any service runs; mapped in `ProblemDetailsExceptionHandler`) — BE-15a |
 | 400 | `profile.wrong_password` | password change or account deletion with a wrong current password, also while locked out (§14) — BE-16a |
 | 404 | `import.not_found` | no such import **for this user** (another user's import is also 404) — BE-15a |
@@ -110,6 +114,11 @@ stub and lists the code here.
 **As built (BE-25a, BE-25):** BE-25a brought the stubs back for `GET /api/taste/recommendations` and
 `POST /api/taste/dismissals` (§12); BE-25 built both and deleted the plumbing again as BE-17 did, so no endpoint answers
 501. A later contract-first task that needs stubs re-adds them.
+
+**As built (BE-28a):** the stub plumbing is back for the refresh (ADR-0036): `PUT` / `DELETE …/result/rejection`,
+`POST …/result/refresh` (§6) and `GET /api/taste/recommendations` with a non-empty `exclude` (§12) answer 501
+`server.not_implemented`. BE-28 builds them. BE-14b stubs the film picker rows (§12) the same way, until BE-14c; the last
+of the two to land deletes the plumbing again.
 
 ## 3. Shared shapes
 
@@ -330,6 +339,9 @@ match or best compromise. A taste room doesn't swipe: its start decides at once 
 | `POST /api/rooms/{code}/finish` | host | — | 200 `RoomResultDto` (compromise if no match yet) | 401, 403 `room.not_host`, 404, 409 `room.invalid_state` |
 | `POST /api/rooms/{code}/extend` | host | — | 200 `RoomDto` (`status: "swiping"`, 15 more cards; ADR-0034) | 401, 403 `room.not_host`, 404, 409 `room.invalid_state` / `room.deck_full` / `room.closed` |
 | `GET /api/rooms/{code}/result` | member | — | 200 `RoomResultDto` | 401, 403, 404, 409 `room.no_result`, 429 `rate.limited` |
+| `PUT /api/rooms/{code}/result/rejection` | member | — | 204 ("None of these", idempotent; ADR-0036) | 401, 403, 404, 409 `room.closed` / `room.no_result` |
+| `DELETE /api/rooms/{code}/result/rejection` | member | — | 204 (taken back, idempotent) | 401, 403, 404, 409 `room.closed` / `room.no_result` |
+| `POST /api/rooms/{code}/result/refresh` | host | — | 200 `RoomResultDto` (the new round) | 401, 403 `room.not_host`, 404, 409 `room.closed` / `room.no_result` / `room.refresh_not_allowed` / `room.no_more_films` |
 | `POST /api/rooms/{code}/leave` | member | — | 204 | 401, 403, 404 |
 | `POST /api/rooms/{code}/close` | host | — | 204 | 401, 403 `room.not_host`, 404 |
 
@@ -357,6 +369,11 @@ type RoomResultDto = {
                                     // blend (a taste room, ADR-0035): up to 3 recommended
   memberCount: number; decidedAt: string;
   canExtend: boolean;               // the host may deal 15 more (a compromise, not closed, deck under 30; ADR-0034); blend: false
+  // Refresh (ADR-0036), blend only; every other kind: round 1, rejectCount 0, canRefresh false, meRejected false.
+  round: number;                    // 1, plus one per host refresh
+  rejectCount: number;              // present members who said "None of these" this round (never who)
+  canRefresh: boolean;              // the host may ask for other films now (rejectCount * 2 >= present members, not closed)
+  meRejected: boolean;              // the caller said "None of these" this round
 }
 type RoomPickDto = {
   rank: number; film: FilmSummaryDto;
@@ -385,6 +402,7 @@ Rules (all in services; see docs/realtime.md for when each event is published):
   `right` votes (ties: fewer `left`, then TMDB popularity) → `kind: "compromise"`, `roomMatched` with the #1 film.
 - **Deck extension** (ADR-0034, BE-27): a round is 15 cards dealt at start; after a close call the host may extend
   once to 30 (`POST …/extend`, `deckExtended`). "Tiebreak" (A6) is still not built.
+- **Refresh** (ADR-0036, BE-28): taste rooms only, below.
 - **Result visibility (A7, decided):** for the picked films only, the result names who said yes
   and who has seen it, and gives just the **number** of noes, never who said no. Hard nos and mood answers are never
   shown. Nobody's "no" can be singled out, while the reason a film lost ("one of you has seen it") stays visible.
@@ -490,6 +508,24 @@ Rules (all in services; see docs/realtime.md for when each event is published):
 - `finish` on a blend room returns the stored result again (200); `extend` answers 409 `room.invalid_state`
   (`canExtend` is false); `deck` answers `[]`; `votes` answer 409 `room.invalid_state`.
 - Mood and Just swipe rooms, other picks: `match: null`, `because: []`.
+
+**Contract (BE-28a, ADR-0036; built by BE-28):** "None of these" and the host's refresh, taste rooms only.
+- **Who counts:** the members present now (not the frozen `memberCount`), guests included; a member who leaves stops
+  counting, both as a rejecter and in the room's size. The client shows "N of M" with `rejectCount` and the room's
+  present members (`RoomDto.members`).
+- **Rejection** (`PUT` / `DELETE …/result/rejection`, any member): adds or takes back the caller's "None of these" for
+  the current round; both idempotent (204 again). Check order after membership: 409 `room.closed` once closed, then
+  409 `room.no_result` unless the result is `kind: "blend"` (also a mood or Just swipe room's result). A change publishes
+  `resultRejected { roomId, rejectCount, memberCount }` after its commit; a repeat publishes nothing.
+- **Threshold:** `canRefresh` is true when the result is a blend, the room isn't closed and `rejectCount * 2 >=
+  present members` (one home: `RoomResultRules.CanRefresh`). The server enforces it; the button only mirrors it, for
+  the host only (`me.isHost`).
+- **Refresh** (`POST …/result/refresh`, host): 3 new films from the same pooled taste (as start, §12 as built: BE-26),
+  never a film the room has been shown in any round. The result is replaced: `round` + 1, rejections cleared,
+  `memberCount` and `decidedAt` taken anew; `roomMatched` (the new #1) after the commit. Check order after the host
+  check: 409 `room.closed`, `room.no_result` (not a blend), `room.refresh_not_allowed` (below the threshold),
+  `room.no_more_films` (nothing left; the result stays). Answers the new `RoomResultDto`.
+- Just swipe and mood rooms don't refresh: a close call has extend (ADR-0034).
 
 **As built (BE-13):** AI reasons on picks (owner's decisions of 2026-11-16; docs/ai.md → AI picks).
 - **Solo top 3:** our own order of the right swipes as before; the best 20 that have Wikidata facts go to
@@ -638,7 +674,7 @@ screen; ready → the board). People without enough history can also **pick 10�
 | `POST /api/decks` with `source: "taste"` (§5) | user | `CreateDeckRequest`, `mood: null` | 201 `DeckDto` | 400, 401, 422 `taste.not_ready` |
 | `POST /api/rooms` with `mode: "taste"` (§6) | user (the host) | `CreateRoomRequest` | 201 `RoomDto` | 400, 401, 422 `taste.not_ready` |
 | `POST /api/taste/picks` | user | `TastePicksRequest` | 200 `TasteDto` (updated) | 400, 401, 404 `film.not_found` |
-| `GET /api/taste/recommendations?limit=20` | user | — | 200 `TasteRecommendationsDto` | 400, 401, 422 `taste.not_ready` |
+| `GET /api/taste/recommendations?limit=20&exclude=550,680` | user | — | 200 `TasteRecommendationsDto` | 400 `validation` / `taste.too_many_excluded`, 401, 422 `taste.not_ready` |
 | `POST /api/taste/dismissals` | user | `DismissRecommendationRequest` | 204 (idempotent) | 400, 401, 404 `film.not_found` |
 | `PUT /api/rooms/{code}/taste` | member | `TastePicksRequest` | 200 `RoomMemberDto` (the caller, now ready) | 400, 401, 403 `room.not_member`, 404 `room.not_found` / `film.not_found`, 409 `room.invalid_state` / `room.closed` |
 
@@ -693,6 +729,11 @@ the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stu
   the profile with a positive weight, nearest to the recommended film. Only stored film vectors are compared: no AI call,
   no rate limit beyond the global one. Not ready → 422 `taste.not_ready`. Actions on a card: watchlist and seen / loved
   through §7, "Not for me" through `POST /api/taste/dismissals`.
+- **Show me others** (ADR-0036): `exclude` is optional, TMDB ids separated by commas, skipped for **this request only**
+  (nothing stored, the profile untouched). At most 200 distinct ids (repeats count once), else 400
+  `taste.too_many_excluded`; anything but positive whole numbers → 400 `validation` (`errors.exclude`). The screen keeps
+  the ids it showed during the visit. When the exclusions leave nothing: 200 with `items: []`. "Not for me" (below) stays
+  the permanent action. BE-28a: a non-empty `exclude` answers 501 until BE-28.
 - **Dismissals:** the film is never recommended again and counts as a mild "less like this" in the profile; repeating it
   is a 204; an id not in our catalog → 404 `film.not_found`. Deleted with the account.
 - **The solo taste deck** (`POST /api/decks` with `source: "taste"`) is **deprecated** (ADR-0033): it still works, the UI

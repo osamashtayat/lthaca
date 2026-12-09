@@ -146,6 +146,36 @@ public sealed class RoomsController(RoomService rooms, RoomDeckService swiping, 
     public async Task<ActionResult<RoomResultDto>> Result(string code, CancellationToken ct) =>
         this.ToActionResult(await results.GetResultAsync(code, ct));
 
+    [HttpPut("{code}/result/rejection")]
+    [ContractStub]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult> Reject(string code, CancellationToken ct) =>
+        this.ToActionResult(await results.RejectAsync(code, ct));
+
+    [HttpDelete("{code}/result/rejection")]
+    [ContractStub]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult> WithdrawRejection(string code, CancellationToken ct) =>
+        this.ToActionResult(await results.WithdrawRejectionAsync(code, ct));
+
+    [HttpPost("{code}/result/refresh")]
+    [ContractStub]
+    [ProducesResponseType<RoomResultDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RoomResultDto>> Refresh(string code, CancellationToken ct) =>
+        this.ToActionResult(await results.RefreshAsync(code, ct));
+
     [HttpPost("{code}/leave")]
     [IssueXsrfToken]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

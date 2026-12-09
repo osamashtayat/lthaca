@@ -15,7 +15,8 @@ small, room-public state deltas (ADR-0031) and receives member actions that it f
 | `roomStarted` | `{ roomId, deckSize }` | mark room `swiping` with `deckSize` → go to the room deck |
 | `voteCast` | `{ roomId, deckItemId, memberId, votedCount, deckSize }` | patch voter progress and `deckSize` (no vote values in the event) |
 | `deckExtended` | `{ roomId, fromPosition, deckSize }` | the host extended a close call (ADR-0034): back to swiping, update `deckSize` and fetch new cards from `fromPosition` |
-| `roomMatched` | `{ roomId, tmdbId }` | go to the result screen (a taste room gets it straight from the lobby, no `roomStarted`) |
+| `roomMatched` | `{ roomId, tmdbId }` | go to the result screen (a taste room gets it straight from the lobby, no `roomStarted`); on a taste room's result it means the host refreshed (ADR-0036): refetch the result |
+| `resultRejected` | `{ roomId, rejectCount, memberCount }` | a member said "None of these" to a taste blend, or took it back (ADR-0036): patch the count, refetch the result for `canRefresh` (never who said it) |
 | `roomClosed` | `{ roomId }` | leave the room screen |
 
 Payloads carry **room-public** deltas only (ADR-0031) — never private or per-user data (no vote directions or verdicts,
@@ -39,7 +40,8 @@ broadcasts immediately. Group name per room: `RoomEvents.GroupFor(roomId)` → `
 - Publishers: `memberJoined`/`memberLeft`/`roomClosed` BE-10; `memberReady` (after `PUT …/mood` in mood rooms, and
   after `PUT …/taste` makes a member ready in taste rooms, BE-14c, ADR-0029),
   `roomStarted` (after `POST …/start`, not in taste rooms), `voteCast`, `deckExtended` BE-11; `roomMatched` BE-12 (and
-  BE-26: after a taste room's `POST …/start`).
+  BE-26: after a taste room's `POST …/start`; BE-28: after the host's `POST …/result/refresh`); `resultRejected` BE-28
+  (after `PUT` / `DELETE …/result/rejection` changes the caller's rejection; not for a repeat).
 - Built (BE-12): `roomMatched` (`RoomMatchedEvent`: the matched film, or the compromise's #1; `tmdbId` null when the
   compromise has no picks), published once per room by `RoomReferee` after the vote, leave or finish that decided it.
 - Built (BE-26, ADR-0035): a taste room's `POST …/start` decides at once (`kind: "blend"`): `RoomDeckService` publishes
@@ -49,7 +51,7 @@ broadcasts immediately. Group name per room: `RoomEvents.GroupFor(roomId)` → `
 - Services publish through `IRoomEventPublisher.PublishAsync(roomId, RoomEvents.X, payload, ct)` **after** `SaveChangesAsync`,
   with the strongly-typed payload records in `Ithaca.Application/Realtime/RoomEvents.cs` (`MemberJoinedEvent`,
   `MemberLeftEvent`, `RoomMemberEvent`, `RoomStartedEvent`, `RoomEvent`, `VoteCastEvent`, `DeckExtendedEvent`,
-  `RoomMatchedEvent`). A failed publish must not fail the request (clients refetch on reconnect):
+  `RoomMatchedEvent`, `ResultRejectedEvent`). A failed publish must not fail the request (clients refetch on reconnect):
   `SignalRRoomEventPublisher` is the one place that catches and logs it.
 - Built (BE-11, ADR-0031): `memberReady` (first answer to the mood step only), `roomStarted` (`RoomStartedEvent`: initial
   `deckSize`), `voteCast` (`VoteCastEvent`: room, card, voter, voter's `votedCount` and `deckSize`, never a vote value;

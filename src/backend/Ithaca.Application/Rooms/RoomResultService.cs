@@ -52,6 +52,26 @@ public sealed class RoomResultService(IAppDbContext db, RoomAccess access, RoomR
         return await ResultAsync(membership.Value.RoomId, explain: true, ct) is { } result ? result : RoomErrors.NoResult;
     }
 
+    /// <summary>
+    /// "None of these" on a taste room's blend result (ADR-0036): any present member, guests too, for the current round;
+    /// idempotent. 409 <c>room.closed</c> once closed, else <c>room.no_result</c> unless the result is a blend. Publishes
+    /// <c>resultRejected</c>. Contract stub (BE-28a); BE-28 builds it.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = ContractStub.Justification)]
+    public Task<Result> RejectAsync(string code, CancellationToken ct) => ContractStub.Command();
+
+    /// <summary>Takes back the caller's "None of these" (ADR-0036); idempotent, same errors as <see cref="RejectAsync"/>. Contract stub (BE-28a).</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = ContractStub.Justification)]
+    public Task<Result> WithdrawRejectionAsync(string code, CancellationToken ct) => ContractStub.Command();
+
+    /// <summary>
+    /// Host only (ADR-0036): 3 new films from the same pooled taste, never one the room was shown in any round; a new round
+    /// with no rejections; publishes <c>roomMatched</c>. 409 <c>room.refresh_not_allowed</c> below the threshold
+    /// (<c>RoomResultRules.CanRefresh</c>), <c>room.no_more_films</c> when nothing is left. Contract stub (BE-28a); BE-28 builds it.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = ContractStub.Justification)]
+    public Task<Result<RoomResultDto>> RefreshAsync(string code, CancellationToken ct) => ContractStub.Of<RoomResultDto>();
+
     private Task<RoomStatus> StatusAsync(Guid roomId, CancellationToken ct) =>
         db.Rooms.AsNoTracking().Where(r => r.Id == roomId).Select(r => r.Status).SingleAsync(ct);
 
@@ -86,7 +106,8 @@ public sealed class RoomResultService(IAppDbContext db, RoomAccess access, RoomR
             picks.Add(new RoomPickDto(picks.Count + 1, film, 0, 0, [], [], null, RoomPickSource.Recommended, blend.ResultMatches[i], because));
         }
 
-        return new RoomResultDto(RoomResultKind.Blend, picks, memberCount, decidedAt, CanExtend: false);
+        // Round, rejections and refresh: defaults until BE-28 builds them (contract BE-28a, ADR-0036).
+        return new RoomResultDto(RoomResultKind.Blend, picks, memberCount, decidedAt, CanExtend: false, Round: 1, RejectCount: 0, CanRefresh: false, MeRejected: false);
     }
 
     /// <summary>
@@ -152,6 +173,8 @@ public sealed class RoomResultService(IAppDbContext db, RoomAccess access, RoomR
         }
 
         var canExtend = RoomResultRules.CanExtend(room.Status, kind, await reader.DeckItemsOf(roomId).CountAsync(ct));
-        return new RoomResultDto(kind, dtos.Select((p, i) => p with { Reason = reasons[i] }).ToList(), members.Length, decidedAt, canExtend);
+        return new RoomResultDto(
+            kind, dtos.Select((p, i) => p with { Reason = reasons[i] }).ToList(), members.Length, decidedAt, canExtend,
+            Round: 1, RejectCount: 0, CanRefresh: false, MeRejected: false); // refresh is blend-only (ADR-0036)
     }
 }

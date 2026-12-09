@@ -80,4 +80,20 @@ public sealed record RoomPickDto(
 /// (ADR-0034). Blend (a taste room, ADR-0035): up to three recommended films with <c>match</c> and <c>because</c>. <see cref="CanExtend"/>: the host may deal another round (a compromise, the room not closed, the deck
 /// under its cap).
 /// </summary>
-public sealed record RoomResultDto(RoomResultKind Kind, IReadOnlyList<RoomPickDto> Picks, int MemberCount, DateTimeOffset DecidedAt, bool CanExtend);
+/// <param name="Round">Blend: 1, plus one per host refresh (ADR-0036). Other kinds: 1.</param>
+/// <param name="RejectCount">Blend: present members who said "None of these" this round. Other kinds: 0.</param>
+/// <param name="CanRefresh">
+/// Blend: the host may ask for other films now (at least half the present members said "None of these", the room not
+/// closed; <c>RoomResultRules.CanRefresh</c>). The server's answer; the client shows the button to the host only. Other kinds: false.
+/// </param>
+/// <param name="MeRejected">Blend: the caller said "None of these" this round. Other kinds: false.</param>
+public sealed record RoomResultDto(
+    RoomResultKind Kind,
+    IReadOnlyList<RoomPickDto> Picks,
+    int MemberCount,
+    DateTimeOffset DecidedAt,
+    bool CanExtend,
+    int Round,
+    int RejectCount,
+    bool CanRefresh,
+    bool MeRejected);

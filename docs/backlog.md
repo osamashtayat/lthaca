@@ -35,6 +35,7 @@ flowchart LR
   BE14 & BE17 --> BE14b[BE-14b picker contract] --> BE14c[BE-14c picker + taste readiness]
   BE14 --> BE25a[BE-25a recommendations contract] --> BE25[BE-25 recommendations]
   BE25 --> BE26[BE-26 taste rooms pooled films]
+  BE26 --> BE28a[BE-28a refresh contract] --> BE28[BE-28 refresh]
   OPS12[OPS-12 import + half-star decision] --> BE15a[BE-15a import contract] --> BE15[BE-15 import]
   BE05 --> OPS12
   BE05 --> BE20[BE-20 half-star ratings] --> BE15
@@ -55,6 +56,8 @@ flowchart LR
   BE25a & FE13 --> FE24[FE-24 taste recommendations]
   BE26 & FE23 --> FE25[FE-25 taste room blend]
   BE27 & FE11 --> FE26[FE-26 close call + extend]
+  BE28a & FE24 --> FE27[FE-27 show me others]
+  BE28a & FE25 --> FE28[FE-28 none of these + refresh]
   BE15a --> FE14[FE-14 import]
   FE03 --> FE14
   OPS12 --> FE20[FE-20 half-stub rating]
@@ -71,8 +74,8 @@ backend and can start at once (FE-01 after the owner approves the asset). Ops: O
 
 | Lane | Order | Notes |
 |---|---|---|
-| Backend | BE-01 → BE-09a → BE-02 → BE-03 → BE-04 → BE-05 → BE-06 → **BE-20** → BE-07 → BE-08 → BE-09 → BE-10 → BE-11 → BE-12 → BE-13 → BE-14a → BE-14 → BE-15a → BE-15 → BE-16a → BE-16 → BE-17 → BE-14b → BE-14c → BE-25a → BE-25 → BE-26 | BE-09a is a tiny contract task done early so FE-06 isn't blocked; BE-20 (half stars) goes next because it changes merged work; BE-15a needs only OPS-12 and may be pulled earlier; BE-06/BE-07 need only BE-01; the `a` contract tasks are small and may be pulled earlier so FE-13–15 can start |
-| Frontend | FE-01 (when approved) · FE-02 → FE-03 → FE-04 → FE-05 → FE-06 → FE-07 → FE-08 → FE-09 → **FE-20** → FE-10 → FE-11 → FE-12 → FE-13 → FE-14 → FE-15 → FE-23 → FE-24 → FE-25 | all on mocks |
+| Backend | BE-01 → BE-09a → BE-02 → BE-03 → BE-04 → BE-05 → BE-06 → **BE-20** → BE-07 → BE-08 → BE-09 → BE-10 → BE-11 → BE-12 → BE-13 → BE-14a → BE-14 → BE-15a → BE-15 → BE-16a → BE-16 → BE-17 → BE-14b → BE-14c → BE-25a → BE-25 → BE-26 → BE-28a → BE-28 | BE-09a is a tiny contract task done early so FE-06 isn't blocked; BE-20 (half stars) goes next because it changes merged work; BE-15a needs only OPS-12 and may be pulled earlier; BE-06/BE-07 need only BE-01; the `a` contract tasks are small and may be pulled earlier so FE-13–15 can start |
+| Frontend | FE-01 (when approved) · FE-02 → FE-03 → FE-04 → FE-05 → FE-06 → FE-07 → FE-08 → FE-09 → **FE-20** → FE-10 → FE-11 → FE-12 → FE-13 → FE-14 → FE-15 → FE-23 → FE-24 → FE-25 → FE-27 → FE-28 | all on mocks; FE-27 needs only BE-28a and FE-24, so it may go before FE-25 |
 
 With a second agent per side, tasks with no path between them can also run in parallel (BE-05 ‖ BE-06, FE-07 ‖ FE-08).
 Two backend tasks that add EF migrations merge one at a time: the later one deletes its migration, updates from `main`,
@@ -451,6 +454,71 @@ lint, test, build.
 - **Scope:** in: "Find our film" as the host's start button in taste rooms; `RoomResultPage` shows `kind: "blend"` with
   the group match and "Because the group loved …" instead of vote counts. Out: other room modes.
 - **Acceptance / Tests:** with mocks: everyone lands on the result after `roomMatched`; blend picks show no vote counts.
+
+### FE-27 — By taste "Show me others" (ADR-0036) · `Todo`
+- **Objective:** someone who doesn't like the list can see other films without dismissing each one.
+- **Deps:** BE-28a, FE-24. **Modules:** `src/features/taste/`, `src/shared/query/queryKeys.ts`, `src/mocks/`.
+- **Contract:** §12 (`exclude`, `taste.too_many_excluded`).
+- **Scope:** in: a "Show me others" button under the list; the page keeps the TMDB ids it has shown during the visit
+  (component state, not storage) and passes them as `exclude` (in the query key); a card's "Not for me" still dismisses;
+  `items: []` after exclusions → "That's everything for now" with "Start over" (clears the ids and refetches); the mock
+  handler honours `exclude` and answers 400 `taste.too_many_excluded` over 200. Out: rooms (FE-28).
+- **Acceptance / Tests:** with mocks: "Show me others" shows films not shown before this visit; "Start over" shows the
+  first list again; the empty state; a reload starts over.
+
+### FE-28 — Taste room "None of these" and "Show us others" (ADR-0036) · `Todo`
+- **Objective:** a taste room that doesn't like its three films can ask for three others.
+- **Deps:** BE-28a, FE-25. **Modules:** `src/features/rooms/`, `src/mocks/`.
+- **Contract:** §6 (`RoomResultDto.round` / `rejectCount` / `canRefresh` / `meRejected`, `…/result/rejection`,
+  `…/result/refresh`, `room.refresh_not_allowed`, `room.no_more_films`); events `resultRejected`, `roomMatched`.
+- **Scope:** in: on a `kind: "blend"` result, a "None of these" toggle for every member (`meRejected`; `PUT` / `DELETE`),
+  an "N of M want other films" line (`rejectCount` of the present members), and for the host a "Show us others" button
+  enabled only by `canRefresh`; non-hosts see "Waiting for {host}"; `resultRejected` patches the count and refetches
+  the result (for `canRefresh`), as does `memberLeft`; `roomMatched` → refetch the new round; `room.no_more_films` →
+  its message; mocks with a store for rejections and rounds. Out: other room modes.
+- **Acceptance / Tests:** with mocks: toggling updates the line for everyone; the host's button enables at half;
+  refresh shows three new films and clears the toggles; non-hosts see the waiting line; no controls on match or
+  compromise results.
+
+### BE-28a — Refresh: contract and stubs (ADR-0036) · `Done` (PR #123)
+- **Objective:** unblock FE-27 and FE-28 before the refresh logic exists.
+- **Deps:** BE-26. **Modules:** `Application/Taste` (`TasteExclusions`, `TasteErrors`, the stub path of
+  `RecommendationsAsync`), `Application/Rooms` (`RoomResultDto` fields, stub methods on `RoomResultService`,
+  `RoomErrors`), `TasteController`, `RoomsController`, `RoomEvents.cs` + `contracts/realtime-events.json`, the 501 plumbing
+  BE-25 removed (`ContractStub`, `[ContractStub]`, `server.not_implemented`), `ErrorCodes`, `ErrorStatusCodes`,
+  `problem.ts`, `contracts/openapi.json`, `schema.d.ts`, `docs/api-contract.md` §2/§6/§12, `docs/realtime.md`, ADR-0036.
+- **Contract:** §12: `exclude` on `GET /api/taste/recommendations` (400 `taste.too_many_excluded`); §6:
+  `RoomResultDto.round` / `rejectCount` / `canRefresh` / `meRejected`, `PUT` + `DELETE /api/rooms/{code}/result/rejection`,
+  `POST /api/rooms/{code}/result/refresh` (409 `room.refresh_not_allowed` / `room.no_more_films`); event `resultRejected`.
+- **Scope:** in: the shapes, error codes and event above; `exclude` parsed and validated (malformed → 400 `errors.exclude`,
+  more than 200 → 400 `taste.too_many_excluded`), any exclusion → 501; the three room rows → 501; the new DTO fields at
+  their defaults (`round` 1, `rejectCount` 0, `canRefresh` false, `meRejected` false). Out: logic (BE-28), screens
+  (FE-27, FE-28).
+- **Acceptance:** all rows and the parameter in `openapi.json`; the new rows and `exclude` answer 501
+  `server.not_implemented`; without `exclude` recommendations are unchanged. **Tests:** stub slice tests; `exclude`
+  parsing unit tests; only the stub code maps to 501; results carry the defaults.
+
+### BE-28 — Refresh: skip for now and taste-room "None of these" (ADR-0036) · `Todo`
+- **Objective:** people who don't like the films they're shown can ask for others, alone or as a taste room.
+- **Deps:** BE-28a. **Modules:** `Application/Taste` (`TasteService`, `TasteFinder`), `Domain/Rooms` (`Room`,
+  `RoomResultRules.CanRefresh`, a rejection per member and round), `Application/Rooms` (`RoomResultService`,
+  `RoomDealer.BlendAsync`, leave), `IAppDbContext` + `AppDbContext`, migration, `docs/api-contract.md` §6/§12 as built,
+  `docs/realtime.md`.
+- **Contract:** as BE-28a; no shape change.
+- **Scope:** in: solo: the `exclude` ids are an extra filter on the films `TasteFinder` searches (nothing stored, the
+  profile untouched; all excluded → 200 `items: []`). Rooms: a rejection per present member for the current round
+  (users and guests; idempotent both ways; deleted with the member, guest or room); `CanRefresh` = blend result, not
+  closed, `rejects * 2 >= present` with only present members counted; refresh (host): `RoomDealer.BlendAsync` again
+  with every film shown in any round excluded (store the shown film ids on the room), the top 3 replace the result,
+  `round` + 1, rejections cleared, `memberCount` and `decidedAt` taken anew, one `roomMatched` after commit (the room's
+  concurrency token: a racing refresh or close → 409); nothing found → 409 `room.no_more_films` and the result stays;
+  `resultRejected` after a rejection is added or taken back (not on a repeat); leaving drops the leaver's rejection;
+  remove the stubs and, if nothing else is stubbed, the 501 plumbing again (as BE-17, BE-25). Out: screens
+  (FE-27, FE-28), refresh in Just swipe or mood rooms.
+- **Acceptance:** per §6, §12 and ADR-0036. **Tests:** `CanRefresh` unit tests (1 of 2 → yes, 1 of 3 → no, leavers
+  don't count, closed → no, non-blend → no); slice: `exclude` keeps those films out and all excluded is `[]`; rejection
+  as a guest, twice is 204, `DELETE` twice is 204, `room.no_result` in a mood room, `room.closed`; refresh: non-host 403,
+  below the threshold 409, new films never shown before, round 2, rejections cleared, one `roomMatched`; `room.no_more_films`.
 
 ## Rooms
 
