@@ -16,7 +16,7 @@ interface NewPasswordFieldsProps {
 }
 
 /**
- * Reusable new-password + live requirements checklist + confirm-password fields (ADR-0036).
+ * Reusable new-password + live requirements checklist + confirm-password fields (ADR-0037).
  * Shared across Sign up, Reset password, and Change password.
  */
 export function NewPasswordFields({

@@ -239,6 +239,11 @@ public sealed class RoomResultEndpointTests(PostgresFixture postgres) : IAsyncLi
         var result = await finish.Content.ReadFromJsonAsync<JsonElement>(Ct);
         result.GetProperty("kind").GetString().ShouldBe("compromise");
         result.GetProperty("picks").GetArrayLength().ShouldBe(0);
+        // Refresh is blend-only (ADR-0036): every other result has these defaults.
+        result.GetProperty("round").GetInt32().ShouldBe(1);
+        result.GetProperty("rejectCount").GetInt32().ShouldBe(0);
+        result.GetProperty("canRefresh").GetBoolean().ShouldBeFalse();
+        result.GetProperty("meRejected").GetBoolean().ShouldBeFalse();
         JsonSerializer.Serialize(_events.Of(room.Id, RoomEvents.RoomMatched).ShouldHaveSingleItem())
             .ShouldBe(JsonSerializer.Serialize(new RoomMatchedEvent(room.Id, null)));
     }

@@ -1,5 +1,5 @@
 /**
- * Password complexity rules for new passwords (ADR-0036). Mirrors `PasswordPolicy.cs` and ASP.NET Core Identity's
+ * Password complexity rules for new passwords (ADR-0037). Mirrors `PasswordPolicy.cs` and ASP.NET Core Identity's
  * ASCII character checks so live UI feedback and server-side validation always agree.
  */
 export const PASSWORD_MIN_LENGTH = 8

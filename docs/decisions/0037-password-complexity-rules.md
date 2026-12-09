@@ -1,4 +1,4 @@
-# ADR-0036: Password complexity rules and confirmation
+# ADR-0037: Password complexity rules and confirmation
 
 - **Status:** Accepted (amends ADR-0023's password rule)
 - **Date:** 2026-12-09
