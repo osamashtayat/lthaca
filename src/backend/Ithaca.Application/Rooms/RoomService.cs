@@ -182,6 +182,19 @@ public sealed class RoomService(
     }
 
     /// <summary>
+    /// The film picker in a taste room (api-contract.md §12, ADR-0029): any member, while <c>lobby</c> or <c>swiping</c>.
+    /// A user's picks become likes; a guest's are kept on their membership for this room. Answers the caller, now ready.
+    /// Contract stub (BE-14b): access is checked (<see cref="RoomAccess.MemberAsync"/>), then 501. BE-14c builds it: 409
+    /// <c>room.invalid_state</c> for a non-taste room, <c>room.closed</c> for a finished or closed one, 400
+    /// <c>errors.tmdbIds</c> for repeated ids, 404 <c>film.not_found</c> (nothing saved), <c>memberReady</c> after the commit.
+    /// </summary>
+    public async Task<Result<RoomMemberDto>> SetTasteAsync(string code, TastePicksRequest request, CancellationToken ct)
+    {
+        var membership = await access.MemberAsync(code, ct);
+        return membership.IsSuccess ? ContractStub.NotImplemented : membership.Error;
+    }
+
+    /// <summary>
     /// The caller leaves (the host too: the next longest-present member hosts). The last one out closes the room; otherwise
     /// <see cref="RoomReferee"/> checks whether the members left now have a result. A guest's
     /// session ends with it (owner's rule, BE-10): coming back means joining as a new guest.

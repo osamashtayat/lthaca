@@ -1,9 +1,11 @@
 using System.ComponentModel.DataAnnotations;
 using Ithaca.Api.Auth;
 using Ithaca.Api.Errors;
+using Ithaca.Api.OpenApi;
 using Ithaca.Api.RateLimiting;
 using Ithaca.Application.Decks;
 using Ithaca.Application.Rooms;
+using Ithaca.Application.Taste;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -65,6 +67,17 @@ public sealed class RoomsController(RoomService rooms, RoomDeckService swiping, 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<RoomMoodDto>> SetMood(string code, SetRoomMoodRequest request, CancellationToken ct) =>
         this.ToActionResult(await swiping.SetMoodAsync(code, request, ct));
+
+    [HttpPut("{code}/taste")]
+    [ContractStub]
+    [ProducesResponseType<RoomMemberDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RoomMemberDto>> SetTaste(string code, TastePicksRequest request, CancellationToken ct) =>
+        this.ToActionResult(await rooms.SetTasteAsync(code, request, ct));
 
     [HttpPost("{code}/start")]
     [ProducesResponseType<RoomDto>(StatusCodes.Status200OK)]

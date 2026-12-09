@@ -2,7 +2,8 @@
 
 Group `Room`s and `RoomMember`s (users and `Guest`s), api-contract.md §6.
 
-- `RoomService` — create, preview, join, get, leave, close (BE-10).
+- `RoomService` — create, preview, join, get, leave, close (BE-10); `SetTasteAsync`, the film picker in taste rooms
+  (ADR-0029), is a contract stub (BE-14b) until BE-14c.
 - `RoomResultService` — the host's finish and reading the result (BE-12).
 - `RoomPickExplainer` — collaborator of `RoomResultService`: the AI's reason per pick, written on the first read and
   stored on the room (`Room.ResultReasons`); the votes decide the picks and order, the AI only explains (BE-13).

@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Ithaca.Api.Auth;
 using Ithaca.Api.Errors;
+using Ithaca.Api.OpenApi;
 using Ithaca.Application.Taste;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -8,7 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Ithaca.Api.Controllers;
 
 /// <summary>
-/// The caller's taste: readiness for By taste, the taste receipt and recommendations (api-contract.md §12, ADR-0033).
+/// The caller's taste: readiness for By taste, the taste receipt, recommendations (api-contract.md §12, ADR-0033) and the
+/// film picker (ADR-0029).
 /// Signed-in users only.
 /// </summary>
 [ApiController]
@@ -39,4 +41,13 @@ public sealed class TasteController(TasteService taste) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult> Dismiss(DismissRecommendationRequest request, CancellationToken ct) =>
         this.ToActionResult(await taste.DismissAsync(request, ct));
+
+    [HttpPost("picks")]
+    [ContractStub]
+    [ProducesResponseType<TasteDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TasteDto>> Pick(TastePicksRequest request, CancellationToken ct) =>
+        this.ToActionResult(await taste.PickAsync(request, ct));
 }

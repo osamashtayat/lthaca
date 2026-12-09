@@ -712,6 +712,11 @@ above; they are ranked by closeness plus a small rating prior, then diversified 
 A dismissal is one `taste_dismissals` row per user and film (a repeat, even at the same moment, is a 204), weighs −0.5
 in the profile (a 5-star rating or a like weighs +1, docs/ai.md) and is deleted with the account.
 
+**As built (BE-14b):** the two picker rows are contract stubs until BE-14c. `POST /api/taste/picks` is user-only (a
+guest or anonymous caller gets 401 before anything else). Both validate the body first (`tmdbIds` required, 10–20
+items → else 400 `errors.tmdbIds`); `PUT /api/rooms/{code}/taste` then checks membership (404 `room.not_found`, 401,
+403 `room.not_member`). Then both answer 501 `server.not_implemented`. Repeated ids, unknown films, the room's mode and status, and `memberReady` are BE-14c's.
+
 **As built (BE-14):** the first three rows are live (the picker rows are BE-14b and BE-14c).
 - **Signals and counts:** `signalCount` = library rows liked (a seen + "loved it" swipe sets liked) or rated ≥ 3.5;
   `loggedCount` = rows seen or rated. `signalsNeeded` is `Taste:SignalsNeeded` (default 10).
