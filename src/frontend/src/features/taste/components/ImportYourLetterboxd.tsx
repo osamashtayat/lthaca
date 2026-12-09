@@ -1,11 +1,13 @@
 import { Link } from 'react-router'
 import { LetterboxdHelpSheet } from '@/features/import'
 import { ButtonLink, TicketCard } from '@/shared/ui'
+import { PICKS_MAX, PICKS_MIN } from '../pickLimits'
 import type { Taste } from '../types'
 
 /**
- * The empty state (ADR-0024): By taste needs a few films the user loves, so instead of a dead end this offers the
- * Letterboxd import (with its "?" steps) or "Just swipe instead". Shown only when the server says `ready: false`.
+ * The empty state (ADR-0024, ADR-0029): By taste needs a few films the user loves, so instead of a dead end this offers
+ * three ways out: the Letterboxd import (with its "?" steps), "Pick films you love" (the picker) or "Just swipe
+ * instead". Shown only when the server says `ready: false`.
  */
 export function ImportYourLetterboxd({ taste }: { taste: Taste }) {
   return (
@@ -30,6 +32,13 @@ export function ImportYourLetterboxd({ taste }: { taste: Taste }) {
           </div>
         </div>
       </TicketCard>
+
+      <div className="flex flex-col gap-2">
+        <ButtonLink to="/taste/pick" variant="yellow" size="lg" className="w-full">
+          Pick films you love
+        </ButtonLink>
+        <p className="text-sm text-ink-muted">No Letterboxd? Tap {PICKS_MIN} to {PICKS_MAX} films you love instead. It takes a minute.</p>
+      </div>
 
       <ButtonLink to="/deck" variant="outline" className="w-full">
         Just swipe instead

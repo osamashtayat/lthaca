@@ -4,7 +4,7 @@ import { notify } from '@/shared/notify'
 import { Button, MonoLabel, ShareIcon, TicketCard } from '@/shared/ui'
 import { useLeaveRoom } from '../api/useLeaveRoom'
 import { useStartRoom } from '../api/useStartRoom'
-import { MODE_LABEL, readyCount } from '../roomCode'
+import { MODE_LABEL, notReadyNames, readyCount } from '../roomCode'
 import type { Room } from '../types'
 
 /** Copies the invite link, or opens the phone's share sheet where there is one. Failure to share is not an error worth a toast. */
@@ -25,8 +25,18 @@ async function shareInvite(room: Room) {
 }
 
 /** "Group — lobby": the ticket with the code, who is here and ready, and the host's start button. The server enforces host-only actions. */
-export function Lobby({ room, textIgnored = false }: { room: Room; textIgnored?: boolean }) {
+export function Lobby({
+  room,
+  textIgnored = false,
+  onAddTaste,
+}: {
+  room: Room
+  textIgnored?: boolean
+  /** Taste rooms (ADR-0029): reopens the film picker for a member who isn't ready yet. */
+  onAddTaste?: (() => void) | undefined
+}) {
   const navigate = useNavigate()
+  const missing = room.mode === 'taste' ? notReadyNames(room.members) : []
   const start = useStartRoom(room.code)
   const leave = useLeaveRoom(room.code)
   const host = room.members.find((m) => m.isHost)
@@ -46,6 +56,16 @@ export function Lobby({ room, textIgnored = false }: { room: Room; textIgnored?:
         <p className="font-mono text-xs tracking-[0.12em] text-ink-muted">
           We went with your moods; we couldn&apos;t make sense of the text.
         </p>
+      )}
+
+      {onAddTaste && !room.me.isReady && (
+        <div className="flex flex-col gap-3 rounded-tile border-2 border-ink bg-beige p-4">
+          <p className="font-bold">Your taste isn&apos;t in the blend yet.</p>
+          <p className="text-sm text-ink-muted">Pick a few films you love and the group&apos;s picks will count you in.</p>
+          <Button variant="ink" onClick={onAddTaste} className="w-full">
+            Pick films you love
+          </Button>
+        </div>
       )}
 
       <Button variant="yellow" onClick={() => void shareInvite(room)} className="w-full">
@@ -81,6 +101,14 @@ export function Lobby({ room, textIgnored = false }: { room: Room; textIgnored?:
           ))}
         </ul>
       </section>
+
+      {room.me.isHost && missing.length > 0 && (
+        // ADR-0029: the host sees who the blend leaves out before starting; counted from `isReady` only.
+        <p className="text-sm text-ink-muted">
+          <span className="font-bold text-ink">Not in the blend yet:</span> {missing.join(', ')}. You can start without
+          them, or wait while they pick films.
+        </p>
+      )}
 
       {start.isError && (
         <p role="alert" className="font-bold text-pink-text">
