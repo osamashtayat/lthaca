@@ -34,9 +34,10 @@ public sealed class RoomDealer(IAppDbContext db, TasteProfileReader tastes, Tast
     /// (<see cref="TasteProfileReader.PooledTasteAsync"/>; guests and users not ready add nothing) and recommended like solo
     /// By taste (<see cref="TasteFinder"/>), the best <see cref="RoomResultRules.MaxBlendPicks"/>. Never a film a present
     /// user has seen, liked, rated or dismissed, nor one any present member's hard nos rule out. <c>because</c> names
-    /// pooled films, never whose they are. Empty when nobody's taste counts.
+    /// pooled films, never whose they are. Empty when nobody's taste counts. A refresh (ADR-0036) passes the films the room
+    /// has been shown as <paramref name="excludedFilms"/>.
     /// </summary>
-    public async Task<IReadOnlyList<BlendPick>> BlendAsync(Guid roomId, CancellationToken ct)
+    public async Task<IReadOnlyList<BlendPick>> BlendAsync(Guid roomId, IReadOnlyCollection<Guid>? excludedFilms, CancellationToken ct)
     {
         var userIds = PresentUserIds(roomId);
         var ready = new List<Guid>();
@@ -57,6 +58,12 @@ public sealed class RoomDealer(IAppDbContext db, TasteProfileReader tastes, Tast
         var known = db.UserFilms.Where(u => userIds.Contains(u.UserId) && (u.Seen || u.Liked || u.RatingHalfStars != null)).Select(u => u.FilmId);
         var dismissed = db.TasteDismissals.Where(d => userIds.Contains(d.UserId)).Select(d => d.FilmId);
         var films = dealer.Filtered(db.Films.AsNoTracking(), filters[0]).Where(f => !known.Contains(f.Id) && !dismissed.Contains(f.Id));
+        if (excludedFilms is { Count: > 0 })
+        {
+            var shown = excludedFilms.ToList();
+            films = films.Where(f => !shown.Contains(f.Id));
+        }
+
         var picks = await finder.FindAsync(taste, films, RoomResultRules.MaxBlendPicks, ct);
         return picks.Select(p => new BlendPick(p.FilmId, p.Match, [.. p.BecauseTmdbIds.Take(RoomResultRules.MaxBlendBecause)])).ToList();
     }

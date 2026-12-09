@@ -96,6 +96,14 @@ public static class RoomResultRules
         status == RoomStatus.Result && kind == RoomResultKind.Compromise && dealt < Decks.Deck.RoomMaxItems;
 
     /// <summary>
+    /// The host may refresh a taste room's blend (ADR-0036): the room holds a blend, isn't closed, and at least half its
+    /// present members said "None of these" this round (<paramref name="rejects"/>: present members' rejections only). The
+    /// one rule behind <c>canRefresh</c> and <c>POST …/result/refresh</c>.
+    /// </summary>
+    public static bool CanRefresh(RoomStatus status, RoomResultKind? kind, int rejects, int present) =>
+        status == RoomStatus.Result && kind == RoomResultKind.Blend && present > 0 && rejects * 2 >= present;
+
+    /// <summary>
     /// A close call with recommendations keeps its best card and adds them (at most <see cref="MaxRecommendations"/>). A
     /// match, a close call without picks, or no recommendations: the verdict as it was.
     /// </summary>

@@ -24,6 +24,8 @@ internal sealed class RoomConfiguration : IEntityTypeConfiguration<Room>
         builder.PrimitiveCollection(r => r.ResultRecommendations).IsRequired(); // film ids, ADR-0034
         builder.PrimitiveCollection(r => r.ResultMatches).IsRequired(); // a taste room's blend, ADR-0035
         builder.PrimitiveCollection(r => r.ResultBecause).IsRequired();
+        builder.Property(r => r.ResultRound).HasDefaultValue(1); // a taste room's blend round, ADR-0036
+        builder.PrimitiveCollection(r => r.ResultShownFilms).IsRequired(); // film ids of every blend round
         builder.PrimitiveCollection(r => r.ResultMembers).IsRequired();
         builder.PrimitiveCollection(r => r.ResultVotes).IsRequired();
         builder.PrimitiveCollection(r => r.ResultReasons); // null until the AI explained the picks (BE-13)

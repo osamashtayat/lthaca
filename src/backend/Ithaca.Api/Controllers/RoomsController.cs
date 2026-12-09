@@ -147,7 +147,6 @@ public sealed class RoomsController(RoomService rooms, RoomDeckService swiping, 
         this.ToActionResult(await results.GetResultAsync(code, ct));
 
     [HttpPut("{code}/result/rejection")]
-    [ContractStub]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -157,7 +156,6 @@ public sealed class RoomsController(RoomService rooms, RoomDeckService swiping, 
         this.ToActionResult(await results.RejectAsync(code, ct));
 
     [HttpDelete("{code}/result/rejection")]
-    [ContractStub]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -167,7 +165,6 @@ public sealed class RoomsController(RoomService rooms, RoomDeckService swiping, 
         this.ToActionResult(await results.WithdrawRejectionAsync(code, ct));
 
     [HttpPost("{code}/result/refresh")]
-    [ContractStub]
     [ProducesResponseType<RoomResultDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
