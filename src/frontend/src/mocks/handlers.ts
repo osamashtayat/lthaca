@@ -6,6 +6,7 @@ import { createMockImport, hasActiveMockImport, listMockImports, mockImportOutco
 import { checkMockPicks, dismissMockRecommendation, getMockRecommendations, getMockTaste, likeMockPicks, MOCK_MAX_EXCLUDED, MOCK_PICKS_INVALID, parseMockExclude } from './tasteStore'
 import { blendMockRoom, castMockVote, extendMockRoom, finishMockRoom, mockRoomDeck, mockRoomProgress, mockRoomResult, setMockMemberReady, addMockRoomMember, createMockRoom, findMockRoom, mockRoomFor, removeMockRoomMember, setMockRoomStatus, MOCK_MAX_MEMBERS } from './roomStore'
 import { getMockUserFilm, listMockUserFilms, putMockUserFilm, setMockWatchlist } from './libraryStore'
+import { createMockMoodPicks, getMockMoodPicks, refineMockMood } from './moodStore'
 import { apiPath, problem, type RequestOf, type ResponseOf } from './http'
 
 /**
@@ -311,6 +312,31 @@ const deckHandlers = [
   }),
 ]
 
+/** Mood picks (api-contract §15, ADR-0038): scripted words, see createMockMoodPicks. State in moodStore.ts. */
+const moodHandlers = [
+  http.post(apiPath('/api/moods'), async ({ request }) => {
+    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    const outcome = createMockMoodPicks((await request.json()) as RequestOf<'/api/moods', 'post'>)
+    if (outcome.kind === 'error') return problem(outcome.status, outcome.code, outcome.code === 'validation' ? { text: ['Check the moods and text.'] } : undefined)
+    return HttpResponse.json<ResponseOf<'/api/moods', 'post', 201>>(outcome.picks, {
+      status: 201,
+      headers: { Location: `/api/moods/${outcome.picks.id}` },
+    })
+  }),
+  http.get(apiPath('/api/moods/{moodId}'), ({ params }) => {
+    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    const picks = getMockMoodPicks(String(params.moodId))
+    return picks ? HttpResponse.json<ResponseOf<'/api/moods/{moodId}', 'get', 200>>(picks) : problem(404, 'mood.not_found')
+  }),
+  http.post(apiPath('/api/moods/{moodId}/refine'), async ({ params, request }) => {
+    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    const body = (await request.json()) as RequestOf<'/api/moods/{moodId}/refine', 'post'>
+    const outcome = refineMockMood(String(params.moodId), body.nudge, body.text)
+    if (outcome.kind === 'error') return problem(outcome.status, outcome.code, outcome.code === 'validation' ? { nudge: ['Pick a nudge or write a few words.'] } : undefined)
+    return HttpResponse.json<ResponseOf<'/api/moods/{moodId}/refine', 'post', 200>>(outcome.picks)
+  }),
+]
+
 /** Letterboxd import (api-contract §13). File names script the error codes, see importStore.ts. */
 const importHandlers = [
   http.post(apiPath('/api/imports'), async ({ request }) => {
@@ -567,4 +593,4 @@ const roomHandlers = [
   }),
 ]
 
-export const handlers = [...healthHandlers, ...authHandlers, ...profileHandlers, ...filmHandlers, ...libraryHandlers, ...watchlistHandlers, ...deckHandlers, ...tasteHandlers, ...importHandlers, ...roomHandlers]
+export const handlers = [...healthHandlers, ...authHandlers, ...profileHandlers, ...filmHandlers, ...libraryHandlers, ...watchlistHandlers, ...deckHandlers, ...moodHandlers, ...tasteHandlers, ...importHandlers, ...roomHandlers]

@@ -6,7 +6,7 @@ import { TermsPage } from '@/app/pages/TermsPage'
 import { RouteErrorPage } from '@/app/pages/RouteErrorPage'
 import { ForgotPasswordPage, RequireUser, ResetPasswordPage, SignInPage, VerifyEmailPage } from '@/features/auth'
 import { DeckPage, DeckStartPage, DeckTopPage } from '@/features/deck'
-import { MoodPage } from '@/features/mood'
+import { MoodPage, MoodPicksPage } from '@/features/mood'
 import { BrowsePage } from '@/features/browse'
 import { CinemaPage } from '@/features/library'
 import { FilmPage } from '@/features/films'
@@ -35,6 +35,7 @@ export const routes: RouteObject[] = [
           { path: '/deck/:deckId', element: <DeckPage /> },
           { path: '/deck/:deckId/top', element: <DeckTopPage /> },
           { path: '/mood', element: <MoodPage /> },
+          { path: '/mood/:moodId', element: <MoodPicksPage /> },
           { path: '/taste', element: <TastePage /> },
           { path: '/taste/pick', element: <PickFilmsPage /> },
           { path: '/cinema', element: <CinemaPage /> },

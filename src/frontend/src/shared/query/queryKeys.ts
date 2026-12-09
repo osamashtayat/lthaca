@@ -19,6 +19,10 @@ export const queryKeys = {
     // The film picker's list (ADR-0029): popular films, or the title search.
     picker: (search: string) => ['films', 'picker', search] as const,
   },
+  moods: {
+    all: ['moods'] as const,
+    detail: (moodId: string) => ['moods', 'detail', moodId] as const,
+  },
   decks: {
     all: ['decks'] as const,
     detail: (deckId: string) => ['decks', 'detail', deckId] as const,

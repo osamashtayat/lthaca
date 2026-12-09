@@ -4,11 +4,14 @@ import { apiPath, problem, type ResponseOf } from './http'
 /** Ready-made overrides for `server.use(...)` in tests, so test files need no `msw` import (ADR-0020). */
 export const failLibraryUpdate = () => http.put(apiPath('/api/library/{tmdbId}'), () => problem(500, 'server.error'))
 export const failDeckSwipe = () => http.post(apiPath('/api/decks/{deckId}/swipes'), () => problem(500, 'server.error'))
-export const slowUnavailableDeckCreate = (ms: number) =>
-  http.post(apiPath('/api/decks'), async () => {
+/** A slow mood-picks request (then mood.unclear), to see the loading state. */
+export const slowUnclearMoodCreate = (ms: number) =>
+  http.post(apiPath('/api/moods'), async () => {
     await new Promise((resolve) => setTimeout(resolve, ms))
-    return problem(503, 'ai.unavailable')
+    return problem(422, 'mood.unclear')
   })
+/** Refine answers 429, to see a failed "Show me others". */
+export const rateLimitedMoodRefine = () => http.post(apiPath('/api/moods/{moodId}/refine'), () => problem(429, 'rate.limited'))
 export const notHostStart = () => http.post(apiPath('/api/rooms/{code}/start'), () => problem(403, 'room.not_host'))
 export const failRoomVote = () => http.post(apiPath('/api/rooms/{code}/votes'), () => problem(500, 'server.error'))
 export const spyRoomDeckSlice = (
