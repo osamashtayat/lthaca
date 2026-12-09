@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import { addMockAccount, deleteMockAccount, findMockAccount, getMockSession, isMockEmailTaken, isMockPassword, MOCK_CREATED_AT, MOCK_RESET_TOKEN, MOCK_USER, resetMockPassword, setMockDisplayName, setMockPassword, setMockSession } from './authStore'
+import { addMockAccount, deleteMockAccount, findMockAccount, getMockSession, isMockEmailTaken, isMockPassword, MOCK_CREATED_AT, MOCK_RESET_TOKEN, MOCK_USER, MOCK_VERIFICATION_TOKEN, resetMockPassword, setMockDisplayName, setMockPassword, setMockSession, verifyMockEmail } from './authStore'
 import { findMockFilm, mockFilms, mockTrailers } from './fixtures'
 import { createMockDeck, mockDeckDto, parseMockMood, mockDeckTop, nextMockBatch, recordMockSwipe } from './deckStore'
 import { createMockImport, hasActiveMockImport, listMockImports, mockImportOutcome, mockNotFound, readMockImport } from './importStore'
@@ -117,6 +117,17 @@ const authHandlers = [
     setMockSession(user)
     return HttpResponse.json<ResponseOf<'/api/auth/reset-password', 'post', 200>>(user)
   }),
+  http.post(apiPath('/api/auth/verify-email'), async ({ request }) => {
+    const body = (await request.json()) as RequestOf<'/api/auth/verify-email', 'post'>
+    if (!body.token) return problem(400, 'validation', { token: ['Enter a verification token.'] })
+    if (body.token !== MOCK_VERIFICATION_TOKEN) return problem(400, 'auth.invalid_verification_token')
+    verifyMockEmail()
+    return new HttpResponse(null, { status: 204 })
+  }),
+  http.post(apiPath('/api/auth/resend-verification'), () => {
+    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    return new HttpResponse(null, { status: 204 })
+  }),
   http.post(apiPath('/api/auth/sign-out'), () => {
     setMockSession(null)
     return new HttpResponse(null, { status: 204 })
@@ -133,6 +144,7 @@ const profileHandlers = [
       displayName: session.displayName,
       email: session.email ?? '',
       createdAt: MOCK_CREATED_AT,
+      emailVerified: session.emailVerified,
     })
   }),
   http.put(apiPath('/api/profile'), async ({ request }) => {
@@ -146,6 +158,7 @@ const profileHandlers = [
       displayName: name,
       email: user?.email ?? '',
       createdAt: MOCK_CREATED_AT,
+      emailVerified: user?.emailVerified ?? false,
     })
   }),
   http.put(apiPath('/api/profile/password'), async ({ request }) => {
@@ -402,7 +415,7 @@ const roomHandlers = [
       ...(isUser ? { id: session.id } : {}),
     })
     if (member && !isUser) {
-      setMockSession({ kind: 'guest', id: member.id, displayName: member.displayName, email: null, roomCode: room.code })
+      setMockSession({ kind: 'guest', id: member.id, displayName: member.displayName, email: null, roomCode: room.code, emailVerified: false })
     }
     const joined = mockRoomFor(room.code)
     return joined ? HttpResponse.json<ResponseOf<'/api/rooms/{code}/join', 'post', 200>>(joined) : problem(500, 'server.error')

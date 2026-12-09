@@ -48,7 +48,7 @@ public sealed partial class PasswordResetTests(PostgresFixture postgres) : IAsyn
         using var response = await ForgotAsync(email);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        var message = Outbox.Sent.Single(m => m.To == email);
+        var message = Outbox.Sent.Single(m => m.To == email && m.Subject == "Reset your Ithaca password");
         message.Subject.ShouldBe("Reset your Ithaca password");
         message.Text.ShouldContain("Hi Lina,");
         message.Text.ShouldContain("expires in 1 hour");

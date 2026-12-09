@@ -60,6 +60,18 @@ public interface ISessionManager
     /// <c>newPassword</c>, with nothing changed.
     /// </summary>
     Task<Result<Guid>> ResetPasswordAsync(string token, string newPassword, CancellationToken ct);
+
+    /// <summary>
+    /// An email verification link token for the user (api-contract.md §4), or null when the user is gone or already
+    /// verified. Valid for <see cref="EmailVerificationTicket.Lifetime"/> and while the account's email matches.
+    /// </summary>
+    Task<EmailVerificationTicket?> CreateEmailVerificationAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>
+    /// Marks the token's account verified (idempotent if already verified). Returns <c>auth.invalid_verification_token</c>
+    /// when the token is malformed, unknown, expired or mismatched.
+    /// </summary>
+    Task<Result> VerifyEmailAsync(string token, CancellationToken ct);
 }
 
 /// <summary>Who a reset link goes to and the opaque token it carries.</summary>
@@ -67,4 +79,11 @@ public sealed record PasswordResetTicket(string Token, string Email, string Disp
 {
     /// <summary>How long a link works (owner, 2026-11-16).</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromHours(1);
+}
+
+/// <summary>Who a verification link goes to and the opaque token it carries.</summary>
+public sealed record EmailVerificationTicket(string Token, string Email, string DisplayName)
+{
+    /// <summary>How long a verification link works.</summary>
+    public static readonly TimeSpan Lifetime = TimeSpan.FromHours(24);
 }

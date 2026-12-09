@@ -33,7 +33,7 @@ public sealed class ProfileService(
 
         var profile = await db.Users
             .Where(u => u.Id == userId)
-            .Select(u => new ProfileDto(u.Id, u.DisplayName, u.Email, u.CreatedAt))
+            .Select(u => new ProfileDto(u.Id, u.DisplayName, u.Email, u.CreatedAt, u.EmailConfirmed))
             .SingleOrDefaultAsync(ct);
 
         // A session that outlived its account counts as signed out.

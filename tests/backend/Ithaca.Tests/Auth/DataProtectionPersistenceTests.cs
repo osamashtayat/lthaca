@@ -135,7 +135,7 @@ public sealed partial class DataProtectionPersistenceTests(PostgresFixture postg
                 .StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
             var outbox = first.Services.GetRequiredService<FakeEmailSender>();
-            var message = outbox.Sent.Single(m => m.To == email);
+            var message = outbox.Sent.Single(m => m.To == email && m.Subject == "Reset your Ithaca password");
             token = Uri.UnescapeDataString(TokenInLink().Match(message.Text).Groups[1].Value);
         }
 

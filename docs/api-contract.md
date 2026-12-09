@@ -61,6 +61,7 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 | 404 | `room.not_found` | no open or recent room with that code |
 | 409 | `auth.email_taken` | register with an email that has an account |
 | 400 | `auth.invalid_reset_token` | password reset with a token that is malformed, unknown, expired or already used, never saying which (§4) — BE-18a |
+| 400 | `auth.invalid_verification_token` | email verification with a token that is malformed, unknown, expired or mismatched, never saying which (§4) |
 | 409 | `deck.already_swiped` | a different `swipeId` for an item already swiped |
 | 409 | `room.already_voted` | a different `voteId` for an item this member already voted on |
 | 409 | `room.closed` | the room is closed (or finished) and takes no joins, votes or changes |
@@ -158,6 +159,8 @@ sign-in, sign-out, room join, and a guest's room leave) re-issues it.
 | `POST /api/auth/sign-out` | user or guest | — | 204 (cookie cleared) | — |
 | `POST /api/auth/forgot-password` | anon | `ForgotPasswordRequest` | 204, always | 400 `validation` |
 | `POST /api/auth/reset-password` | anon | `ResetPasswordRequest` | 200 `CurrentUserDto`, signed in, new `XSRF-TOKEN` | 400 `validation` / `auth.invalid_reset_token` |
+| `POST /api/auth/verify-email` | anon | `VerifyEmailRequest` | 204 (email marked verified; idempotent) | 400 `validation` / `auth.invalid_verification_token` |
+| `POST /api/auth/resend-verification` | user | — | 204 (sends link if unverified; idempotent) | 401 `auth.unauthenticated` |
 
 ```ts
 type RegisterRequest = { email: string; password: string; displayName: string }  // password 8–128; name 1–40

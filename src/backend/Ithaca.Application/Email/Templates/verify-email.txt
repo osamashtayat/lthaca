@@ -1,0 +1,10 @@
+Subject: Verify your Ithaca email
+Hi {{displayName}},
+
+Welcome to Ithaca! Confirm your email address by opening this link:
+
+{{link}}
+
+The link expires in {{expiresIn}}. If you didn't create an Ithaca account, you can ignore this email.
+
+— Ithaca

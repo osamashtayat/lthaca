@@ -5,12 +5,14 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MOCK_GUEST, MOCK_RESET_TOKEN, setMockSession } from '@/mocks/authStore'
+import { MOCK_GUEST, MOCK_RESET_TOKEN, MOCK_USER, MOCK_VERIFICATION_TOKEN, setMockSession } from '@/mocks/authStore'
 import { RequireUser } from './components/RequireUser'
 import { SessionAction } from './components/SessionAction'
+import { VerifyEmailBanner } from './components/VerifyEmailBanner'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { SignInPage } from './pages/SignInPage'
+import { VerifyEmailPage } from './pages/VerifyEmailPage'
 
 afterEach(cleanup)
 
@@ -196,5 +198,46 @@ describe('Reset password', () => {
     setMockSession(null)
     renderAt('/reset-password', resetRoutes)
     expect((await screen.findByRole('alert')).textContent).toContain('incomplete')
+  })
+})
+
+describe('Email verification', () => {
+  it('strips the token from the URL and verifies the email', async () => {
+    setMockSession({ ...MOCK_USER, emailVerified: false })
+    renderAt(
+      `/verify-email?token=${MOCK_VERIFICATION_TOKEN}`,
+      <Routes>
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/" element={<p>home</p>} />
+      </Routes>,
+    )
+    expect(await screen.findByText('Your email is verified.')).toBeTruthy()
+    expect(screen.getByTestId('where').textContent).toBe('/verify-email')
+  })
+
+  it('explains an invalid verification link', async () => {
+    setMockSession(null)
+    renderAt(
+      '/verify-email?token=bad',
+      <Routes>
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/sign-in" element={<SignInPage />} />
+      </Routes>,
+    )
+    expect((await screen.findByRole('alert')).textContent).toContain('not valid or has expired')
+  })
+
+  it('shows the banner once for unverified users and hides it after dismissal', async () => {
+    localStorage.clear()
+    setMockSession({ ...MOCK_USER, emailVerified: false })
+    const { unmount } = renderAt('/', <VerifyEmailBanner />)
+    expect((await screen.findByRole('status')).textContent).toContain('verify your email')
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByRole('status')).toBeNull()
+
+    // Re-mounting stays dismissed for that user.
+    unmount()
+    renderAt('/', <VerifyEmailBanner />)
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
   })
 })
