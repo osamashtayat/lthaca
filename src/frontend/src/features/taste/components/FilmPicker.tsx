@@ -70,7 +70,7 @@ export function FilmPicker({ intro, submitLabel, onSubmit, isPending, error, foo
   const notPicked = films.data?.filter((f) => !isPicked(f.tmdbId)) ?? []
 
   return (
-    <section className="mx-auto flex w-full max-w-md flex-col gap-6 pb-28">
+    <section className="mx-auto flex w-full max-w-md flex-col gap-6 pb-6">
       {intro}
 
       <TextField
@@ -109,8 +109,9 @@ export function FilmPicker({ intro, submitLabel, onSubmit, isPending, error, foo
 
       {footer}
 
-      <div className="fixed inset-x-0 bottom-0 border-t-2 border-ink bg-cream px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex w-full max-w-md flex-col gap-2">
+      {/* Sticky, not fixed: it rides along while picking and lets go at the section's end, so the footer stays reachable. */}
+      <div className="sticky bottom-0 z-10 border-t-2 border-ink bg-cream pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="flex w-full flex-col gap-2">
           {error != null && (
             <p role="alert" className="text-sm font-bold text-pink-text">
               {toUserMessage(error)}

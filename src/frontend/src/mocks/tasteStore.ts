@@ -77,9 +77,10 @@ export function parseMockExclude(raw: string | null): Set<number> | null {
   return new Set(ids.map(Number))
 }
 
-/** The picker's limits (api-contract §12, ADR-0029). */
+/** The picker's limits (api-contract §12, ADR-0029); keep in step with `features/taste/pickLimits.ts` and the server. */
 export const MOCK_PICKS_MIN = 10
 export const MOCK_PICKS_MAX = 20
+export const MOCK_PICKS_INVALID = { tmdbIds: ['Pick 10 to 20 different films.'] }
 
 /** Checks a `TastePicksRequest` like the server: 10–20 distinct ids (else `invalid`), every one in the catalog. */
 export function checkMockPicks(tmdbIds: unknown): 'ok' | 'invalid' | 'not_found' {

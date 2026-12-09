@@ -3,7 +3,7 @@ import { addMockAccount, deleteMockAccount, findMockAccount, getMockSession, isM
 import { findMockFilm, mockFilms, mockTrailers } from './fixtures'
 import { createMockDeck, mockDeckDto, parseMockMood, mockDeckTop, nextMockBatch, recordMockSwipe } from './deckStore'
 import { createMockImport, hasActiveMockImport, listMockImports, mockImportOutcome, mockNotFound, readMockImport } from './importStore'
-import { checkMockPicks, dismissMockRecommendation, getMockRecommendations, getMockTaste, likeMockPicks, MOCK_MAX_EXCLUDED, parseMockExclude } from './tasteStore'
+import { checkMockPicks, dismissMockRecommendation, getMockRecommendations, getMockTaste, likeMockPicks, MOCK_MAX_EXCLUDED, MOCK_PICKS_INVALID, parseMockExclude } from './tasteStore'
 import { blendMockRoom, castMockVote, finishMockRoom, mockRoomDeck, mockRoomProgress, mockRoomResult, setMockMemberReady, addMockRoomMember, createMockRoom, findMockRoom, mockRoomFor, removeMockRoomMember, setMockRoomStatus, MOCK_MAX_MEMBERS } from './roomStore'
 import { getMockUserFilm, listMockUserFilms, putMockUserFilm, setMockWatchlist } from './libraryStore'
 import { apiPath, problem, type RequestOf, type ResponseOf } from './http'
@@ -376,7 +376,7 @@ const tasteHandlers = [
     if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
     const body = (await request.json()) as RequestOf<'/api/taste/picks', 'post'>
     const check = checkMockPicks(body.tmdbIds)
-    if (check === 'invalid') return problem(400, 'validation', { tmdbIds: ['Pick 10 to 20 different films.'] })
+    if (check === 'invalid') return problem(400, 'validation', MOCK_PICKS_INVALID)
     if (check === 'not_found') return problem(404, 'film.not_found')
     likeMockPicks(body.tmdbIds)
     return HttpResponse.json<ResponseOf<'/api/taste/picks', 'post', 200>>(getMockTaste())
@@ -469,7 +469,7 @@ const roomHandlers = [
     if (!room) return problem(403, 'room.not_member')
     const body = (await request.json()) as RequestOf<'/api/rooms/{code}/taste', 'put'>
     const check = checkMockPicks(body.tmdbIds)
-    if (check === 'invalid') return problem(400, 'validation', { tmdbIds: ['Pick 10 to 20 different films.'] })
+    if (check === 'invalid') return problem(400, 'validation', MOCK_PICKS_INVALID)
     if (room.mode !== 'taste') return problem(409, 'room.invalid_state')
     if (room.status !== 'lobby' && room.status !== 'swiping') return problem(409, 'room.closed')
     if (check === 'not_found') return problem(404, 'film.not_found')

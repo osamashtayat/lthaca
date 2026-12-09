@@ -4,7 +4,7 @@ import { queryKeys } from '@/shared/query'
 import type { PickerFilm } from '../types'
 
 /** How many films the picker shows at once: popular films when the search is empty, else the title matches. */
-export const PICKER_PAGE_SIZE = 30
+const PICKER_PAGE_SIZE = 30
 
 /** The picker's catalog list (`GET /api/films`, open to guests): popular first, or the films whose title matches. */
 export function usePickerFilms(search: string) {

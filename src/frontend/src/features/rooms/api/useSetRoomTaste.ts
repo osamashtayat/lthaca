@@ -1,11 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, requireData } from '@/shared/api'
-import type { components } from '@/shared/api'
+import type { TastePicksRequest } from '@/features/taste'
 import { queryKeys } from '@/shared/query'
 import { normalizeRoomCode } from '../roomCode'
 import type { RoomMember } from '../types'
-
-type TastePicksRequest = components['schemas']['TastePicksRequest']
 
 /**
  * A taste room member's picks (ADR-0029): a user's become likes, a guest's stay with this room. The answer is the
