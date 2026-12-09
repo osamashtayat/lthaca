@@ -314,7 +314,7 @@ Rules (server-side; the UI never decides them):
 
 A host (signed-in user) creates a room; friends open the link (`/rooms/{code}`), see a preview, and join as guests or
 users. Mood rooms have a mood step in the lobby. The host starts; everyone swipes the shared deck; the server decides
-match or best compromise. Codes look like `POP-428` (3 letters, dash, 3 digits), case-insensitive.
+match or best compromise. A taste room doesn't swipe: its start decides at once (`kind: "blend"`, ADR-0035, §12). Codes look like `POP-428` (3 letters, dash, 3 digits), case-insensitive.
 
 | Method & path | Access | Body | Success | Errors |
 |---|---|---|---|---|
@@ -323,7 +323,7 @@ match or best compromise. Codes look like `POP-428` (3 letters, dash, 3 digits),
 | `POST /api/rooms/{code}/join` | anon | `JoinRoomRequest` | 200 `RoomDto` (+ guest cookie when anonymous) | 400, 404, 409 `room.closed` / `room.full`, 429 `rate.limited` |
 | `GET /api/rooms/{code}` | member | — | 200 `RoomDto` | 401, 403 `room.not_member`, 404 |
 | `PUT /api/rooms/{code}/mood` | member | `SetRoomMoodRequest` | 200 `RoomMoodDto` (now ready) | 400, 401, 403, 404, 409 `room.invalid_state`, 422 `mood.unclear` / `mood.text_unavailable`, 429 `rate.limited` |
-| `POST /api/rooms/{code}/start` | host | — | 200 `RoomDto` (`status: "swiping"`) | 401, 403 `room.not_host`, 404, 409 `room.invalid_state` |
+| `POST /api/rooms/{code}/start` | host | — | 200 `RoomDto` (`status: "swiping"`; a taste room: `"result"`) | 401, 403 `room.not_host`, 404, 409 `room.invalid_state` |
 | `GET /api/rooms/{code}/deck?fromPosition=0` | member | — | 200 `DeckItemDto[]` (`swipe` = my vote) | 401, 403, 404, 409 `room.invalid_state` (lobby) |
 | `POST /api/rooms/{code}/votes` | member | `CastVoteRequest` | 204 | 400, 401, 403, 404 / `deck.item_not_found`, 409 `room.already_voted` / `room.invalid_state` / `room.closed` |
 | `GET /api/rooms/{code}/progress` | member | — | 200 `RoomProgressDto` | 401, 403, 404 |
@@ -352,10 +352,11 @@ type RoomDto = {
 type RoomPreviewDto = { code: string; name: string; hostDisplayName: string; mode: RoomMode; status: RoomStatus; memberCount: number; maxMembers: number }
 type RoomProgressDto = { status: RoomStatus; deckSize: number; members: { memberId: string; votedCount: number }[] }
 type RoomResultDto = {
-  kind: "match" | "compromise";
-  picks: RoomPickDto[];             // match: exactly 1; compromise: up to 3 deck picks, or the best one + up to 2 recommended
+  kind: "match" | "compromise" | "blend";
+  picks: RoomPickDto[];             // match: exactly 1; compromise: up to 3 deck picks, or the best one + up to 2 recommended;
+                                    // blend (a taste room, ADR-0035): up to 3 recommended
   memberCount: number; decidedAt: string;
-  canExtend: boolean;               // the host may deal 15 more (a compromise, not closed, deck under 30; ADR-0034)
+  canExtend: boolean;               // the host may deal 15 more (a compromise, not closed, deck under 30; ADR-0034); blend: false
 }
 type RoomPickDto = {
   rank: number; film: FilmSummaryDto;
@@ -364,12 +365,15 @@ type RoomPickDto = {
   seen: string[];   // memberIds who swiped up ("Omar passed — he's seen it")
   reason: string | null;   // the AI's one-liner about this pick (BE-13), null when none; never names who said no
   source: "deck" | "recommended";   // recommended: outside the deck, like the films said yes to; no votes (0, [], []) (ADR-0034)
+  match: number | null;      // blend only: 1–99, closeness to the room's pooled taste (as solo §12); else null
+  because: FilmSummaryDto[]; // blend only: 1–2 pooled films nearest to it ("Because the group loved …"), never whose; else []
 }                   // who said no is never revealed, only how many (A7)
 ```
 Rules (all in services; see docs/realtime.md for when each event is published):
 - **Join** is idempotent (already a member → 200). Late arrivals may join while `swiping` ("Late arrivals can still hop in").
   Joining publishes `memberJoined`; leave publishes `memberLeft`; close publishes `roomClosed`.
-  `PUT …/mood` publishes `memberReady`; `POST …/start` publishes `roomStarted` (both land with BE-11).
+  `PUT …/mood` publishes `memberReady`; `POST …/start` publishes `roomStarted` (both land with BE-11); in a taste room
+  it publishes `roomMatched` instead (BE-26).
 - **Ready:** in `mood` rooms a member is ready after `PUT …/mood`; in `justSwipe` rooms every member is ready. The host
   may start with members not ready ("2 OF 3 READY"). In `taste` rooms: §12 (ADR-0029).
 - **Hard nos** are private to the member ("the group never sees these") and a film matching any member's hard no never
@@ -436,7 +440,7 @@ Rules (all in services; see docs/realtime.md for when each event is published):
 - **Extension:** superseded by BE-27 (below): votes no longer deal cards.
 - **Progress:** present members, host first, with how many cards each voted on; `deckSize` 0 in the lobby.
 - **Races:** rooms carry an optimistic concurrency token (Postgres `xmin`), so a start racing a close or the last member
-  leaving can't reopen the room: the close wins and the start answers 409 `room.invalid_state`. Taste rooms: §12 (BE-14).
+  leaving can't reopen the room: the close wins and the start answers 409 `room.invalid_state`. Taste rooms: §12 (BE-26).
 - **Mood retention** (owner, issue #51): a room mood keeps no free text (only chips, runtime and the filters derived
   from it, plus `textIgnored`) and belongs to its member: deleting the member, guest or room deletes it.
 
@@ -473,6 +477,19 @@ Rules (all in services; see docs/realtime.md for when each event is published):
   `room.invalid_state` (swiping, lobby or a match). `GET …/result` is 409 `room.no_result` until decided again.
 - `RoomResultDto.canExtend` is the server's answer (a compromise, the room not closed, fewer than 30 cards); the client
   shows the button to the host only (`me.isHost`).
+
+**As built (BE-26, ADR-0035):** taste rooms start straight to a blend result.
+- **Start** (host, `lobby` only, else 409 `room.invalid_state`): no deck is dealt and there is no `roomStarted`. The
+  room becomes `result` with `kind: "blend"` and `roomMatched` (the #1 film, `tmdbId: null` when there are no picks) is
+  published after the commit, exactly once (the room's concurrency token: a racing start or close → 409
+  `room.invalid_state`). The 200 answers the `RoomDto` (`status: "result"`, `deckSize: 0`).
+- **Picks:** up to 3, best first, all `source: "recommended"` with `yesCount`/`noCount` 0, `yes`/`seen` empty, `reason`
+  null (no AI call), `match` and `because` set (§12 as built: BE-26). `memberCount` and the members are frozen at the
+  start. Nobody's taste counts (no ready user present, or their films have no vectors yet) → no picks. A film gone from
+  the catalog is skipped on read (ADR-0019), never a 500.
+- `finish` on a blend room returns the stored result again (200); `extend` answers 409 `room.invalid_state`
+  (`canExtend` is false); `deck` answers `[]`; `votes` answer 409 `room.invalid_state`.
+- Mood and Just swipe rooms, other picks: `match: null`, `because: []`.
 
 **As built (BE-13):** AI reasons on picks (owner's decisions of 2026-11-16; docs/ai.md → AI picks).
 - **Solo top 3:** our own order of the right swipes as before; the best 20 that have Wikidata facts go to
@@ -658,8 +675,8 @@ the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stu
   the user has seen. Not ready → 422 `taste.not_ready`, nothing created. `mood` must be null (400 `errors.mood`).
 - **Group taste** ("Blend your histories", ADR-0029): the host must be ready (else 422 `taste.not_ready`, no room). In
   a taste room `RoomMemberDto.isReady` means "the server has enough taste for this member": a user who meets A16, or a
-  guest who picked films in this room. The host may start with members not ready; their taste isn't in the blend. The
-  shared deck blends present members' taste; a film any member has seen is skipped (users' libraries; guests: unknown).
+  guest who picked films in this room. The host may start with members not ready; their taste isn't in the blend.
+  Taste rooms don't swipe (ADR-0035, below).
 - **Film picker** (ADR-0029): the screen searches and browses our catalog with `GET /api/films?search=…` (§9, open to
   guests) and submits 10–20 `tmdbIds`.
   - `POST /api/taste/picks` (solo, users): marks each film `liked` in My Cinema, creating the row if needed; it only
@@ -680,8 +697,10 @@ the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stu
   is a 204; an id not in our catalog → 404 `film.not_found`. Deleted with the account.
 - **The solo taste deck** (`POST /api/decks` with `source: "taste"`) is **deprecated** (ADR-0033): it still works, the UI
   no longer starts it; a later task removes it once nothing uses it (§10.3).
-- **Taste rooms** go straight to a result: every ready member's films pooled into one taste and recommended like solo
-  (ADR-0035); that contract change lands with BE-26.
+- **Taste rooms** (ADR-0035) go straight to a result when the host starts: every present ready member's films pooled
+  into one taste and recommended like solo, the top 3 as a `kind: "blend"` result (§6) with `match` and `because`;
+  never a film a present user has seen, liked, rated or dismissed, nor one any present member's hard nos rule out;
+  `because` never says whose film it is.
 - Check order once built: input validation (400: `mood` with a taste deck, a blank room name) before readiness (422).
 - The board's "Because you loved …" lines under the first cards are not in this contract (no field yet); the first
   cards are simply the deck's first items.
@@ -709,10 +728,18 @@ in the profile (a 5-star rating or a like weighs +1, docs/ai.md) and is deleted 
   candidate's closeness to the profile (cosine, scaled 0–1 across the candidates; ×1.5) to its fit. Films without a vector
   of the profile's model get no closeness. A ready user whose films have no vectors yet gets a plain "Just swipe" order.
 - **Group taste:** everyone is ready in the lobby (as in `justSwipe` rooms; BE-14c changes this to the readiness above).
-  At start and at each extension the deck leans towards the blend of the present users' profiles (each member counts
-  the same; members without a profile, guests included, add nothing) and skips every film a present user has seen.
-  Hard nos still apply (there is no lobby step to set them in a taste room). The host's readiness is checked only at
-  creation.
+  The host's readiness is checked only at creation. The taste-room deck BE-14 built is gone (BE-26 below).
+
+**As built (BE-26, ADR-0035):** a taste room's start (§6 as built: BE-26).
+- **Pool:** the present members who are users and meet A16 (`TasteProfileReader.IsReady`); guests and users not ready
+  add nothing until BE-14c stores guests' picks. Each user's films are read as solo (BE-25 as built: liked and rated
+  library rows, at most 200, plus dismissals, same weights); all of them build **one** `TasteProfile` as if one user's, a film
+  two members share counting with both weights. One model: the one most of the pooled films use.
+- **Films:** the solo path (BE-25 as built: the 200 nearest available films with ≥ `Taste:MinVoteCount` votes, rating
+  prior, MMR), restricted by every present member's hard nos and minus every film a present user has seen, liked,
+  rated or dismissed; the best 3. `match` is scaled across that pool as solo; `because` is 1–2 pooled films with a
+  positive weight nearest to the pick.
+- No ready user, or no pooled film with a vector → `picks: []` (still a result, `roomMatched` with `tmdbId: null`).
 
 ## 13. Import (Letterboxd)
 

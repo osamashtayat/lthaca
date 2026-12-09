@@ -65,6 +65,18 @@ public sealed class Room
     /// </summary>
     public Guid[] ResultRecommendations { get; private set; } = [];
 
+    /// <summary>
+    /// A taste room's blend (ADR-0035): each pick's match (1–99), aligned with <see cref="ResultRecommendations"/>; empty
+    /// otherwise.
+    /// </summary>
+    public int[] ResultMatches { get; private set; } = [];
+
+    /// <summary>
+    /// A taste room's blend: <see cref="RoomResultRules.MaxBlendBecause"/> slots per pick, in pick order, each the TMDB id
+    /// of a pooled film nearest to that pick or 0 when there is none; empty otherwise.
+    /// </summary>
+    public int[] ResultBecause { get; private set; } = [];
+
     /// <summary>The members present when the room was decided: whose votes the result shows, so it doesn't change when people leave.</summary>
     public Guid[] ResultMembers { get; private set; } = [];
 
@@ -159,6 +171,36 @@ public sealed class Room
     }
 
     /// <summary>
+    /// A taste room goes straight from the lobby to its result (ADR-0035): <paramref name="picks"/> best first, stored as
+    /// films outside any deck. False unless the room is a taste room in the lobby (nothing changed).
+    /// </summary>
+    public bool Blend(IReadOnlyList<BlendPick> picks, IReadOnlyCollection<Guid> memberIds, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(picks);
+        ArgumentNullException.ThrowIfNull(memberIds);
+        if (picks.Count > RoomResultRules.MaxBlendPicks || memberIds.Count == 0
+            || picks.Any(p => p.BecauseTmdbIds.Count > RoomResultRules.MaxBlendBecause || p.BecauseTmdbIds.Any(id => id <= 0))
+            || picks.DistinctBy(p => p.FilmId).Count() != picks.Count)
+        {
+            throw new DomainException(ErrorCodes.Validation, $"A blend has at most {RoomResultRules.MaxBlendPicks} distinct films, each with up to {RoomResultRules.MaxBlendBecause} pooled films, and someone decided.");
+        }
+
+        if (Mode != RoomMode.Taste || Status != RoomStatus.Lobby)
+        {
+            return false;
+        }
+
+        Status = RoomStatus.Result;
+        ResultKind = RoomResultKind.Blend;
+        DecidedAt = now;
+        ResultRecommendations = [.. picks.Select(p => p.FilmId)];
+        ResultMatches = [.. picks.Select(p => p.Match)];
+        ResultBecause = [.. picks.SelectMany(p => p.BecauseTmdbIds.Concat(Enumerable.Repeat(0, RoomResultRules.MaxBlendBecause - p.BecauseTmdbIds.Count)))];
+        ResultMembers = [.. memberIds];
+        return true;
+    }
+
+    /// <summary>
     /// Stores the reasons for the picks, one per pick in pick order. False when they were already stored (nothing
     /// changed): the first writer wins, so a room's reasons never change once shown.
     /// </summary>
@@ -195,6 +237,8 @@ public sealed class Room
         DecidedAt = null;
         ResultPicks = [];
         ResultRecommendations = [];
+        ResultMatches = [];
+        ResultBecause = [];
         ResultMembers = [];
         ResultVotes = [];
         ResultReasons = null;

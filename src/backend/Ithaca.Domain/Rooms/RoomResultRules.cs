@@ -8,6 +8,12 @@ namespace Ithaca.Domain.Rooms;
 public sealed record CardTally(Guid DeckItemId, Guid FilmId, int Position, double? Popularity, int Yes, int No, int Votes);
 
 /// <summary>
+/// One film of a taste room's result (ADR-0035): <paramref name="Match"/> 1–99 and up to
+/// <see cref="RoomResultRules.MaxBlendBecause"/> TMDB ids of pooled films nearest to it ("Because the group loved …").
+/// </summary>
+public sealed record BlendPick(Guid FilmId, int Match, IReadOnlyList<int> BecauseTmdbIds);
+
+/// <summary>
 /// What a room decided: the picks are deck item ids, best first; then the recommended films (film ids, outside the deck),
 /// best first, only on a close call (ADR-0034).
 /// </summary>
@@ -33,6 +39,12 @@ public static class RoomResultRules
 
     /// <summary>Films outside the deck a close call may add after its best card (ADR-0034).</summary>
     public const int MaxRecommendations = 2;
+
+    /// <summary>Films a taste room's result holds (ADR-0035).</summary>
+    public const int MaxBlendPicks = 3;
+
+    /// <summary>Pooled films named per blend pick (as solo By taste names loved films).</summary>
+    public const int MaxBlendBecause = 2;
 
     /// <summary>The verdict a vote (or a member leaving) brings about, or null while swiping goes on.</summary>
     public static RoomVerdict? Due(IReadOnlyCollection<CardTally> cards, int memberCount) =>

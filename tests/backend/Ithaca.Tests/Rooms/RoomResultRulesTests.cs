@@ -172,6 +172,49 @@ public sealed class RoomResultRulesTests
         Should.Throw<DomainException>(() => room.Decide(new RoomVerdict(RoomResultKind.Match, [Id(1)]) { Recommendations = [Guid.NewGuid()] }, members, [], Now));
     }
 
+    [Fact]
+    public void Blend_OnlyATasteRoomInTheLobby_StoresPicksMatchesAndPaddedBecause()
+    {
+        Guid[] members = [Guid.NewGuid(), Guid.NewGuid()];
+        BlendPick[] picks = [new(Guid.NewGuid(), 91, [550, 13]), new(Guid.NewGuid(), 80, [550]), new(Guid.NewGuid(), 72, [])];
+
+        var swipe = Room.Create("POP-428", "Friday", RoomMode.JustSwipe, null, Now);
+        swipe.Blend(picks, members, Now).ShouldBeFalse("only a taste room blends");
+        swipe.Status.ShouldBe(RoomStatus.Lobby);
+
+        var room = Room.Create("POP-429", "Friday", RoomMode.Taste, null, Now);
+        room.Blend(picks, members, Now).ShouldBeTrue();
+        room.Status.ShouldBe(RoomStatus.Result);
+        room.ResultKind.ShouldBe(RoomResultKind.Blend);
+        room.DecidedAt.ShouldBe(Now);
+        room.ResultPicks.ShouldBeEmpty();
+        room.ResultRecommendations.ShouldBe(picks.Select(p => p.FilmId).ToArray());
+        room.ResultMatches.ShouldBe([91, 80, 72]);
+        room.ResultBecause.ShouldBe([550, 13, 550, 0, 0, 0]);
+        room.ResultMembers.ShouldBe(members);
+        room.Blend(picks, members, Now).ShouldBeFalse("only from the lobby");
+        room.Reopen().ShouldBeFalse("a blend is not a close call");
+    }
+
+    [Fact]
+    public void Blend_MayBeEmpty_ButRejectsTooManyDuplicatesOrBadBecause()
+    {
+        Guid[] members = [Guid.NewGuid()];
+        var film = Guid.NewGuid();
+
+        var empty = Room.Create("POP-428", "Friday", RoomMode.Taste, null, Now);
+        empty.Blend([], members, Now).ShouldBeTrue("nobody's taste counts: an empty result");
+        empty.ResultRecommendations.ShouldBeEmpty();
+
+        var room = Room.Create("POP-429", "Friday", RoomMode.Taste, null, Now);
+        Should.Throw<DomainException>(() => room.Blend([.. Enumerable.Range(0, 4).Select(_ => new BlendPick(Guid.NewGuid(), 50, []))], members, Now));
+        Should.Throw<DomainException>(() => room.Blend([new(film, 50, []), new(film, 40, [])], members, Now));
+        Should.Throw<DomainException>(() => room.Blend([new(film, 50, [1, 2, 3])], members, Now));
+        Should.Throw<DomainException>(() => room.Blend([new(film, 50, [0])], members, Now));
+        Should.Throw<DomainException>(() => room.Blend([new(film, 50, [])], [], Now));
+        room.Status.ShouldBe(RoomStatus.Lobby);
+    }
+
     private sealed class MatchComparer : IEqualityComparer<RoomVerdict?>
     {
         public bool Equals(RoomVerdict? x, RoomVerdict? y) =>

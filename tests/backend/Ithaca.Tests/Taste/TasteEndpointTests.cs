@@ -13,7 +13,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Ithaca.Tests.Taste;
 
 /// <summary>
-/// BE-14: taste through the real API (api-contract.md §12): readiness and the receipt, decks by taste, group taste rooms.
+/// BE-14: taste through the real API (api-contract.md §12): readiness and the receipt, decks by taste, creating taste rooms
+/// (their result: <see cref="TasteRoomBlendEndpointTests"/>).
 /// The films added here (TMDB ids 780xxx) carry Fake embeddings in two clusters: "Science Fiction" films close to one
 /// direction, "Western" films close to another, so a taste built from the first cluster must pull its films forward.
 /// </summary>
@@ -215,37 +216,5 @@ public sealed class TasteEndpointTests(PostgresFixture postgres) : IAsyncLifetim
         notReady.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         (await CodeOf(notReady)).ShouldBe("taste.not_ready");
         blank.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-    }
-
-    [Fact]
-    public async Task TasteRoom_BlendsTheMembers_AndSkipsFilmsAnyMemberHasSeen()
-    {
-        using var host = await BrowserClient.RegisteredAsync(_factory, Ct);
-        await MakeReadyAsync(host);
-        using var created = await CreateRoomAsync(host, "taste");
-        created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync(Ct));
-        var room = await created.Content.ReadFromJsonAsync<JsonElement>(Ct);
-        room.GetProperty("mode").GetString().ShouldBe("taste");
-        room.GetProperty("me").GetProperty("isReady").GetBoolean().ShouldBeTrue();
-        var code = room.GetProperty("code").GetString();
-
-        using var friend = await BrowserClient.RegisteredAsync(_factory, Ct, "Lina");
-        var friendSeen = SciFi.Skip(10).Take(6).ToList();
-        foreach (var tmdbId in friendSeen)
-        {
-            await PutAsync(friend, tmdbId, liked: false, seen: true, rating: null); // seen, no taste
-        }
-
-        (await friend.PostAsJsonAsync($"/api/rooms/{code}/join", new { displayName = (string?)null }, Ct)).EnsureSuccessStatusCode();
-        using var guest = await BrowserClient.StartAsync(_factory, Ct);
-        (await guest.PostAsJsonAsync($"/api/rooms/{code}/join", new { displayName = "Omar" }, Ct)).EnsureSuccessStatusCode();
-
-        using var start = await host.PostAsync(new Uri($"/api/rooms/{code}/start", UriKind.Relative), null, Ct);
-
-        start.StatusCode.ShouldBe(HttpStatusCode.OK, await start.Content.ReadAsStringAsync(Ct));
-        var cards = (await guest.GetFromJsonAsync<JsonElement>($"/api/rooms/{code}/deck", Ct)).EnumerateArray().Select(TmdbId).ToList();
-        cards.Count.ShouldBe(Deck.RoomBatchSize);
-        cards.ShouldNotContain(id => Rated.Contains(id) || friendSeen.Contains(id), "a film any member has seen is skipped");
-        cards.Count(id => SciFi.Contains(id)).ShouldBeGreaterThanOrEqualTo(7, "the host's taste leads; the friend and guest add none");
     }
 }

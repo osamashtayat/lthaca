@@ -47,7 +47,30 @@ public sealed class TasteProfileReader(IAppDbContext db, IOptions<TasteOptions> 
     /// one per film: a dismissed film that is also liked or rated counts by its library row, since such a film is never
     /// recommended and the dismissal predates or contradicts the like. Null when nothing counts.
     /// </summary>
-    public async Task<UserTaste?> TasteAsync(Guid userId, CancellationToken ct)
+    public async Task<UserTaste?> TasteAsync(Guid userId, CancellationToken ct) => Build(await SourcesAsync(userId, ct));
+
+    /// <summary>
+    /// A taste room's taste (ADR-0035): every user's films (as <see cref="TasteAsync"/> reads them, at most
+    /// <see cref="ProfileFilmLimit"/> each) pooled as if they were one user's, a film several of them count adding up its
+    /// weights. Null when nothing counts.
+    /// </summary>
+    public async Task<UserTaste?> PooledTasteAsync(IReadOnlyList<Guid> userIds, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+        var sources = new List<(string Model, TasteSourceFilm Film)>();
+        foreach (var userId in userIds.Distinct())
+        {
+            sources.AddRange(await SourcesAsync(userId, ct));
+        }
+
+        return Build(sources
+            .GroupBy(s => s.Film.FilmId)
+            .Select(g => (g.First().Model, g.First().Film with { Weight = g.Sum(s => s.Film.Weight) }))
+            .ToList());
+    }
+
+    /// <summary>The films behind one user's taste, each with its embedding model.</summary>
+    private async Task<List<(string Model, TasteSourceFilm Film)>> SourcesAsync(Guid userId, CancellationToken ct)
     {
         var embedded = db.Films.AsNoTracking().Where(f => f.EmbeddingModel != null && f.Embedding != null);
         var likedOrRated = db.UserFilms.AsNoTracking().Where(u => u.UserId == userId && (u.Liked || u.RatingHalfStars != null));
@@ -72,12 +95,17 @@ public sealed class TasteProfileReader(IAppDbContext db, IOptions<TasteOptions> 
             .Take(ProfileFilmLimit)
             .ToListAsync(ct);
 
-        var sources = library
-            .Select(r => (r.EmbeddingModel, Film: new TasteSourceFilm(r.Id, r.TmdbId, r.Embedding!, TasteProfile.WeightOf(r.Liked, r.RatingHalfStars))))
-            .Concat(dismissed.Select(r => (r.EmbeddingModel, Film: new TasteSourceFilm(r.Id, r.TmdbId, r.Embedding!, TasteProfile.DismissalWeight))))
+        return library
+            .Select(r => (r.EmbeddingModel!, new TasteSourceFilm(r.Id, r.TmdbId, r.Embedding!, TasteProfile.WeightOf(r.Liked, r.RatingHalfStars))))
+            .Concat(dismissed.Select(r => (r.EmbeddingModel!, new TasteSourceFilm(r.Id, r.TmdbId, r.Embedding!, TasteProfile.DismissalWeight))))
             .ToList();
+    }
+
+    /// <summary>The profile of the sources' most common embedding model, with the sources of that model; null when nothing counts.</summary>
+    private static UserTaste? Build(IReadOnlyList<(string Model, TasteSourceFilm Film)> sources)
+    {
         var model = sources
-            .GroupBy(s => s.EmbeddingModel!, StringComparer.Ordinal)
+            .GroupBy(s => s.Model, StringComparer.Ordinal)
             .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
             .FirstOrDefault();
         if (model is null)
@@ -89,21 +117,5 @@ public sealed class TasteProfileReader(IAppDbContext db, IOptions<TasteOptions> 
         return TasteProfile.Build(films.Select(f => new TasteFilm(f.Embedding, f.Weight)), model.Key) is { } profile
             ? new UserTaste(profile, films)
             : null;
-    }
-
-    /// <summary>A group's taste: the <see cref="TasteProfile.Blend"/> of the users' profiles; users without one add nothing.</summary>
-    public async Task<TasteProfile?> BlendAsync(IReadOnlyList<Guid> userIds, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(userIds);
-        var profiles = new List<TasteProfile>(userIds.Count);
-        foreach (var userId in userIds.Distinct())
-        {
-            if (await ProfileAsync(userId, ct) is { } profile)
-            {
-                profiles.Add(profile);
-            }
-        }
-
-        return TasteProfile.Blend(profiles);
     }
 }

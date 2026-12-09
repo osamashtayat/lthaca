@@ -99,7 +99,10 @@ public sealed class RoomDeckService(
         return new RoomMoodDto(me, mood.TextIgnored, mood.TextUnavailable);
     }
 
-    /// <summary>Host only, from the lobby: deals the shared deck and starts swiping. Members need not be ready.</summary>
+    /// <summary>
+    /// Host only, from the lobby: deals the shared deck and starts swiping. Members need not be ready. A taste room doesn't
+    /// swipe: it goes straight to its result (<see cref="BlendAsync"/>, ADR-0035).
+    /// </summary>
     public async Task<Result<RoomDto>> StartAsync(string code, CancellationToken ct)
     {
         var host = await access.HostAsync(code, ct);
@@ -110,6 +113,11 @@ public sealed class RoomDeckService(
 
         var (roomId, memberId, _) = host.Value;
         var room = await db.Rooms.SingleAsync(r => r.Id == roomId, ct);
+        if (room.Mode == RoomMode.Taste)
+        {
+            return await BlendAsync(room, memberId, ct);
+        }
+
         if (!room.Start())
         {
             return RoomErrors.InvalidState;
@@ -130,6 +138,41 @@ public sealed class RoomDeckService(
 
         await events.PublishAsync(roomId, RoomEvents.RoomStarted, new RoomStartedEvent(roomId, dealt.Count), ct);
         return await reader.RoomDtoAsync(roomId, memberId, ct);
+    }
+
+    /// <summary>
+    /// A taste room's start (ADR-0035): the present ready users' films pooled into one taste, its best films stored as the
+    /// room's result (<see cref="RoomResultKind.Blend"/>) and <c>roomMatched</c> published after the commit, like any result
+    /// (ADR-0026). No deck, no <c>roomStarted</c>. A start racing another start or a close loses on the room's concurrency
+    /// token: <c>room.invalid_state</c>.
+    /// </summary>
+    private async Task<Result<RoomDto>> BlendAsync(Room room, Guid memberId, CancellationToken ct)
+    {
+        if (room.Status != RoomStatus.Lobby)
+        {
+            return RoomErrors.InvalidState;
+        }
+
+        var picks = await dealer.BlendAsync(room.Id, ct);
+        var members = await db.RoomMembers.AsNoTracking().Where(m => m.RoomId == room.Id && m.LeftAt == null).Select(m => m.Id).ToListAsync(ct);
+        if (!room.Blend(picks, members, time.GetUtcNow()))
+        {
+            return RoomErrors.InvalidState;
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception e) when (WriteConflicts.IsWriteConflict(e))
+        {
+            return RoomErrors.InvalidState;
+        }
+
+        var first = picks.Count > 0 ? picks[0].FilmId : (Guid?)null;
+        var tmdbId = first is null ? null : await db.Films.Where(f => f.Id == first).Select(f => (int?)f.TmdbId).SingleAsync(ct);
+        await events.PublishAsync(room.Id, RoomEvents.RoomMatched, new RoomMatchedEvent(room.Id, tmdbId), ct);
+        return await reader.RoomDtoAsync(room.Id, memberId, ct);
     }
 
     /// <summary>The shared deck from <paramref name="fromPosition"/> on (0 = all); each item's <c>swipe</c> is the caller's vote.</summary>

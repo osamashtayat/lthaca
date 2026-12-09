@@ -6047,7 +6047,9 @@
           "yes",
           "seen",
           "reason",
-          "source"
+          "source",
+          "match",
+          "because"
         ],
         "type": "object",
         "properties": {
@@ -6088,6 +6090,19 @@
           },
           "source": {
             "$ref": "#/components/schemas/RoomPickSource"
+          },
+          "match": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "because": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilmSummaryDto"
+            }
           }
         }
       },
@@ -6193,7 +6208,8 @@
       "RoomResultKind": {
         "enum": [
           "match",
-          "compromise"
+          "compromise",
+          "blend"
         ],
         "type": "string"
       },
