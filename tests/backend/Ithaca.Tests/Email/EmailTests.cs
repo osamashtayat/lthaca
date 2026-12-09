@@ -5,6 +5,9 @@ using Ithaca.Infrastructure;
 using Ithaca.Infrastructure.Email;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.Internal;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -99,18 +102,44 @@ public sealed class EmailTests
         Should.Throw<InvalidOperationException>(() => services.GetRequiredService<IOptions<EmailOptions>>().Value);
     }
 
+    [Fact]
+    public async Task Resend_Refusal_LogsErrorDetailOnlyInDevelopment()
+    {
+        const string errorJson = """{"name":"validation_error","message":"The mail.ithacamovies.com domain is not verified."}""";
+        var devLogs = new ListLogger<ResendEmailSender>();
+        var prodLogs = new ListLogger<ResendEmailSender>();
+
+        var devSent = await Sender(new StubHandler(HttpStatusCode.Forbidden, responseBody: errorJson), Environments.Development, devLogs)
+            .SendAsync(Message, TestContext.Current.CancellationToken);
+        var prodSent = await Sender(new StubHandler(HttpStatusCode.Forbidden, responseBody: errorJson), Environments.Production, prodLogs)
+            .SendAsync(Message, TestContext.Current.CancellationToken);
+
+        devSent.ShouldBeFalse();
+        prodSent.ShouldBeFalse();
+        devLogs.Messages.ShouldContain(m => m.Contains("403") && m.Contains("validation_error") && m.Contains("not verified"));
+        devLogs.Messages.ShouldNotContain(m => m.Contains(Message.To));
+        prodLogs.Messages.ShouldContain(m => m.Contains("403"));
+        prodLogs.Messages.ShouldNotContain(m => m.Contains("validation_error") || m.Contains("not verified"));
+    }
+
     private static ServiceProvider Services(Dictionary<string, string?> settings)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        return new ServiceCollection().AddLogging().AddSingleton(TimeProvider.System).AddInfrastructure(configuration).BuildServiceProvider();
+        return new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IHostEnvironment>(new HostingEnvironment { EnvironmentName = Environments.Development })
+            .AddSingleton(TimeProvider.System)
+            .AddInfrastructure(configuration)
+            .BuildServiceProvider();
     }
 
-    private static ResendEmailSender Sender(StubHandler handler) => new(
+    private static ResendEmailSender Sender(StubHandler handler, string? environment = null, ILogger<ResendEmailSender>? logger = null) => new(
         new HttpClient(handler) { BaseAddress = new Uri("https://api.resend.com/") },
         Options.Create(new EmailOptions { Provider = EmailProvider.Resend, ApiKey = "re_test" }),
-        NullLogger<ResendEmailSender>.Instance);
+        new HostingEnvironment { EnvironmentName = environment ?? Environments.Production },
+        logger ?? NullLogger<ResendEmailSender>.Instance);
 
-    private sealed class StubHandler(HttpStatusCode status, bool fail = false) : HttpMessageHandler
+    private sealed class StubHandler(HttpStatusCode status, bool fail = false, string responseBody = "{}") : HttpMessageHandler
     {
         public HttpRequestMessage? Request { get; private set; }
 
@@ -120,7 +149,21 @@ public sealed class EmailTests
         {
             Request = request;
             Body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-            return fail ? throw new HttpRequestException("No route to host.") : new HttpResponseMessage(status) { Content = new StringContent("{}") };
+            return fail
+                ? throw new HttpRequestException("No route to host.")
+                : new HttpResponseMessage(status) { Content = new StringContent(responseBody, System.Text.Encoding.UTF8, "application/json") };
         }
+    }
+
+    private sealed class ListLogger<T> : ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Messages.Add(formatter(state, exception));
     }
 }
