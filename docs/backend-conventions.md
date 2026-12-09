@@ -12,7 +12,8 @@ Rules are in AGENTS.md §2; this page explains how to follow them. Copy the film
   every endpoint was live; a later contract-first task that needs stubs re-adds them (api-contract.md §2, §10). BE-25a
   re-added them for the taste recommendation rows (stub methods carried the CA1822 suppression with
   `ContractStub.Justification`) and BE-25 deleted them again once it built both. BE-28a re-added them for the refresh
-  rows and `exclude` (ADR-0036) and BE-28 deleted them again.
+  rows and `exclude` (ADR-0036), and BE-14b uses them for the film picker rows (`TasteService.PickAsync`,
+  `RoomService.SetTasteAsync`); BE-28 built its rows, so BE-14c deletes them again.
 - **Rate limits** (BE-19): an action that signs in, joins, creates a deck or an import, or calls the AI carries
   `[EnableRateLimiting(RateLimitPolicies.X)]` and `[ProducesResponseType<ProblemDetails>(429)]`. The policies, their
   per-person / per-IP partitioning and the 429 `rate.limited` + `Retry-After` answer live in `Api/RateLimiting/`; the limits

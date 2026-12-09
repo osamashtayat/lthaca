@@ -2,7 +2,8 @@
 
 Group `Room`s and `RoomMember`s (users and `Guest`s), api-contract.md §6.
 
-- `RoomService` — create, preview, join, get, leave, close (BE-10).
+- `RoomService` — create, preview, join, get, leave, close (BE-10); `SetTasteAsync`, the film picker in taste rooms
+  (ADR-0029), is a contract stub (BE-14b) until BE-14c.
 - `RoomResultService` — the host's finish and reading the result (BE-12); a taste blend's "None of these" and the host's
   refresh (ADR-0036, BE-28): `RoomResultRejection` rows per member and round, `RoomResultRules.CanRefresh`, and
   `RoomDealer.BlendAsync` again with the room's shown films excluded.

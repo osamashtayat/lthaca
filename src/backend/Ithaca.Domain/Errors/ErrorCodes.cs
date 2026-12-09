@@ -11,6 +11,9 @@ public static class ErrorCodes
     public const string Conflict = "conflict";
     public const string ServerError = "server.error";
 
+    /// <summary>Contract stub (api-contract.md §10.4): the endpoint exists, its backlog task hasn't landed. Removed once nothing is stubbed.</summary>
+    public const string ServerNotImplemented = "server.not_implemented";
+
     /// <summary>Readiness: the database can't be reached (ADR-0028). Only <c>GET /api/health/ready</c> returns it.</summary>
     public const string HealthDatabaseUnavailable = "health.database_unavailable";
 

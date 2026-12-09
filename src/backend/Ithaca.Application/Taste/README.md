@@ -3,6 +3,7 @@
 `TasteProfile` (taste vector) built from likes, ratings and imports; similarity search over `films.embedding`.
 
 - `TasteService.GetAsync` → `TasteDto` (readiness + taste receipt; api-contract.md §12). `TasteErrors.NotReady` (`taste.not_ready`).
+- `TasteService.PickAsync` → the solo film picker (ADR-0029, `TastePicksRequest`): contract stub until BE-14c.
 - `TasteService.DismissAsync` → "Not for me" (ADR-0033, BE-25): a `TasteDismissal` row, idempotent.
 - `TasteExclusions`: parses the recommendations' `exclude` ("Show me others", ADR-0036): an extra filter on the films
   searched, for this request only (BE-28).

@@ -3,7 +3,7 @@ import { addMockAccount, deleteMockAccount, findMockAccount, getMockSession, isM
 import { findMockFilm, mockFilms, mockTrailers } from './fixtures'
 import { createMockDeck, mockDeckDto, parseMockMood, mockDeckTop, nextMockBatch, recordMockSwipe } from './deckStore'
 import { createMockImport, hasActiveMockImport, listMockImports, mockImportOutcome, mockNotFound, readMockImport } from './importStore'
-import { dismissMockRecommendation, getMockRecommendations, getMockTaste } from './tasteStore'
+import { dismissMockRecommendation, getMockRecommendations, getMockTaste, MOCK_MAX_EXCLUDED, parseMockExclude } from './tasteStore'
 import { castMockVote, finishMockRoom, mockRoomDeck, mockRoomProgress, mockRoomResult, setMockMemberReady, addMockRoomMember, createMockRoom, findMockRoom, mockRoomFor, removeMockRoomMember, setMockRoomStatus, MOCK_MAX_MEMBERS } from './roomStore'
 import { getMockUserFilm, listMockUserFilms, putMockUserFilm, setMockWatchlist } from './libraryStore'
 import { apiPath, problem, type RequestOf, type ResponseOf } from './http'
@@ -355,11 +355,15 @@ const tasteHandlers = [
   }),
   http.get(apiPath('/api/taste/recommendations'), ({ request }) => {
     if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
-    const raw = new URL(request.url).searchParams.get('limit')
+    const search = new URL(request.url).searchParams
+    const raw = search.get('limit')
     const limit = raw === null ? 20 : Number(raw)
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) return problem(400, 'validation', { limit: ['Use 1 to 50.'] })
+    const exclude = parseMockExclude(search.get('exclude'))
+    if (!exclude) return problem(400, 'validation', { exclude: ['Use film ids separated by commas.'] })
+    if (exclude.size > MOCK_MAX_EXCLUDED) return problem(400, 'taste.too_many_excluded')
     if (!getMockTaste().ready) return problem(422, 'taste.not_ready')
-    return HttpResponse.json<ResponseOf<'/api/taste/recommendations', 'get', 200>>(getMockRecommendations(limit))
+    return HttpResponse.json<ResponseOf<'/api/taste/recommendations', 'get', 200>>(getMockRecommendations(limit, exclude))
   }),
   http.post(apiPath('/api/taste/dismissals'), async ({ request }) => {
     if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')

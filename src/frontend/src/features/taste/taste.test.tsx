@@ -8,7 +8,7 @@ import { MOCK_SIGNALS_NEEDED, setMockTaste } from '@/mocks/tasteStore'
 import { getMockUserFilm, isOnMockWatchlist, putMockUserFilm } from '@/mocks/libraryStore'
 import { mockFilms } from '@/mocks/fixtures'
 import { server } from '@/mocks/server'
-import { noTasteRecommendations, notReadyTasteRecommendations } from '@/mocks/overrides'
+import { noTasteRecommendations, notReadyTasteRecommendations, tooManyExcludedTasteRecommendations } from '@/mocks/overrides'
 import { TastePage } from './pages/TastePage'
 
 afterEach(cleanup)
@@ -165,5 +165,88 @@ describe('By taste, ready', () => {
     server.use(notReadyTasteRecommendations(() => setMockTaste({ ...READY, ready: false, signalCount: 9, topGenres: [], notForYou: [] })))
     renderTaste()
     expect(await screen.findByRole('heading', { name: 'Import your Letterboxd' })).toBeTruthy()
+  })
+})
+
+const shownHrefs = async () => {
+  const list = await screen.findByRole('list', { name: 'Recommended for you' })
+  return within(list)
+    .getAllByRole('link')
+    .map((link) => link.getAttribute('href'))
+}
+
+/** Pages through "Show me others" until nothing is left, however many films the mock catalog holds. */
+async function showOthersUntilEverything(user: ReturnType<typeof userEvent.setup>) {
+  for (let page = 0; page <= mockFilms.length; page++) {
+    if (screen.queryByRole('heading', { name: "That's everything for now" })) return
+    const before = await shownHrefs()
+    await user.click(screen.getByRole('button', { name: 'Show me others' }))
+    // The next page (or the empty state) has replaced this one.
+    await waitFor(() => expect(screen.queryByRole('link', { name: (_, el) => el.getAttribute('href') === before[0] })).toBeNull())
+  }
+  throw new Error('"Show me others" never ran out of films')
+}
+
+describe('By taste, "Show me others" (ADR-0036)', () => {
+  it('shows films not shown before this visit, without dismissing the first ones', async () => {
+    setMockTaste(READY)
+    const user = userEvent.setup()
+    renderTaste()
+    const first = await shownHrefs()
+    expect(first.length).toBeGreaterThan(0)
+    await user.click(screen.getByRole('button', { name: 'Show me others' }))
+    await waitFor(() => expect(screen.queryByRole('link', { name: /Fight Club/ })).toBeNull())
+    const second = await shownHrefs()
+    expect(second.length).toBeGreaterThan(0)
+    expect(second.filter((href) => first.includes(href))).toEqual([])
+    // Nothing was stored: a fresh visit gets the first list again.
+    cleanup()
+    renderTaste()
+    expect(await shownHrefs()).toEqual(first)
+  })
+
+  it('says "That\'s everything for now" once every film was shown, and Start over brings the first list back', async () => {
+    setMockTaste(READY)
+    const user = userEvent.setup()
+    renderTaste()
+    const first = await shownHrefs()
+    await showOthersUntilEverything(user)
+    expect(screen.queryByRole('heading', { name: 'Still learning your taste' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Start over' }))
+    expect(await shownHrefs()).toEqual(first)
+  })
+
+  it('"Not for me" still dismisses for good while skipping', async () => {
+    setMockTaste(READY)
+    const user = userEvent.setup()
+    renderTaste()
+    await card('Fight Club')
+    await user.click(screen.getByRole('button', { name: 'Show me others' }))
+    await waitFor(() => expect(screen.queryByRole('link', { name: /Fight Club/ })).toBeNull())
+    const [href, ...others] = await shownHrefs()
+    const isDismissed = (_: string, el: Element) => el.getAttribute('href') === href
+    const dismissed = screen.getByRole('link', { name: isDismissed }).closest('li') as HTMLElement
+    await user.click(within(dismissed).getByRole('button', { name: 'Not for me' }))
+    await waitFor(() => expect(screen.queryByRole('link', { name: isDismissed })).toBeNull())
+    // Start over brings back what was skipped, but never what was dismissed.
+    await showOthersUntilEverything(user)
+    await user.click(screen.getByRole('button', { name: 'Start over' }))
+    await card('Fight Club')
+    await user.click(screen.getByRole('button', { name: 'Show me others' }))
+    await waitFor(() => expect(screen.queryByRole('link', { name: /Fight Club/ })).toBeNull())
+    expect(await shownHrefs()).toEqual(others)
+  })
+
+  it('over the server\'s limit it offers Start over with the server\'s message', async () => {
+    setMockTaste(READY)
+    const user = userEvent.setup()
+    renderTaste()
+    await card('Fight Club')
+    server.use(tooManyExcludedTasteRecommendations())
+    await user.click(screen.getByRole('button', { name: 'Show me others' }))
+    expect(await screen.findByText("You've skipped a lot of films. Start over to see the list again.")).toBeTruthy()
+    server.resetHandlers()
+    await user.click(screen.getByRole('button', { name: 'Start over' }))
+    expect(await card('Fight Club')).toBeTruthy()
   })
 })
