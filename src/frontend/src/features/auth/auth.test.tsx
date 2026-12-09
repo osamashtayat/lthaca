@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MOCK_GUEST, MOCK_RESET_TOKEN, MOCK_USER, MOCK_VERIFICATION_TOKEN, setMockSession } from '@/mocks/authStore'
+import { MOCK_GUEST, MOCK_PASSWORD, MOCK_RESET_TOKEN, MOCK_USER, MOCK_VERIFICATION_TOKEN, setMockSession } from '@/mocks/authStore'
 import { RequireUser } from './components/RequireUser'
 import { SessionAction } from './components/SessionAction'
 import { VerifyEmailBanner } from './components/VerifyEmailBanner'
@@ -88,7 +88,8 @@ describe('SignInPage', () => {
     await userEvent.click(await screen.findByRole('radio', { name: 'Create account' }))
     await userEvent.type(screen.getByLabelText('Name'), 'Sam')
     await userEvent.type(screen.getByLabelText('Email'), '  sam@example.com  ')
-    await userEvent.type(screen.getByLabelText('Password'), 'password123')
+    await userEvent.type(screen.getByLabelText('Password'), 'Password1!')
+    await userEvent.type(screen.getByLabelText('Confirm password'), 'Password1!')
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }))
     expect(await screen.findByText('home')).toBeTruthy()
   })
@@ -97,7 +98,7 @@ describe('SignInPage', () => {
     setMockSession(null)
     renderAt('/sign-in?next=%2Fcinema', guarded)
     await userEvent.type(await screen.findByLabelText('Email'), 'lina@example.com')
-    await userEvent.type(screen.getByLabelText('Password'), 'password123')
+    await userEvent.type(screen.getByLabelText('Password'), MOCK_PASSWORD)
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByText('cinema')).toBeTruthy()
   })
@@ -108,9 +109,27 @@ describe('SignInPage', () => {
     await userEvent.click(await screen.findByRole('radio', { name: 'Create account' }))
     await userEvent.type(screen.getByLabelText('Name'), 'Sam')
     await userEvent.type(screen.getByLabelText('Email'), 'sam@example.com')
-    await userEvent.type(screen.getByLabelText('Password'), 'password123')
+    await userEvent.type(screen.getByLabelText('Password'), 'Password1!')
+    await userEvent.type(screen.getByLabelText('Confirm password'), 'Password1!')
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }))
     expect(await screen.findByText('home')).toBeTruthy()
+  })
+
+  it('shows live password requirements and blocks submit when unmet or mismatched', async () => {
+    setMockSession(null)
+    renderAt('/sign-in', guarded)
+    await userEvent.click(await screen.findByRole('radio', { name: 'Create account' }))
+    await userEvent.type(screen.getByLabelText('Name'), 'Sam')
+    await userEvent.type(screen.getByLabelText('Email'), 'sam@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), 'weakpass')
+    await userEvent.type(screen.getByLabelText('Confirm password'), 'different')
+    await userEvent.click(screen.getByRole('button', { name: 'Create account' }))
+
+    expect(screen.getByText('Meet all password requirements below.')).toBeTruthy()
+    expect(screen.getByText("Passwords don't match.")).toBeTruthy()
+    expect(screen.getByText('An uppercase letter (A–Z)').closest('li')?.getAttribute('data-met')).toBe('false')
+    expect(screen.getByText('A lowercase letter (a–z)').closest('li')?.getAttribute('data-met')).toBe('true')
+    expect(screen.queryByText('home')).toBeNull()
   })
 
   it('reports a taken email', async () => {
@@ -119,7 +138,8 @@ describe('SignInPage', () => {
     await userEvent.click(await screen.findByRole('radio', { name: 'Create account' }))
     await userEvent.type(screen.getByLabelText('Name'), 'Lina')
     await userEvent.type(screen.getByLabelText('Email'), 'lina@example.com')
-    await userEvent.type(screen.getByLabelText('Password'), 'password123')
+    await userEvent.type(screen.getByLabelText('Password'), 'Password1!')
+    await userEvent.type(screen.getByLabelText('Confirm password'), 'Password1!')
     await userEvent.click(screen.getByRole('button', { name: 'Create account' }))
     expect((await screen.findByRole('alert')).textContent).toContain('already has an account')
   })
@@ -182,23 +202,27 @@ describe('Reset password', () => {
     renderAt(`/reset-password?token=${MOCK_RESET_TOKEN}`, resetRoutes)
     const passwordInput = await screen.findByLabelText('New password')
     expect(screen.getByTestId('where').textContent).toBe('/reset-password')
-    await userEvent.type(passwordInput, 'brand-new-pass')
+    await userEvent.type(passwordInput, 'BrandNew1!')
+    await userEvent.type(screen.getByLabelText('Confirm new password'), 'BrandNew1!')
     await userEvent.click(screen.getByRole('button', { name: 'Save password' }))
     expect(await screen.findByText('home')).toBeTruthy()
   })
 
-  it('shows the field error for a short password', async () => {
+  it('shows unmet requirements and blocks submit for a weak or mismatched password', async () => {
     setMockSession(null)
     renderAt(`/reset-password?token=${MOCK_RESET_TOKEN}`, resetRoutes)
     await userEvent.type(await screen.findByLabelText('New password'), 'short')
+    await userEvent.type(screen.getByLabelText('Confirm new password'), 'other')
     await userEvent.click(screen.getByRole('button', { name: 'Save password' }))
     await waitFor(() => expect(screen.getByLabelText('New password').getAttribute('aria-invalid')).toBe('true'))
+    expect(screen.getByText("Passwords don't match.")).toBeTruthy()
   })
 
   it('explains an expired or used link and offers a new one', async () => {
     setMockSession(null)
     renderAt('/reset-password?token=stale', resetRoutes)
-    await userEvent.type(await screen.findByLabelText('New password'), 'brand-new-pass')
+    await userEvent.type(await screen.findByLabelText('New password'), 'BrandNew1!')
+    await userEvent.type(screen.getByLabelText('Confirm new password'), 'BrandNew1!')
     await userEvent.click(screen.getByRole('button', { name: 'Save password' }))
     expect((await screen.findByRole('alert')).textContent).toContain('expired or was already used')
     await userEvent.click(screen.getByRole('link', { name: 'Ask for a new link' }))

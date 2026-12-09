@@ -7,10 +7,14 @@ namespace Ithaca.Application.Users;
 public sealed record UpdateProfileRequest(
     [Required, StringLength(RegisterRequest.DisplayNameMaxLength, MinimumLength = 1)] string DisplayName);
 
-/// <summary><c>PUT /api/profile/password</c> (api-contract.md §14). The new password follows registration's rule (8–128).</summary>
+/// <summary><c>PUT /api/profile/password</c> (api-contract.md §14). The new password follows <see cref="PasswordPolicy"/>.</summary>
 public sealed record ChangePasswordRequest(
     [Required, MaxLength(RegisterRequest.PasswordMaxLength)] string CurrentPassword,
-    [Required, StringLength(RegisterRequest.PasswordMaxLength, MinimumLength = RegisterRequest.PasswordMinLength)] string NewPassword);
+    [Required, MaxLength(RegisterRequest.PasswordMaxLength)] string NewPassword) : IValidatableObject
+{
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
+        PasswordPolicy.Validate(NewPassword, "newPassword");
+}
 
 /// <summary><c>DELETE /api/profile</c> (api-contract.md §14): the current password confirms the deletion.</summary>
 public sealed record DeleteAccountRequest(

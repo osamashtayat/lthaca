@@ -185,7 +185,7 @@ public sealed class RoomHubTests(PostgresFixture postgres) : IAsyncLifetime
     {
         var aliceEmail = BrowserClient.UniqueEmail();
         using var alice = await BrowserClient.StartAsync(_factory, Ct);
-        (await alice.PostAsJsonAsync("/api/auth/register", new { email = aliceEmail, password = "correct horse", displayName = "Alice" }, Ct)).EnsureSuccessStatusCode();
+        (await alice.PostAsJsonAsync("/api/auth/register", new { email = aliceEmail, password = "CorrectHorse1!", displayName = "Alice" }, Ct)).EnsureSuccessStatusCode();
 
         var room = await RoomsEndpointTests.CreateAsync(alice);
         var roomId = room.GetProperty("id").GetString();
@@ -207,7 +207,7 @@ public sealed class RoomHubTests(PostgresFixture postgres) : IAsyncLifetime
         var aliceSawNextJoin = Expect(aliceConnection, "memberJoined");
         var guestOverheard = Expect(guestConnection, "memberJoined");
 
-        using var signIn = await duplicateGuest.PostAsJsonAsync("/api/auth/sign-in", new { email = aliceEmail, password = "correct horse" }, Ct);
+        using var signIn = await duplicateGuest.PostAsJsonAsync("/api/auth/sign-in", new { email = aliceEmail, password = "CorrectHorse1!" }, Ct);
         signIn.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var leftPayload = await aliceSawLeft.WaitAsync(EventTimeout, Ct);

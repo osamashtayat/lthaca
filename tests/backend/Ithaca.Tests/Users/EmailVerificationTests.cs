@@ -15,7 +15,7 @@ namespace Ithaca.Tests.Users;
 [Collection(DatabaseCollectionDefinition.Name)]
 public sealed partial class EmailVerificationTests(PostgresFixture postgres) : IAsyncLifetime
 {
-    private const string Password = "correct horse";
+    private const string Password = "CorrectHorse1!";
 
     private readonly ShiftableClock _clock = new();
     private IthacaApiFactory _base = null!;

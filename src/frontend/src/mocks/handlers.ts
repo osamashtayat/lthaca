@@ -3,8 +3,8 @@ import { addMockAccount, deleteMockAccount, findMockAccount, getMockSession, isM
 import { findMockFilm, mockFilms, mockTrailers } from './fixtures'
 import { createMockDeck, mockDeckDto, parseMockMood, mockDeckTop, nextMockBatch, recordMockSwipe } from './deckStore'
 import { createMockImport, hasActiveMockImport, listMockImports, mockImportOutcome, mockNotFound, readMockImport } from './importStore'
-import { checkMockPicks, dismissMockRecommendation, getMockRecommendations, getMockTaste, likeMockPicks, MOCK_MAX_EXCLUDED, MOCK_PICKS_INVALID, parseMockExclude } from './tasteStore'
-import { blendMockRoom, castMockVote, finishMockRoom, mockRoomDeck, mockRoomProgress, mockRoomResult, setMockMemberReady, addMockRoomMember, createMockRoom, findMockRoom, mockRoomFor, removeMockRoomMember, setMockRoomStatus, MOCK_MAX_MEMBERS } from './roomStore'
+import { dismissMockRecommendation, getMockRecommendations, getMockTaste } from './tasteStore'
+import { castMockVote, finishMockRoom, mockRoomDeck, mockRoomProgress, mockRoomResult, setMockMemberReady, addMockRoomMember, createMockRoom, findMockRoom, mockRoomFor, removeMockRoomMember, setMockRoomStatus, MOCK_MAX_MEMBERS } from './roomStore'
 import { getMockUserFilm, listMockUserFilms, putMockUserFilm, setMockWatchlist } from './libraryStore'
 import { apiPath, problem, type RequestOf, type ResponseOf } from './http'
 
@@ -69,10 +69,21 @@ const filmHandlers = [
 type CurrentUser = ResponseOf<'/api/auth/me', 'get', 200>
 
 /** The few rules the screens need to be exercised: field validation, one taken email, one wrong-password path. */
+function passwordViolations(password: string): string[] {
+  const errors: string[] = []
+  if (password.length < 8 || password.length > 128) errors.push('Use 8 to 128 characters.')
+  if (!/[A-Z]/.test(password)) errors.push('Include at least one uppercase letter.')
+  if (!/[a-z]/.test(password)) errors.push('Include at least one lowercase letter.')
+  if (!/[0-9]/.test(password)) errors.push('Include at least one number.')
+  if (!/[^a-zA-Z0-9]/.test(password)) errors.push('Include at least one special character.')
+  return errors
+}
+
 function credentialErrors(email: string, password: string): Record<string, string[]> {
   const errors: Record<string, string[]> = {}
   if (!email.includes('@')) errors.email = ['Enter a valid email address.']
-  if (password.length < 8 || password.length > 128) errors.password = ['Use 8 to 128 characters.']
+  const passwordErrors = passwordViolations(password)
+  if (passwordErrors.length > 0) errors.password = passwordErrors
   return errors
 }
 
@@ -111,7 +122,8 @@ const authHandlers = [
   }),
   http.post(apiPath('/api/auth/reset-password'), async ({ request }) => {
     const body = (await request.json()) as RequestOf<'/api/auth/reset-password', 'post'>
-    if (body.newPassword.length < 8 || body.newPassword.length > 128) return problem(400, 'validation', { newPassword: ['Use 8 to 128 characters.'] })
+    const passwordErrors = passwordViolations(body.newPassword)
+    if (passwordErrors.length > 0) return problem(400, 'validation', { newPassword: passwordErrors })
     if (body.token !== MOCK_RESET_TOKEN) return problem(400, 'auth.invalid_reset_token')
     // The mock is single-account: its one valid token resets the default mock user, whatever email was asked for.
     const user = resetMockPassword(MOCK_USER.email ?? '', body.newPassword)
@@ -166,7 +178,8 @@ const profileHandlers = [
   http.put(apiPath('/api/profile/password'), async ({ request }) => {
     if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
     const body = (await request.json()) as RequestOf<'/api/profile/password', 'put'>
-    if (body.newPassword.length < 8 || body.newPassword.length > 128) return problem(400, 'validation', { newPassword: ['Use 8 to 128 characters.'] })
+    const passwordErrors = passwordViolations(body.newPassword)
+    if (passwordErrors.length > 0) return problem(400, 'validation', { newPassword: passwordErrors })
     if (!isMockPassword(body.currentPassword)) return problem(400, 'profile.wrong_password')
     setMockPassword(body.newPassword)
     return new HttpResponse(null, { status: 204 })
@@ -355,15 +368,11 @@ const tasteHandlers = [
   }),
   http.get(apiPath('/api/taste/recommendations'), ({ request }) => {
     if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
-    const search = new URL(request.url).searchParams
-    const raw = search.get('limit')
+    const raw = new URL(request.url).searchParams.get('limit')
     const limit = raw === null ? 20 : Number(raw)
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) return problem(400, 'validation', { limit: ['Use 1 to 50.'] })
-    const exclude = parseMockExclude(search.get('exclude'))
-    if (!exclude) return problem(400, 'validation', { exclude: ['Use film ids separated by commas.'] })
-    if (exclude.size > MOCK_MAX_EXCLUDED) return problem(400, 'taste.too_many_excluded')
     if (!getMockTaste().ready) return problem(422, 'taste.not_ready')
-    return HttpResponse.json<ResponseOf<'/api/taste/recommendations', 'get', 200>>(getMockRecommendations(limit, exclude))
+    return HttpResponse.json<ResponseOf<'/api/taste/recommendations', 'get', 200>>(getMockRecommendations(limit))
   }),
   http.post(apiPath('/api/taste/dismissals'), async ({ request }) => {
     if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
@@ -371,15 +380,6 @@ const tasteHandlers = [
     if (!findMockFilm(body.tmdbId)) return problem(404, 'film.not_found')
     dismissMockRecommendation(body.tmdbId)
     return new HttpResponse(null, { status: 204 })
-  }),
-  http.post(apiPath('/api/taste/picks'), async ({ request }) => {
-    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
-    const body = (await request.json()) as RequestOf<'/api/taste/picks', 'post'>
-    const check = checkMockPicks(body.tmdbIds)
-    if (check === 'invalid') return problem(400, 'validation', MOCK_PICKS_INVALID)
-    if (check === 'not_found') return problem(404, 'film.not_found')
-    likeMockPicks(body.tmdbIds)
-    return HttpResponse.json<ResponseOf<'/api/taste/picks', 'post', 200>>(getMockTaste())
   }),
 ]
 
@@ -390,7 +390,6 @@ const roomHandlers = [
     const body = (await request.json()) as RequestOf<'/api/rooms', 'post'>
     const name = body.name.trim()
     if (name.length < 1 || name.length > 40) return problem(400, 'validation', { name: ['Use 1 to 40 characters.'] })
-    if (body.mode === 'taste' && !getMockTaste().ready) return problem(422, 'taste.not_ready')
     const room = createMockRoom(name, body.mode, session)
     return HttpResponse.json<ResponseOf<'/api/rooms', 'post', 201>>(room, {
       status: 201,
@@ -429,8 +428,6 @@ const roomHandlers = [
     const member = addMockRoomMember(room.code, isUser ? session.displayName : name, {
       kind: isUser ? 'user' : 'guest',
       ...(isUser ? { id: session.id } : {}),
-      // Taste rooms (ADR-0029): a user who meets A16 is ready on joining; a guest after picking films.
-      ...(room.mode === 'taste' ? { isReady: isUser && getMockTaste().ready } : {}),
     })
     if (member && !isUser) {
       setMockSession({ kind: 'guest', id: member.id, displayName: member.displayName, email: null, roomCode: room.code, emailVerified: false })
@@ -461,33 +458,13 @@ const roomHandlers = [
       ? HttpResponse.json<ResponseOf<'/api/rooms/{code}/mood', 'put', 200>>({ member: ready.me, textIgnored: outcome.mood.textIgnored, textUnavailable: outcome.mood.textUnavailable })
       : problem(500, 'server.error')
   }),
-  http.put(apiPath('/api/rooms/{code}/taste'), async ({ request, params }) => {
-    if (!findMockRoom(String(params.code))) return problem(404, 'room.not_found')
-    const session = getMockSession()
-    if (!session) return problem(401, 'auth.unauthenticated')
-    const room = mockRoomFor(String(params.code))
-    if (!room) return problem(403, 'room.not_member')
-    const body = (await request.json()) as RequestOf<'/api/rooms/{code}/taste', 'put'>
-    const check = checkMockPicks(body.tmdbIds)
-    if (check === 'invalid') return problem(400, 'validation', MOCK_PICKS_INVALID)
-    if (room.mode !== 'taste') return problem(409, 'room.invalid_state')
-    if (room.status !== 'lobby' && room.status !== 'swiping') return problem(409, 'room.closed')
-    if (check === 'not_found') return problem(404, 'film.not_found')
-    // A user's picks become likes; a guest's stay with the membership (the mock keeps only "ready"). No `memberReady` here.
-    if (session.kind === 'user') likeMockPicks(body.tmdbIds)
-    setMockMemberReady(room.code, room.me.id, true)
-    const ready = mockRoomFor(room.code)
-    return ready ? HttpResponse.json<ResponseOf<'/api/rooms/{code}/taste', 'put', 200>>(ready.me) : problem(500, 'server.error')
-  }),
   http.post(apiPath('/api/rooms/{code}/start'), ({ params }) => {
     if (!findMockRoom(String(params.code))) return problem(404, 'room.not_found')
     const room = mockRoomFor(String(params.code))
     if (!room) return problem(403, 'room.not_member')
     if (!room.me.isHost) return problem(403, 'room.not_host')
     if (room.status !== 'lobby') return problem(409, 'room.invalid_state')
-    // ADR-0035: a taste room decides at once (status `result`); the others start swiping.
-    if (room.mode === 'taste') blendMockRoom(room.code)
-    else setMockRoomStatus(room.code, 'swiping')
+    setMockRoomStatus(room.code, 'swiping')
     const started = mockRoomFor(room.code)
     return started ? HttpResponse.json<ResponseOf<'/api/rooms/{code}/start', 'post', 200>>(started) : problem(500, 'server.error')
   }),

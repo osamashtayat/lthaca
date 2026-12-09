@@ -11,7 +11,7 @@ export const MOCK_USER: CurrentUserDto = {
   roomCode: null,
   emailVerified: true,
 }
-export const MOCK_PASSWORD = 'password123'
+export const MOCK_PASSWORD = 'Password1!'
 export const MOCK_GUEST: CurrentUserDto = {
   kind: 'guest',
   id: '0190c4a2-0000-7000-8000-000000000002',

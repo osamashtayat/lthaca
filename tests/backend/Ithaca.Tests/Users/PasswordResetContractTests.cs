@@ -28,14 +28,18 @@ public sealed class PasswordResetContractTests(PostgresFixture postgres) : IAsyn
     public static TheoryData<string, string> Actions => new()
     {
         { ForgotPassword, """{"email":"someone@example.com"}""" },
-        { ResetPassword, """{"token":"opaque-token","newPassword":"battery staple"}""" },
+        { ResetPassword, """{"token":"opaque-token","newPassword":"BatteryStaple2@"}""" },
     };
 
     [Theory]
     [InlineData(ForgotPassword, """{"email":""}""", "email")]
     [InlineData(ForgotPassword, """{"email":"not an email"}""", "email")]
-    [InlineData(ResetPassword, """{"token":"","newPassword":"battery staple"}""", "token")]
+    [InlineData(ResetPassword, """{"token":"","newPassword":"BatteryStaple2@"}""", "token")]
     [InlineData(ResetPassword, """{"token":"opaque-token","newPassword":"short"}""", "newPassword")]
+    [InlineData(ResetPassword, """{"token":"opaque-token","newPassword":"alllowercase1!"}""", "newPassword")]
+    [InlineData(ResetPassword, """{"token":"opaque-token","newPassword":"ALLUPPERCASE1!"}""", "newPassword")]
+    [InlineData(ResetPassword, """{"token":"opaque-token","newPassword":"NoDigitsHere!"}""", "newPassword")]
+    [InlineData(ResetPassword, """{"token":"opaque-token","newPassword":"NoSpecialChar1"}""", "newPassword")]
     public async Task Action_InvalidBody_IsValidationErrorOnTheField(string path, string body, string field)
     {
         using var visitor = await BrowserClient.StartAsync(_factory, Ct);
@@ -53,7 +57,7 @@ public sealed class PasswordResetContractTests(PostgresFixture postgres) : IAsyn
     {
         using var visitor = await BrowserClient.StartAsync(_factory, Ct);
 
-        using var reset = await visitor.SendAsync(Post(ResetPassword, """{"token":"opaque-token","newPassword":"battery staple"}"""), Ct);
+        using var reset = await visitor.SendAsync(Post(ResetPassword, """{"token":"opaque-token","newPassword":"BatteryStaple2@"}"""), Ct);
         using var forgot = await visitor.SendAsync(Post(ForgotPassword, """{"email":"someone@example.com"}"""), Ct);
 
         BrowserClient.SetCookie(reset, "XSRF-TOKEN").ShouldNotBeNull();

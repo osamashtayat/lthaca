@@ -2,18 +2,25 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { serverFieldError, toUserMessage } from '@/shared/api'
 import { notify } from '@/shared/notify'
+import { NewPasswordFields, evaluatePassword, passwordsMatch } from '@/features/auth'
 import { Button, Sheet, TextField } from '@/shared/ui'
 import { useChangePassword } from '../api/useChangePassword'
 
 function ChangePasswordForm({ onDone }: { onDone: () => void }) {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [submitted, setSubmitted] = useState(false)
   const change = useChangePassword()
   const currentError = serverFieldError(change.error, 'currentPassword')
   const newError = serverFieldError(change.error, 'newPassword')
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()
+    setSubmitted(true)
+    if (!evaluatePassword(newPassword).isValid || !passwordsMatch(newPassword, confirmPassword)) {
+      return
+    }
     change.mutate(
       { currentPassword, newPassword },
       { onSuccess: () => { notify.success('Password changed'); onDone() } },
@@ -31,13 +38,15 @@ function ChangePasswordForm({ onDone }: { onDone: () => void }) {
         autoComplete="current-password"
         error={currentError}
       />
-      <TextField
+      <NewPasswordFields
         label="New password"
-        type="password"
-        value={newPassword}
-        onChange={(e) => setNewPassword(e.target.value)}
-        autoComplete="new-password"
-        error={newError}
+        confirmLabel="Confirm new password"
+        password={newPassword}
+        onPasswordChange={setNewPassword}
+        confirmPassword={confirmPassword}
+        onConfirmPasswordChange={setConfirmPassword}
+        serverError={newError}
+        submitted={submitted}
       />
       {change.isError && !currentError && !newError && (
         <p role="alert" className="font-bold text-pink-text">
