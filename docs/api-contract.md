@@ -71,7 +71,7 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 | 409 | `room.refresh_not_allowed` | the host asked for other films before at least half the present members said "None of these" (ADR-0036) — BE-28a |
 | 409 | `room.no_more_films` | a taste room's refresh found no film the room hasn't been shown (ADR-0036) — BE-28a |
 | 400 | `taste.too_many_excluded` | "Show me others" sent more than 200 distinct film ids in `exclude` (§12, ADR-0036) — BE-28a |
-| 501 | `server.not_implemented` | contract stub: the endpoint (or parameter) exists, its backlog task hasn't landed (§10.4) — BE-28a, until BE-28 |
+| 501 | `server.not_implemented` | contract stub: the endpoint (or parameter) exists, its backlog task hasn't landed (§10.4) — BE-28a until BE-28, BE-14b until BE-14c |
 | 413 | `request.too_large` | the request body is over the server's limit for that endpoint (the pipeline refuses it before any service runs; mapped in `ProblemDetailsExceptionHandler`) — BE-15a |
 | 400 | `profile.wrong_password` | password change or account deletion with a wrong current password, also while locked out (§14) — BE-16a |
 | 404 | `import.not_found` | no such import **for this user** (another user's import is also 404) — BE-15a |
@@ -117,7 +117,8 @@ stub and lists the code here.
 
 **As built (BE-28a):** the stub plumbing is back for the refresh (ADR-0036): `PUT` / `DELETE …/result/rejection`,
 `POST …/result/refresh` (§6) and `GET /api/taste/recommendations` with a non-empty `exclude` (§12) answer 501
-`server.not_implemented`. BE-28 builds them and deletes the plumbing again.
+`server.not_implemented`. BE-28 builds them. BE-14b stubs the film picker rows (§12) the same way, until BE-14c; the last
+of the two to land deletes the plumbing again.
 
 ## 3. Shared shapes
 
@@ -751,6 +752,11 @@ above; they are ranked by closeness plus a small rating prior, then diversified 
 `match` scales that score across the 200 (the best is 99); `items` is `[]` when no film behind the profile has a vector.
 A dismissal is one `taste_dismissals` row per user and film (a repeat, even at the same moment, is a 204), weighs −0.5
 in the profile (a 5-star rating or a like weighs +1, docs/ai.md) and is deleted with the account.
+
+**As built (BE-14b):** the two picker rows are contract stubs until BE-14c. `POST /api/taste/picks` is user-only (a
+guest or anonymous caller gets 401 before anything else). Both validate the body first (`tmdbIds` required, 10–20
+items → else 400 `errors.tmdbIds`); `PUT /api/rooms/{code}/taste` then checks membership (404 `room.not_found`, 401,
+403 `room.not_member`). Then both answer 501 `server.not_implemented`. Repeated ids, unknown films, the room's mode and status, and `memberReady` are BE-14c's.
 
 **As built (BE-14):** the first three rows are live (the picker rows are BE-14b and BE-14c).
 - **Signals and counts:** `signalCount` = library rows liked (a seen + "loved it" swipe sets liked) or rated ≥ 3.5;

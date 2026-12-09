@@ -336,7 +336,7 @@ lint, test, build.
   them on that scale; imported `UserFilm`s count like any other (ADR-0024 decision 9). Out: import (BE-15).
 - **Acceptance:** per §12. **Tests:** slice tests; deterministic vector test with the Fake embedding client.
 
-### BE-14b — Film picker contract and stubs (ADR-0029) · `Todo`
+### BE-14b — Film picker contract and stubs (ADR-0029) · `Done` (PR #125)
 - **Objective:** unblock FE-23 before the picker logic exists.
 - **Deps:** BE-14, BE-17. **Modules:** `Application/Taste` (`TastePicksRequest`), `TasteController`, `RoomsController`,
   `contracts/openapi.json`, `schema.d.ts`, `docs/api-contract.md` §12 (as built), and the 501 plumbing BE-17 removed
