@@ -3,6 +3,7 @@ using Ithaca.Api.Errors;
 using Ithaca.Api.RateLimiting;
 using Ithaca.Application.Auth;
 using Ithaca.Application.Users;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -10,13 +11,13 @@ namespace Ithaca.Api.Controllers;
 
 /// <summary>
 /// Cookie sessions for users and guests (api-contract.md §4, ADR-0012). Every action issues a fresh <c>XSRF-TOKEN</c>:
-/// <c>me</c> hands out the first one, the others change the caller the token is bound to. Forgot-password changes nobody,
-/// so it doesn't. Password reset is <see cref="PasswordResetService"/>'s (BE-18; contract stubs until then).
+/// <c>me</c> hands out the first one, the others change the caller the token is bound to. Forgot-password and email
+/// verification change nobody's principal, so they don't.
 /// </summary>
 [ApiController]
 [Route("api/auth")]
 [Tags("Auth")]
-public sealed class AuthController(AuthService auth, PasswordResetService passwordReset) : ControllerBase
+public sealed class AuthController(AuthService auth, PasswordResetService passwordReset, EmailVerificationService verification) : ControllerBase
 {
     [HttpGet("me")]
     [IssueXsrfToken]
@@ -67,4 +68,21 @@ public sealed class AuthController(AuthService auth, PasswordResetService passwo
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<CurrentUserDto>> ResetPassword(ResetPasswordRequest request, CancellationToken ct) =>
         this.ToActionResult(await passwordReset.ResetPasswordAsync(request, ct));
+
+    [HttpPost("verify-email")]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult> VerifyEmail(VerifyEmailRequest request, CancellationToken ct) =>
+        this.ToActionResult(await verification.VerifyAsync(request, ct));
+
+    [HttpPost("resend-verification")]
+    [Authorize(Policy = AuthPolicies.User)]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult> ResendVerification(CancellationToken ct) =>
+        this.ToActionResult(await verification.ResendAsync(ct));
 }

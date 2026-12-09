@@ -22,7 +22,7 @@ public sealed class SignInCompletion(IAppDbContext db, GuestUpgrade upgrade)
     {
         var user = await db.Users
             .Where(u => u.Id == userId)
-            .Select(u => new CurrentUserDto(PrincipalKind.User, u.Id, u.DisplayName, u.Email, null))
+            .Select(u => new CurrentUserDto(PrincipalKind.User, u.Id, u.DisplayName, u.Email, null, u.EmailConfirmed))
             .SingleOrDefaultAsync(ct);
 
         // A session that outlived its account counts as signed out.

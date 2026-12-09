@@ -4,7 +4,7 @@ import { NotFoundPage } from '@/app/pages/NotFoundPage'
 import { PrivacyPage } from '@/app/pages/PrivacyPage'
 import { TermsPage } from '@/app/pages/TermsPage'
 import { RouteErrorPage } from '@/app/pages/RouteErrorPage'
-import { ForgotPasswordPage, RequireUser, ResetPasswordPage, SignInPage } from '@/features/auth'
+import { ForgotPasswordPage, RequireUser, ResetPasswordPage, SignInPage, VerifyEmailPage } from '@/features/auth'
 import { DeckPage, DeckStartPage, DeckTopPage } from '@/features/deck'
 import { MoodPage } from '@/features/mood'
 import { BrowsePage } from '@/features/browse'
@@ -57,6 +57,7 @@ export const routes: RouteObject[] = [
       { path: '/sign-in', element: <SignInPage /> },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
       { path: '/reset-password', element: <ResetPasswordPage /> },
+      { path: '/verify-email', element: <VerifyEmailPage /> },
       // Reference slice: the one real page.
       { path: '/films/:tmdbId', element: <FilmPage /> },
       // Dev builds only: the import is dynamic, so production bundles don't contain the page at all.

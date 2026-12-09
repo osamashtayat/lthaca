@@ -70,7 +70,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     IQueryable<UserReadModel> IAppDbContext.Users =>
-        Users.AsNoTracking().Select(u => new UserReadModel { Id = u.Id, Email = u.Email!, DisplayName = u.DisplayName, CreatedAt = u.CreatedAt });
+        Users.AsNoTracking().Select(u => new UserReadModel
+        {
+            Id = u.Id,
+            Email = u.Email!,
+            DisplayName = u.DisplayName,
+            CreatedAt = u.CreatedAt,
+            EmailConfirmed = u.EmailConfirmed,
+        });
 
     public IQueryable<Film> NearestFirst(IQueryable<Film> films, float[] vector)
     {

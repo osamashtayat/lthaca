@@ -44,6 +44,7 @@ internal static class IdentitySetup
             .AddEntityFrameworkStores<AppDbContext>();
 
         services.AddSingleton<PasswordResetTokens>();
+        services.AddSingleton<EmailVerificationTokens>();
         services.AddScoped<ISessionManager, IdentitySessionManager>();
         return services;
     }

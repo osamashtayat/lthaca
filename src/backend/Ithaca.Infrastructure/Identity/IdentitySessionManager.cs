@@ -19,7 +19,12 @@ namespace Ithaca.Infrastructure.Identity;
 /// store and the services share the one scoped <see cref="AppDbContext"/>, which is what lets a deletion be staged.
 /// </summary>
 internal sealed class IdentitySessionManager(
-    UserManager<ApplicationUser> users, SignInManager<ApplicationUser> signIn, AppDbContext db, TimeProvider time, PasswordResetTokens resetTokens)
+    UserManager<ApplicationUser> users,
+    SignInManager<ApplicationUser> signIn,
+    AppDbContext db,
+    TimeProvider time,
+    PasswordResetTokens resetTokens,
+    EmailVerificationTokens verificationTokens)
     : ISessionManager
 {
     public async Task<Result<Guid>> RegisterAsync(string email, string password, string displayName, CancellationToken ct)
@@ -179,6 +184,43 @@ internal sealed class IdentitySessionManager(
 
         var reset = await SetPasswordAndSignInAsync(user, newPassword, reset: true);
         return reset.IsSuccess ? user.Id : reset.Error;
+    }
+
+    public async Task<EmailVerificationTicket?> CreateEmailVerificationAsync(Guid userId, CancellationToken ct)
+    {
+        var user = await users.FindByIdAsync(userId.ToString());
+        if (user is null || user.Email is null || user.NormalizedEmail is null || user.EmailConfirmed)
+        {
+            return null;
+        }
+
+        return new EmailVerificationTicket(verificationTokens.Create(user.Id, user.NormalizedEmail), user.Email, user.DisplayName);
+    }
+
+    public async Task<Result> VerifyEmailAsync(string token, CancellationToken ct)
+    {
+        if (verificationTokens.Read(token) is not { } claims)
+        {
+            return EmailVerificationErrors.InvalidToken;
+        }
+
+        var user = await users.FindByIdAsync(claims.UserId.ToString());
+        if (user?.NormalizedEmail is null || !CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(user.NormalizedEmail), Encoding.UTF8.GetBytes(claims.NormalizedEmail)))
+        {
+            return EmailVerificationErrors.InvalidToken;
+        }
+
+        if (user.EmailConfirmed)
+        {
+            return Result.Success();
+        }
+
+        user.EmailConfirmed = true;
+        var updated = await users.UpdateAsync(user);
+        return updated.Succeeded
+            ? Result.Success()
+            : throw new InvalidOperationException($"Confirming the email failed: {string.Join(", ", updated.Errors.Select(e => e.Code))}");
     }
 
     public async Task<bool> StageAccountDeletionAsync(Guid userId, CancellationToken ct)

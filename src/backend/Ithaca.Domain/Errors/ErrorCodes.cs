@@ -23,6 +23,9 @@ public static class ErrorCodes
     /// <summary>A password reset token that is malformed, unknown, expired or already used, never saying which (api-contract.md §4).</summary>
     public const string AuthInvalidResetToken = "auth.invalid_reset_token";
 
+    /// <summary>An email verification token that is malformed, unknown, expired or mismatched, never saying which (api-contract.md §4).</summary>
+    public const string AuthInvalidVerificationToken = "auth.invalid_verification_token";
+
     public const string FilmNotFound = "film.not_found";
 
     public const string DeckNotFound = "deck.not_found";
