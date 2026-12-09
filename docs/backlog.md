@@ -418,7 +418,7 @@ lint, test, build.
   range); slice tests: 401, 422, seen / liked / rated / dismissed never recommended, `limit` honoured, a dismissal
   twice is 204, unknown film 404, nearest films beyond 40 are reachable; account deletion removes dismissals.
 
-### BE-26 — Taste rooms: pooled films to a result (ADR-0035) · `In progress`
+### BE-26 — Taste rooms: pooled films to a result (ADR-0035) · `Done` (PR #122)
 - **Objective:** a taste room gets films for everyone at once, without swiping, by treating the room as one user.
 - **Deps:** BE-25. **Modules:** `Application/Rooms` (start, result), `Application/Taste` (`TasteProfileReader`,
   `TasteRecommender` and the nearest-film search from BE-25), `docs/api-contract.md` §6/§12, `docs/realtime.md`.

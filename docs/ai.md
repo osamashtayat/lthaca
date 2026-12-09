@@ -155,14 +155,15 @@ Reasons under picks, and the order of the solo top 3. `PickAdvisor` (Application
   Without a payment method Voyage's rate limits are low (not published); keep the batch size modest. First 200M tokens free.
 - `TasteProfile` (taste vector, BE-14) lives in the same space: the weighted, normalised sum of the vectors of films the
   user liked and rated (`TasteProfile.WeightOf`, half-star scale) and of the recommendations they dismissed ("Not for
-  me", −0.5, BE-25), computed per request; no text is embedded for it (api-contract.md §12 as built). A room blends its
-  present users' profiles.
+  me", −0.5, BE-25), computed per request; no text is embedded for it (api-contract.md §12 as built). A taste room pools
+  its present ready users' films into one profile (`TasteProfileReader.PooledTasteAsync`, ADR-0035, BE-26).
 - By taste recommendations (BE-25, ADR-0033): `IAppDbContext.NearestAsync` returns the 200 eligible films nearest to the
   profile (`SET LOCAL hnsw.iterative_scan = relaxed_order` and a wider `hnsw.ef_search` in one transaction, pgvector ≥ 0.8,
   so filters can't cut it to 40); the pure `TasteRecommender` ranks them by cosine plus a small TMDB-rating prior, then
   MMR (λ 0.8) for variety; `match` is relevance scaled 1–99 across the 200; `because` is the 1–2 positive-weight source
-  films nearest to each pick. No AI call: only stored vectors are compared.
-- Decks and rooms by taste (BE-22): `DeckDealer` takes the 500 most popular eligible films **plus** up to 40 eligible films
+  films nearest to each pick. No AI call: only stored vectors are compared. `TasteFinder` holds this search + ranking,
+  shared by solo By taste and a taste room's start (its top 3 are the room's `blend` result, BE-26, ADR-0035).
+- Solo decks by taste (BE-22; taste rooms no longer swipe since BE-26): `DeckDealer` takes the 500 most popular eligible films **plus** up to 40 eligible films
   nearest to the profile, found in SQL (`IAppDbContext.NearestFirst`: pgvector `<=>`, the HNSW index; 40 = pgvector's default
   `hnsw.ef_search`, the most one index scan returns, and the deck's filters can leave fewer), so a film close to
   the taste is reachable even when it isn't popular; `DeckSampler` then ranks the pool by closeness, fit and variety.

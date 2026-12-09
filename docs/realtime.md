@@ -15,7 +15,7 @@ small, room-public state deltas (ADR-0031) and receives member actions that it f
 | `roomStarted` | `{ roomId, deckSize }` | mark room `swiping` with `deckSize` → go to the room deck |
 | `voteCast` | `{ roomId, deckItemId, memberId, votedCount, deckSize }` | patch voter progress and `deckSize` (no vote values in the event) |
 | `deckExtended` | `{ roomId, fromPosition, deckSize }` | the host extended a close call (ADR-0034): back to swiping, update `deckSize` and fetch new cards from `fromPosition` |
-| `roomMatched` | `{ roomId, tmdbId }` | go to the result screen |
+| `roomMatched` | `{ roomId, tmdbId }` | go to the result screen (a taste room gets it straight from the lobby, no `roomStarted`) |
 | `roomClosed` | `{ roomId }` | leave the room screen |
 
 Payloads carry **room-public** deltas only (ADR-0031) — never private or per-user data (no vote directions or verdicts,
@@ -38,9 +38,12 @@ broadcasts immediately. Group name per room: `RoomEvents.GroupFor(roomId)` → `
   remaining connections after publishing `roomClosed`.
 - Publishers: `memberJoined`/`memberLeft`/`roomClosed` BE-10; `memberReady` (after `PUT …/mood` in mood rooms, and
   after `PUT …/taste` makes a member ready in taste rooms, BE-14c, ADR-0029),
-  `roomStarted` (after `POST …/start`), `voteCast`, `deckExtended` BE-11; `roomMatched` BE-12.
+  `roomStarted` (after `POST …/start`, not in taste rooms), `voteCast`, `deckExtended` BE-11; `roomMatched` BE-12 (and
+  BE-26: after a taste room's `POST …/start`).
 - Built (BE-12): `roomMatched` (`RoomMatchedEvent`: the matched film, or the compromise's #1; `tmdbId` null when the
   compromise has no picks), published once per room by `RoomReferee` after the vote, leave or finish that decided it.
+- Built (BE-26, ADR-0035): a taste room's `POST …/start` decides at once (`kind: "blend"`): `RoomDeckService` publishes
+  `roomMatched` (the blend's #1, `tmdbId` null without picks) after its commit, once; there is no `roomStarted` and no deck.
 - Hub methods are thin: call one Application service, return. Group membership changes happen only after the service
   confirmed the member.
 - Services publish through `IRoomEventPublisher.PublishAsync(roomId, RoomEvents.X, payload, ct)` **after** `SaveChangesAsync`,

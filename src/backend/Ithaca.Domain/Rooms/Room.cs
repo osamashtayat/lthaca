@@ -182,7 +182,7 @@ public sealed class Room
             || picks.Any(p => p.BecauseTmdbIds.Count > RoomResultRules.MaxBlendBecause || p.BecauseTmdbIds.Any(id => id <= 0))
             || picks.DistinctBy(p => p.FilmId).Count() != picks.Count)
         {
-            throw new DomainException(ErrorCodes.Validation, "A blend has at most three distinct films, each with up to two pooled films, and someone decided.");
+            throw new DomainException(ErrorCodes.Validation, $"A blend has at most {RoomResultRules.MaxBlendPicks} distinct films, each with up to {RoomResultRules.MaxBlendBecause} pooled films, and someone decided.");
         }
 
         if (Mode != RoomMode.Taste || Status != RoomStatus.Lobby)

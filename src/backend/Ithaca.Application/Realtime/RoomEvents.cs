@@ -45,5 +45,8 @@ public sealed record VoteCastEvent(Guid RoomId, Guid DeckItemId, Guid MemberId, 
 /// <summary><c>deckExtended</c>: the first position of the new batch and the deck's new size (ADR-0031).</summary>
 public sealed record DeckExtendedEvent(Guid RoomId, int FromPosition, int DeckSize);
 
-/// <summary><c>roomMatched</c>: the matched film, or the compromise's #1 (null when nobody said yes to anything).</summary>
+/// <summary>
+/// <c>roomMatched</c>: the matched film, or the compromise's or a taste blend's #1 (ADR-0035); null when the result has no
+/// pick.
+/// </summary>
 public sealed record RoomMatchedEvent(Guid RoomId, int? TmdbId);

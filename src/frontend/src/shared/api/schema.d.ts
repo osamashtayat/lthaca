@@ -3780,6 +3780,9 @@ export interface components {
             seen: string[];
             reason: null | string;
             source: components["schemas"]["RoomPickSource"];
+            /** Format: int32 */
+            match: null | number;
+            because: components["schemas"]["FilmSummaryDto"][];
         };
         /** @enum {string} */
         RoomPickSource: "deck" | "recommended";
@@ -3810,7 +3813,7 @@ export interface components {
             canExtend: boolean;
         };
         /** @enum {string} */
-        RoomResultKind: "match" | "compromise";
+        RoomResultKind: "match" | "compromise" | "blend";
         /** @enum {string} */
         RoomStatus: "lobby" | "swiping" | "result" | "closed";
         /** @enum {string} */

@@ -1,3 +1,4 @@
+using Ithaca.Domain.Rooms;
 using Ithaca.Domain.Taste;
 
 namespace Ithaca.Application.Taste;
@@ -22,8 +23,8 @@ public static class TasteRecommender
     /// <summary>How much the quality prior moves relevance at most (cosine similarities of neighbours differ by a few hundredths).</summary>
     public const double QualityWeight = 0.03;
 
-    /// <summary>Most source films named per pick.</summary>
-    public const int MaxBecause = 2;
+    /// <summary>Most source films named per pick; one number with a taste room's blend (stored per pick on the room).</summary>
+    public const int MaxBecause = RoomResultRules.MaxBlendBecause;
 
     public const int MinMatch = 1;
 

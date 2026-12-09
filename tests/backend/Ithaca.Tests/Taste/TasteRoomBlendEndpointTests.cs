@@ -4,6 +4,7 @@ using System.Text.Json;
 using Ithaca.Application.Ai;
 using Ithaca.Application.Realtime;
 using Ithaca.Domain.Films;
+using Ithaca.Domain.Moods;
 using Ithaca.Infrastructure.Ai;
 using Ithaca.Infrastructure.Persistence;
 using Ithaca.Tests.Harness;
@@ -154,6 +155,77 @@ public sealed class TasteRoomBlendEndpointTests(PostgresFixture postgres) : IAsy
         picks.ShouldNotBeEmpty();
         Western.ShouldContain(TmdbId(picks[0]), "20 westerns pooled with 10 sci-fi films lean the taste towards westerns (ADR-0035)");
         picks.Select(TmdbId).ShouldNotContain(id => friendRated.Contains(id) || hostRated.Contains(id));
+    }
+
+    [Fact]
+    public async Task Start_NeverPicksAFilmAMembersHardNosRuleOut_OrOneAMemberDismissed()
+    {
+        using var host = await BrowserClient.RegisteredAsync(_factory, Ct);
+        await RateAsync(host, SciFi.Take(10));
+        var room = await CreateRoomAsync(host);
+        var code = room.GetProperty("code").GetString()!;
+        var roomId = room.GetProperty("id").GetGuid();
+        using var guest = await BrowserClient.StartAsync(_factory, Ct);
+        await JoinAsync(guest, code, "Omar");
+
+        var subtitled = SciFi.Skip(10).Take(20).ToList();
+        var dismissed = SciFi.Skip(30).First();
+        (await host.PostAsJsonAsync("/api/taste/dismissals", new { tmdbId = dismissed }, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            // Taste rooms have no mood step today, so hard nos are set on the membership directly to exercise the filter.
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Films.Where(f => subtitled.Contains(f.TmdbId)).ExecuteUpdateAsync(s => s.SetProperty(f => f.OriginalLanguage, "fr"), Ct);
+            var omar = await db.RoomMembers.SingleAsync(m => m.RoomId == roomId && m.GuestId != null, Ct);
+            omar.SetHardNos([HardNo.Subtitles]);
+            await db.SaveChangesAsync(Ct);
+        }
+
+        (await host.PostAsync(new Uri($"/api/rooms/{code}/start", UriKind.Relative), null, Ct)).EnsureSuccessStatusCode();
+
+        var ids = (await guest.GetFromJsonAsync<JsonElement>($"/api/rooms/{code}/result", Ct)).GetProperty("picks").EnumerateArray().Select(TmdbId).ToList();
+        ids.ShouldNotBeEmpty();
+        ids.ShouldNotContain(id => subtitled.Contains(id), "a member's hard no (subtitles) rules these out");
+        ids.ShouldNotContain(dismissed, "a film a present user dismissed is never picked");
+    }
+
+    [Fact]
+    public async Task Start_WithNobodyReady_IsABlendWithoutPicks()
+    {
+        using var host = await BrowserClient.RegisteredAsync(_factory, Ct);
+        await RateAsync(host, SciFi.Take(10));
+        var room = await CreateRoomAsync(host);
+        var code = room.GetProperty("code").GetString()!;
+        var roomId = room.GetProperty("id").GetGuid();
+        using var guest = await BrowserClient.StartAsync(_factory, Ct);
+        await JoinAsync(guest, code, "Omar");
+        (await host.PostAsync(new Uri($"/api/rooms/{code}/leave", UriKind.Relative), null, Ct)).EnsureSuccessStatusCode(); // the guest hosts now
+
+        using var start = await guest.PostAsync(new Uri($"/api/rooms/{code}/start", UriKind.Relative), null, Ct);
+
+        start.StatusCode.ShouldBe(HttpStatusCode.OK, await start.Content.ReadAsStringAsync(Ct));
+        var result = await guest.GetFromJsonAsync<JsonElement>($"/api/rooms/{code}/result", Ct);
+        result.GetProperty("kind").GetString().ShouldBe("blend");
+        result.GetProperty("picks").GetArrayLength().ShouldBe(0, "a guest adds no taste until BE-14c");
+        JsonSerializer.Serialize(_events.Of(roomId, RoomEvents.RoomMatched).ShouldHaveSingleItem())
+            .ShouldBe(JsonSerializer.Serialize(new RoomMatchedEvent(roomId, null)));
+    }
+
+    [Fact]
+    public async Task Start_ByANonHost_IsForbidden_AndNothingIsDecided()
+    {
+        using var host = await BrowserClient.RegisteredAsync(_factory, Ct);
+        await RateAsync(host, SciFi.Take(10));
+        var room = await CreateRoomAsync(host);
+        var code = room.GetProperty("code").GetString()!;
+        using var guest = await BrowserClient.StartAsync(_factory, Ct);
+        await JoinAsync(guest, code, "Omar");
+
+        using var start = await guest.PostAsync(new Uri($"/api/rooms/{code}/start", UriKind.Relative), null, Ct);
+
+        start.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        _events.Of(room.GetProperty("id").GetGuid(), RoomEvents.RoomMatched).ShouldBeEmpty();
+        (await guest.GetAsync(new Uri($"/api/rooms/{code}/result", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
     }
 
     private static int TmdbId(JsonElement pick) => pick.GetProperty("film").GetProperty("tmdbId").GetInt32();
