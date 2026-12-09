@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { RoomDeckItem, RoomProgress } from '../types'
+import type { Room, RoomDeckItem, RoomProgress } from '../types'
 import {
+  applyDeckSizeToProgress,
+  applyDeckSizeToRoom,
   applyLocalVoteToProgress,
   applyVoteCast,
   mergeDeckSlice,
@@ -90,5 +92,31 @@ describe('roomCache', () => {
     const merged = mergeDeckSlice(existing, incoming)
     expect(merged.map((i) => i.position)).toEqual([0, 1, 2, 3])
     expect(merged[0]?.swipe?.direction).toBe('right')
+  })
+
+  it('returns a result room and progress to swiping on deckExtended, never reopening closed rooms', () => {
+    const host = { id: 'm-host', displayName: 'Lina', kind: 'user' as const, isHost: true, isReady: true, joinedAt: '2026-11-16T18:00:00Z' }
+    const resultRoom: Room = {
+      id: 'r-1',
+      code: 'POP-428',
+      name: 'Club',
+      mode: 'justSwipe',
+      status: 'result',
+      startsAt: null,
+      createdAt: '2026-11-16T18:00:00Z',
+      deckSize: 15,
+      maxMembers: 8,
+      me: host,
+      members: [host],
+    }
+    const extendedRoom = applyDeckSizeToRoom(resultRoom, 30)
+    expect(extendedRoom?.status).toBe('swiping')
+    expect(extendedRoom?.deckSize).toBe(30)
+    expect(applyDeckSizeToRoom({ ...resultRoom, status: 'closed' }, 30)?.status).toBe('closed')
+
+    const extendedProgress = applyDeckSizeToProgress({ ...baseProgress, status: 'result', deckSize: 15 }, 30)
+    expect(extendedProgress?.status).toBe('swiping')
+    expect(extendedProgress?.deckSize).toBe(30)
+    expect(applyDeckSizeToProgress({ ...baseProgress, status: 'closed' }, 30)?.status).toBe('closed')
   })
 })

@@ -39,9 +39,14 @@ export function applyLocalVoteToProgress(
   }
 }
 
+/**
+ * Applies `deckExtended` to the cached room: bumps `deckSize` monotonically and returns a `result` room to
+ * `swiping` (ADR-0034), never reopening a closed room.
+ */
 export function applyDeckSizeToRoom(room: Room | undefined, deckSize: number): Room | undefined {
   if (!room) return undefined
-  return { ...room, deckSize: Math.max(room.deckSize, deckSize) }
+  const status = room.status === 'closed' ? 'closed' : 'swiping'
+  return { ...room, status, deckSize: Math.max(room.deckSize, deckSize) }
 }
 
 export function applyDeckSizeToProgress(
@@ -49,7 +54,8 @@ export function applyDeckSizeToProgress(
   deckSize: number,
 ): RoomProgress | undefined {
   if (!progress) return undefined
-  return { ...progress, deckSize: Math.max(progress.deckSize, deckSize) }
+  const status = progress.status === 'closed' ? 'closed' : 'swiping'
+  return { ...progress, status, deckSize: Math.max(progress.deckSize, deckSize) }
 }
 
 /**
