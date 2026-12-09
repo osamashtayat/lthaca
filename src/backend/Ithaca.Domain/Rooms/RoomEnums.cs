@@ -25,4 +25,7 @@ public enum RoomResultKind
 
     /// <summary>No match: the highest-ranked films (<see cref="RoomResultRules"/>).</summary>
     Compromise,
+
+    /// <summary>A taste room: films nearest to everyone's films pooled into one taste, without swiping (ADR-0035).</summary>
+    Blend,
 }

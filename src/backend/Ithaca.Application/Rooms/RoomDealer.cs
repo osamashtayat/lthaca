@@ -11,28 +11,54 @@ namespace Ithaca.Application.Rooms;
 
 /// <summary>
 /// Which films a room gets (a collaborator of <see cref="RoomDeckService"/> and <see cref="RoomReferee"/>, not a use-case
-/// service): its deck rounds, and the films a close call recommends (ADR-0034). Both use the room's own limits, so a
-/// recommendation fits the same moods, runtime and hard nos as the deck. Adds nothing to save on its own except dealt items.
+/// service): its deck rounds, the films a close call recommends (ADR-0034), and a taste room's blend (ADR-0035). All use
+/// the room's own limits, so a recommendation fits the same moods, runtime and hard nos as the deck. Adds nothing to save
+/// on its own except dealt items.
 /// </summary>
-public sealed class RoomDealer(IAppDbContext db, TasteProfileReader tastes, DeckDealer dealer)
+public sealed class RoomDealer(IAppDbContext db, TasteProfileReader tastes, TasteFinder finder, DeckDealer dealer)
 {
     /// <summary>
     /// A round for the room from its present members' moods (mood rooms) and hard nos; topped up by the sampler, hard nos
     /// still excluded, when the moods leave too few films. The combined mood genres also lean the picks (one strong signal).
-    /// Taste rooms: the picks lean towards the present users' blended taste, and films any present user has seen are skipped.
+    /// Taste rooms don't swipe (<see cref="BlendAsync"/>).
     /// </summary>
     public async Task<List<DeckItem>> DealAsync(Guid deckId, Guid roomId, RoomMode mode, int dealt, int count, DateTimeOffset now, CancellationToken ct)
     {
         var (filters, filter) = await FiltersAsync(roomId, mode, ct);
         IReadOnlyList<DeckSignal> signals = filter.IncludeGenres.Count > 0 ? [new DeckSignal(filter.IncludeGenres, null, null, DeckSignals.MoodWeight)] : [];
-        if (mode != RoomMode.Taste)
+        return await dealer.DealAsync(deckId, dealt, count, filters, excludedFilms: null, signals, embeddingModel: null, taste: null, now, ct);
+    }
+
+    /// <summary>
+    /// A taste room's result (ADR-0035): the films of every present <b>ready</b> user pooled into one taste
+    /// (<see cref="TasteProfileReader.PooledTasteAsync"/>; guests and users not ready add nothing) and recommended like solo
+    /// By taste (<see cref="TasteFinder"/>), the best <see cref="RoomResultRules.MaxBlendPicks"/>. Never a film a present
+    /// user has seen, liked, rated or dismissed, nor one any present member's hard nos rule out. <c>because</c> names
+    /// pooled films, never whose they are. Empty when nobody's taste counts.
+    /// </summary>
+    public async Task<IReadOnlyList<BlendPick>> BlendAsync(Guid roomId, CancellationToken ct)
+    {
+        var userIds = PresentUserIds(roomId);
+        var ready = new List<Guid>();
+        foreach (var userId in await userIds.ToListAsync(ct))
         {
-            return await dealer.DealAsync(deckId, dealt, count, filters, excludedFilms: null, signals, embeddingModel: null, taste: null, now, ct);
+            if (await tastes.IsReadyAsync(userId, ct))
+            {
+                ready.Add(userId);
+            }
         }
 
-        var userIds = PresentUserIds(roomId);
-        var taste = await tastes.BlendAsync(await userIds.ToListAsync(ct), ct);
-        return await dealer.DealAsync(deckId, dealt, count, filters, SeenBy(userIds), signals, taste?.EmbeddingModel, taste, now, ct);
+        if (await tastes.PooledTasteAsync(ready, ct) is not { } taste)
+        {
+            return [];
+        }
+
+        var (filters, _) = await FiltersAsync(roomId, RoomMode.Taste, ct);
+        var known = db.UserFilms.Where(u => userIds.Contains(u.UserId) && (u.Seen || u.Liked || u.RatingHalfStars != null)).Select(u => u.FilmId);
+        var dismissed = db.TasteDismissals.Where(d => userIds.Contains(d.UserId)).Select(d => d.FilmId);
+        var films = dealer.Filtered(db.Films.AsNoTracking(), filters[0]).Where(f => !known.Contains(f.Id) && !dismissed.Contains(f.Id));
+        var picks = await finder.FindAsync(taste, films, RoomResultRules.MaxBlendPicks, ct);
+        return picks.Select(p => new BlendPick(p.FilmId, p.Match, [.. p.BecauseTmdbIds.Take(RoomResultRules.MaxBlendBecause)])).ToList();
     }
 
     /// <summary>

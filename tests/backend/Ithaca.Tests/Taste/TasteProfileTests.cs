@@ -77,21 +77,6 @@ public sealed class TasteProfileTests
     }
 
     [Fact]
-    public async Task Blend_CountsEveryMemberTheSame_AndKeepsOneModel()
-    {
-        var v = await FakeVectorsAsync("ada", "omar", "other model");
-        var ada = TasteProfile.Build([new TasteFilm(v[0], 5)], "fake")!;
-        var omar = TasteProfile.Build([new TasteFilm(v[1], 1)], "fake")!;
-        var stray = TasteProfile.Build([new TasteFilm(v[2], 1)], "voyage-4")!;
-
-        var blend = TasteProfile.Blend([ada, omar, stray])!;
-
-        blend.EmbeddingModel.ShouldBe("fake");
-        blend.SimilarityTo(v[0]).ShouldBe(blend.SimilarityTo(v[1]), 1e-5, "weights inside a profile don't make a member count more");
-        TasteProfile.Blend([]).ShouldBeNull();
-    }
-
-    [Fact]
     public async Task Closeness_ScalesSimilarityAcrossCandidates_AndPickLeansTowardsTheTaste()
     {
         var v = await FakeVectorsAsync("taste", "far 1", "far 2", "far 3");

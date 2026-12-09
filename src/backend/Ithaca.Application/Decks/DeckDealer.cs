@@ -120,10 +120,10 @@ public sealed class DeckDealer(IAppDbContext db)
             .ToListAsync(ct);
 
     /// <summary>
-    /// The filter as hard limits. A film missing the value a mood limit needs doesn't pass it; a hard no excludes a film with
+    /// The filter as hard limits (also a taste room's hard nos, ADR-0035). A film missing the value a mood limit needs doesn't pass it; a hard no excludes a film with
     /// any of its TMDB genres, a Wikidata genre label containing one of its terms, or (subtitles) a known non-English language.
     /// </summary>
-    private IQueryable<Film> Filtered(IQueryable<Film> films, DeckFilter filter)
+    public IQueryable<Film> Filtered(IQueryable<Film> films, DeckFilter filter)
     {
         if (filter.IncludeGenres is { Count: > 0 } include)
         {

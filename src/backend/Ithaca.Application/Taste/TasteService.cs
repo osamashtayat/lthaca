@@ -4,7 +4,6 @@ using Ithaca.Application.Films;
 using Ithaca.Domain.Decks;
 using Ithaca.Domain.Taste;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace Ithaca.Application.Taste;
 
@@ -14,13 +13,10 @@ namespace Ithaca.Application.Taste;
 /// library, ADR-0012). The server decides readiness; the screen only shows it.
 /// </summary>
 public sealed class TasteService(
-    IAppDbContext db, ICurrentActor current, TasteProfileReader profiles, IOptions<TasteOptions> options, TimeProvider time)
+    IAppDbContext db, ICurrentActor current, TasteProfileReader profiles, TasteFinder finder, TimeProvider time)
 {
     /// <summary>Most recent solo swipes read for <c>notForYou</c>.</summary>
     private const int SwipeLimit = 500;
-
-    /// <summary>Nearest eligible films the recommender ranks (ADR-0033): enough for variety beyond the 50 shown at most.</summary>
-    private const int PoolSize = 200;
 
     public async Task<Result<TasteDto>> GetAsync(CancellationToken ct)
     {
@@ -65,10 +61,8 @@ public sealed class TasteService(
     }
 
     /// <summary>
-    /// The <paramref name="limit"/> films nearest to the caller's taste, best first (api-contract.md §12, ADR-0033): the
-    /// <see cref="PoolSize"/> nearest available films of the profile's model with at least <c>Taste:MinVoteCount</c> votes,
-    /// never one the caller has seen, liked, rated or dismissed, ranked by <see cref="TasteRecommender"/>. Only stored
-    /// vectors are compared (no AI call, ADR-0017). 401 for guests, 422 <c>taste.not_ready</c> below the threshold.
+    /// The <paramref name="limit"/> films nearest to the caller's taste, best first (api-contract.md §12, ADR-0033), found by
+    /// <see cref="TasteFinder"/>, never one the caller has seen, liked, rated or dismissed. 401 for guests, 422 <c>taste.not_ready</c> below the threshold.
     /// </summary>
     public async Task<Result<TasteRecommendationsDto>> RecommendationsAsync(int limit, CancellationToken ct)
     {
@@ -88,24 +82,10 @@ public sealed class TasteService(
             return new TasteRecommendationsDto([]);
         }
 
-        var model = taste.Profile.EmbeddingModel;
-        var minVotes = options.Value.MinVoteCount;
         var known = db.UserFilms.Where(u => u.UserId == userId && (u.Seen || u.Liked || u.RatingHalfStars != null)).Select(u => u.FilmId);
         var dismissed = db.TasteDismissals.Where(d => d.UserId == userId).Select(d => d.FilmId);
-        var eligible = db.Films.AsNoTracking().Where(f =>
-            f.IsAvailable && f.Embedding != null && f.EmbeddingModel == model && (f.VoteCount ?? 0) >= minVotes
-            && !known.Contains(f.Id) && !dismissed.Contains(f.Id));
-        var nearest = await db.NearestAsync(eligible, taste.Profile.Vector, PoolSize, ct);
-
-        var ids = nearest.Select(n => n.FilmId).ToList();
-        var films = await db.Films.AsNoTracking()
-            .Where(f => ids.Contains(f.Id))
-            .Select(f => new { f.Id, f.TmdbId, f.Embedding, f.VoteAverage })
-            .ToListAsync(ct);
-        var candidates = nearest
-            .Join(films, n => n.FilmId, f => f.Id, (n, f) => new TasteCandidate(f.Id, f.TmdbId, f.Embedding!, n.Similarity, f.VoteAverage))
-            .ToList();
-        var picks = TasteRecommender.Rank(candidates, taste.Sources, limit);
+        var films = db.Films.AsNoTracking().Where(f => !known.Contains(f.Id) && !dismissed.Contains(f.Id));
+        var picks = await finder.FindAsync(taste, films, limit, ct);
         if (picks.Count == 0)
         {
             return new TasteRecommendationsDto([]);

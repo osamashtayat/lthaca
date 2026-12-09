@@ -56,6 +56,40 @@ public sealed class RoomResultService(IAppDbContext db, RoomAccess access, RoomR
         db.Rooms.AsNoTracking().Where(r => r.Id == roomId).Select(r => r.Status).SingleAsync(ct);
 
     /// <summary>
+    /// A taste room's stored blend (ADR-0035): its films with their match and pooled films, no votes, no AI reason; never
+    /// extended. A film gone from the catalog is skipped (the purge keeps them, ADR-0019), never a 500.
+    /// </summary>
+    private async Task<RoomResultDto> BlendAsync(Guid roomId, DateTimeOffset decidedAt, int memberCount, CancellationToken ct)
+    {
+        var blend = await db.Rooms.AsNoTracking()
+            .Where(r => r.Id == roomId)
+            .Select(r => new { r.ResultRecommendations, r.ResultMatches, r.ResultBecause })
+            .SingleAsync(ct);
+        var filmIds = blend.ResultRecommendations;
+        var tmdbOf = await db.Films.AsNoTracking().Where(f => filmIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.TmdbId, ct);
+        var tmdbIds = tmdbOf.Values.Concat(blend.ResultBecause.Where(id => id > 0)).Distinct().ToList();
+        var films = await db.Films.AsNoTracking().Where(f => tmdbIds.Contains(f.TmdbId)).Select(FilmProjections.Summary).ToDictionaryAsync(f => f.TmdbId, ct);
+
+        var picks = new List<RoomPickDto>();
+        for (var i = 0; i < filmIds.Length; i++)
+        {
+            if (!tmdbOf.TryGetValue(filmIds[i], out var tmdbId) || !films.TryGetValue(tmdbId, out var film))
+            {
+                continue;
+            }
+
+            var because = blend.ResultBecause
+                .Skip(i * RoomResultRules.MaxBlendBecause).Take(RoomResultRules.MaxBlendBecause)
+                .Where(id => id > 0 && films.ContainsKey(id))
+                .Select(id => films[id])
+                .ToList();
+            picks.Add(new RoomPickDto(picks.Count + 1, film, 0, 0, [], [], null, RoomPickSource.Recommended, blend.ResultMatches[i], because));
+        }
+
+        return new RoomResultDto(RoomResultKind.Blend, picks, memberCount, decidedAt, CanExtend: false);
+    }
+
+    /// <summary>
     /// The stored result with each pick's film and votes, or null when the room isn't decided. With
     /// <paramref name="explain"/>, missing reasons are written now (<see cref="RoomPickExplainer"/>); without, they stay null.
     /// </summary>
@@ -68,6 +102,11 @@ public sealed class RoomResultService(IAppDbContext db, RoomAccess access, RoomR
         if (room is not { ResultKind: { } kind, DecidedAt: { } decidedAt })
         {
             return null;
+        }
+
+        if (kind == RoomResultKind.Blend)
+        {
+            return await BlendAsync(roomId, decidedAt, room.ResultMembers.Length, ct);
         }
 
         var picks = room.ResultPicks;
@@ -97,13 +136,13 @@ public sealed class RoomResultService(IAppDbContext db, RoomAccess access, RoomR
                 var yes = on.Where(v => v.Direction == SwipeDirection.Right).Select(v => v.RoomMemberId).ToList();
                 var seen = on.Where(v => v.Direction == SwipeDirection.Up).Select(v => v.RoomMemberId).ToList();
                 var noCount = on.Count(v => v.Direction == SwipeDirection.Left);
-                return new RoomPickDto(i + 1, films[filmOf[itemId]], yes.Count, noCount, yes, seen, null, RoomPickSource.Deck);
+                return new RoomPickDto(i + 1, films[filmOf[itemId]], yes.Count, noCount, yes, seen, null, RoomPickSource.Deck, null, []);
             })
             .ToList();
         dtos.AddRange(recommendedIds
             .Select(filmId => recommended.TryGetValue(filmId, out var tmdbId) && films.TryGetValue(tmdbId, out var film) ? film : null)
             .OfType<FilmSummaryDto>()
-            .Select((film, i) => new RoomPickDto(picks.Length + i + 1, film, 0, 0, [], [], null, RoomPickSource.Recommended))); // the purge keeps them (ADR-0019); a missing one is skipped, never a 500
+            .Select((film, i) => new RoomPickDto(picks.Length + i + 1, film, 0, 0, [], [], null, RoomPickSource.Recommended, null, []))); // the purge keeps them (ADR-0019); a missing one is skipped, never a 500
         // Stored reasons align with every pick the room kept; if a recommended film went missing they can't be matched.
         var complete = dtos.Count == picks.Length + recommendedIds.Length;
         IReadOnlyList<string?> reasons = complete && room.ResultReasons is { } stored ? stored : new string?[dtos.Count];

@@ -713,10 +713,20 @@ namespace Ithaca.Infrastructure.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("name");
 
+                    b.PrimitiveCollection<int[]>("ResultBecause")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("result_because");
+
                     b.Property<string>("ResultKind")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("result_kind");
+
+                    b.PrimitiveCollection<int[]>("ResultMatches")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("result_matches");
 
                     b.PrimitiveCollection<Guid[]>("ResultMembers")
                         .IsRequired()
