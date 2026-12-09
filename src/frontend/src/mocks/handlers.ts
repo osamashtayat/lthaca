@@ -3,7 +3,7 @@ import { addMockAccount, deleteMockAccount, findMockAccount, getMockSession, isM
 import { findMockFilm, mockFilms, mockTrailers } from './fixtures'
 import { createMockDeck, mockDeckDto, parseMockMood, mockDeckTop, nextMockBatch, recordMockSwipe } from './deckStore'
 import { createMockImport, hasActiveMockImport, listMockImports, mockImportOutcome, mockNotFound, readMockImport } from './importStore'
-import { getMockTaste } from './tasteStore'
+import { dismissMockRecommendation, getMockRecommendations, getMockTaste } from './tasteStore'
 import { castMockVote, finishMockRoom, mockRoomDeck, mockRoomProgress, mockRoomResult, setMockMemberReady, addMockRoomMember, createMockRoom, findMockRoom, mockRoomFor, removeMockRoomMember, setMockRoomStatus, MOCK_MAX_MEMBERS } from './roomStore'
 import { getMockUserFilm, listMockUserFilms, putMockUserFilm, setMockWatchlist } from './libraryStore'
 import { apiPath, problem, type RequestOf, type ResponseOf } from './http'
@@ -337,6 +337,21 @@ const tasteHandlers = [
   http.get(apiPath('/api/taste'), () => {
     if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
     return HttpResponse.json<ResponseOf<'/api/taste', 'get', 200>>(getMockTaste())
+  }),
+  http.get(apiPath('/api/taste/recommendations'), ({ request }) => {
+    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    const raw = new URL(request.url).searchParams.get('limit')
+    const limit = raw === null ? 20 : Number(raw)
+    if (!Number.isInteger(limit) || limit < 1 || limit > 50) return problem(400, 'validation', { limit: ['Use 1 to 50.'] })
+    if (!getMockTaste().ready) return problem(422, 'taste.not_ready')
+    return HttpResponse.json<ResponseOf<'/api/taste/recommendations', 'get', 200>>(getMockRecommendations(limit))
+  }),
+  http.post(apiPath('/api/taste/dismissals'), async ({ request }) => {
+    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    const body = (await request.json()) as RequestOf<'/api/taste/dismissals', 'post'>
+    if (!findMockFilm(body.tmdbId)) return problem(404, 'film.not_found')
+    dismissMockRecommendation(body.tmdbId)
+    return new HttpResponse(null, { status: 204 })
   }),
 ]
 

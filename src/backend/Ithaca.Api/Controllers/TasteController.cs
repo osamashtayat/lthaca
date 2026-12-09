@@ -1,7 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Ithaca.Api.Auth;
 using Ithaca.Api.Errors;
-using Ithaca.Api.OpenApi;
 using Ithaca.Application.Taste;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -25,7 +24,6 @@ public sealed class TasteController(TasteService taste) : ControllerBase
         this.ToActionResult(await taste.GetAsync(ct));
 
     [HttpGet("recommendations")]
-    [ContractStub]
     [ProducesResponseType<TasteRecommendationsDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
@@ -35,7 +33,6 @@ public sealed class TasteController(TasteService taste) : ControllerBase
         this.ToActionResult(await taste.RecommendationsAsync(limit, ct));
 
     [HttpPost("dismissals")]
-    [ContractStub]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]

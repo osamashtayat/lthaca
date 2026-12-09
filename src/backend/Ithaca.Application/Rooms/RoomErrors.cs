@@ -20,5 +20,7 @@ public static class RoomErrors
 
     public static readonly Error InvalidState = Error.Conflict(ErrorCodes.RoomInvalidState, "The room's current state doesn't allow this.");
 
+    public static readonly Error DeckFull = Error.Conflict(ErrorCodes.RoomDeckFull, "This room's deck can't grow any more.");
+
     public static readonly Error NoResult = Error.Conflict(ErrorCodes.RoomNoResult, "This room has no result yet.");
 }

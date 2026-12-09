@@ -139,14 +139,32 @@ describe('useRoomLive', () => {
 
     renderHook(() => useRoomLive('pop-428', true), { wrapper })
 
-    captured.handlers.memberJoined?.({ roomId: 'r-1', memberId: guest.id, member: guest })
     captured.handlers.memberReady?.({ roomId: 'r-1', memberId: host.id })
     captured.handlers.memberReady?.({ roomId: 'r-1', memberId: guest.id })
+    captured.handlers.roomStarted?.({ roomId: 'r-1', deckSize: 12 })
 
     expect(spy).not.toHaveBeenCalled()
     vi.advanceTimersByTime(COALESCE_MS)
     expect(spy).toHaveBeenCalledTimes(1)
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.detail('POP-428'), exact: true })
+  })
+
+  it('invalidates both room and progress (coalesced) on memberLeft and memberJoined', () => {
+    vi.useFakeTimers()
+    const client = new QueryClient()
+    const spy = vi.spyOn(client, 'invalidateQueries')
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+
+    renderHook(() => useRoomLive('pop-428', true), { wrapper })
+
+    captured.handlers.memberJoined?.({ roomId: 'r-1', memberId: guest.id, member: guest })
+    captured.handlers.memberLeft?.({ roomId: 'r-1', memberId: guest.id, newHostMemberId: host.id })
+
+    expect(spy).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(COALESCE_MS)
+    expect(spy).toHaveBeenCalledTimes(2)
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.detail('POP-428'), exact: true })
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.progress('POP-428') })
   })
 
   it('coalesces repeated voteCast cache misses into a single progress invalidation', () => {

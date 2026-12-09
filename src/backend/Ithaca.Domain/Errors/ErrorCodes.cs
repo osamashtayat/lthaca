@@ -11,9 +11,6 @@ public static class ErrorCodes
     public const string Conflict = "conflict";
     public const string ServerError = "server.error";
 
-    /// <summary>Contract stub (api-contract.md §10.4): the endpoint exists, its backlog task hasn't landed. Removed once nothing is stubbed.</summary>
-    public const string ServerNotImplemented = "server.not_implemented";
-
     /// <summary>Readiness: the database can't be reached (ADR-0028). Only <c>GET /api/health/ready</c> returns it.</summary>
     public const string HealthDatabaseUnavailable = "health.database_unavailable";
 
@@ -57,6 +54,7 @@ public static class ErrorCodes
     public const string RoomFull = "room.full";
     public const string RoomInvalidState = "room.invalid_state";
     public const string RoomNoResult = "room.no_result";
+    public const string RoomDeckFull = "room.deck_full";
 
     /// <summary>Mood text isn't a mood (unclear or off-topic) and no chips were tapped; nothing is created (ADR-0022).</summary>
     public const string MoodUnclear = "mood.unclear";

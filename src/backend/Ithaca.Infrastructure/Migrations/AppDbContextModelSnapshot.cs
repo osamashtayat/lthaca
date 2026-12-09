@@ -732,6 +732,11 @@ namespace Ithaca.Infrastructure.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("result_reasons");
 
+                    b.PrimitiveCollection<Guid[]>("ResultRecommendations")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("result_recommendations");
+
                     b.PrimitiveCollection<Guid[]>("ResultVotes")
                         .IsRequired()
                         .HasColumnType("uuid[]")
@@ -871,6 +876,32 @@ namespace Ithaca.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("ck_votes_seen_verdict", "seen_verdict IS NULL OR direction = 'Up'");
                         });
+                });
+
+            modelBuilder.Entity("Ithaca.Domain.Taste.TasteDismissal", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("FilmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("film_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("UserId", "FilmId")
+                        .HasName("pk_taste_dismissals");
+
+                    b.HasIndex("FilmId")
+                        .HasDatabaseName("ix_taste_dismissals_film_id");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasDatabaseName("ix_taste_dismissals_user_id_created_at");
+
+                    b.ToTable("taste_dismissals", (string)null);
                 });
 
             modelBuilder.Entity("Ithaca.Domain.Users.Guest", b =>
@@ -1249,6 +1280,23 @@ namespace Ithaca.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_votes_room_members_room_member_id");
+                });
+
+            modelBuilder.Entity("Ithaca.Domain.Taste.TasteDismissal", b =>
+                {
+                    b.HasOne("Ithaca.Domain.Films.Film", null)
+                        .WithMany()
+                        .HasForeignKey("FilmId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_taste_dismissals_films_film_id");
+
+                    b.HasOne("Ithaca.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_taste_dismissals_users_user_id");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>

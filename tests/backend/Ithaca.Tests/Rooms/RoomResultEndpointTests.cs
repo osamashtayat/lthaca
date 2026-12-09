@@ -174,7 +174,7 @@ public sealed class RoomResultEndpointTests(PostgresFixture postgres) : IAsyncLi
         await VoteAllAsync(guest.Client, room.Code, position => seenPositions.Contains(position) ? "up" : "left");
 
         var deck = await DeckAsync(host.Client, room.Code);
-        deck.Count.ShouldBe(Deck.RoomMaxItems, "the deck grew to its cap before anyone could finish");
+        deck.Count.ShouldBe(Deck.RoomBatchSize, "the round never grows (ADR-0034)");
         var result = await ResultAsync(host.Client, room.Code);
         result.GetProperty("kind").GetString().ShouldBe("compromise");
         var picks = result.GetProperty("picks").EnumerateArray().ToList();
@@ -206,6 +206,7 @@ public sealed class RoomResultEndpointTests(PostgresFixture postgres) : IAsyncLi
         using var _g = guest.Client;
         await (await PostAsync(host, $"/api/rooms/{code}/finish")).ShouldBeProblem(HttpStatusCode.Conflict, "room.invalid_state");
         (await PostAsync(host, $"/api/rooms/{code}/start")).Dispose();
+        await UseOwnFilmsAsync((await RoomAsync(host, code)).GetProperty("id").GetGuid());
         await (await PostAsync(guest.Client, $"/api/rooms/{code}/finish")).ShouldBeProblem(HttpStatusCode.Forbidden, "room.not_host");
         var stranger = await BrowserClient.RegisteredAsync(_factory, Ct, "Zed");
         using var _s = stranger;
@@ -369,7 +370,7 @@ public sealed class RoomResultEndpointTests(PostgresFixture postgres) : IAsyncLi
 
         var result = await finish.Content.ReadFromJsonAsync<JsonElement>(Ct);
         var picks = result.GetProperty("picks").EnumerateArray().ToList();
-        picks.Count.ShouldBe(3);
+        picks.Count.ShouldBeInRange(1, 3, "three deck picks, or the best one and the films recommended from it");
         foreach (var film in picks.Select(p => p.GetProperty("film")))
         {
             film.GetProperty("tmdbId").GetInt32().ShouldNotBe(PopularHorror);
@@ -426,6 +427,136 @@ public sealed class RoomResultEndpointTests(PostgresFixture postgres) : IAsyncLi
         }
     }
 
+    [Fact]
+    public async Task CloseCall_KeepsTheBestCard_AndRecommendsTheNearestFilmsOutsideTheDeck_NeverSeenNorAHardNo()
+    {
+        var model = $"room-recs-{Guid.NewGuid():N}";
+        var tmdb = 900_000_000 + (Random.Shared.Next(0, 1_000_000) * 1000);
+        var deckFilms = Enumerable.Range(1, Deck.RoomBatchSize).Select(i => (tmdb + i, "Comedy", i == 1 ? Vector((0, 1)) : Vector((10 + i, 1)))).ToList();
+        (int TmdbId, string Genre, float[] Vector) nearest = (tmdb + 101, "Comedy", Vector((0, 0.99f), (1, 0.14f)));
+        (int TmdbId, string Genre, float[] Vector) next = (tmdb + 102, "Comedy", Vector((0, 0.9f), (1, 0.44f)));
+        (int TmdbId, string Genre, float[] Vector) far = (tmdb + 103, "Comedy", Vector((5, 1)));
+        (int TmdbId, string Genre, float[] Vector) seen = (tmdb + 104, "Comedy", Vector((0, 1)));
+        (int TmdbId, string Genre, float[] Vector) horror = (tmdb + 105, "Horror", Vector((0, 0.995f), (2, 0.1f)));
+        await SeedFilmsAsync(model, [.. deckFilms, nearest, next, far, seen, horror]);
+
+        var host = await BrowserClient.RegisteredAsync(_factory, Ct, "Ada");
+        using var _h = host;
+        var code = RoomsEndpointTests.Code(await RoomsEndpointTests.CreateAsync(host, mode: "mood"));
+        var guest = await JoinAsync(code, "Omar");
+        using var _g = guest.Client;
+        (await PutMoodAsync(host, code, hardNos: [])).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await PutMoodAsync(guest.Client, code, hardNos: ["horror"])).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await PostAsync(host, $"/api/rooms/{code}/start")).StatusCode.ShouldBe(HttpStatusCode.OK);
+        var roomId = (await RoomAsync(host, code)).GetProperty("id").GetGuid();
+        await UseFilmsAsync(roomId, deckFilms.Select(f => f.Item1));
+        using (var markSeen = await host.PutAsJsonAsync($"/api/library/{seen.TmdbId}", new { liked = false, onWatchlist = false, seen = true, rating = (decimal?)null }, Ct))
+        {
+            markSeen.StatusCode.ShouldBe(HttpStatusCode.OK, await markSeen.Content.ReadAsStringAsync(Ct));
+        }
+
+        await VoteAllAsync(host, code, position => position == 1 ? "right" : "left");
+        await VoteAllAsync(guest.Client, code, _ => "left");
+
+        var result = await ResultAsync(host, code);
+        result.GetProperty("kind").GetString().ShouldBe("compromise");
+        result.GetProperty("canExtend").GetBoolean().ShouldBeTrue();
+        var picks = result.GetProperty("picks").EnumerateArray().ToList();
+        picks.Select(TmdbId).ShouldBe([tmdb + 1, nearest.TmdbId, next.TmdbId], "the best card, then the nearest films outside the deck");
+        picks.Select(p => p.GetProperty("source").GetString()).ShouldBe(["deck", "recommended", "recommended"]);
+        picks.Select(p => p.GetProperty("rank").GetInt32()).ShouldBe([1, 2, 3]);
+        foreach (var recommended in picks.Skip(1))
+        {
+            recommended.GetProperty("yesCount").GetInt32().ShouldBe(0);
+            recommended.GetProperty("noCount").GetInt32().ShouldBe(0);
+            Ids(recommended, "yes").ShouldBeEmpty();
+            Ids(recommended, "seen").ShouldBeEmpty();
+        }
+
+        JsonSerializer.Serialize(_events.Of(roomId, RoomEvents.RoomMatched).ShouldHaveSingleItem())
+            .ShouldBe(JsonSerializer.Serialize(new RoomMatchedEvent(roomId, tmdb + 1)));
+    }
+
+    [Fact]
+    public async Task Extend_ByTheHost_DealsAnotherRound_AndTheRoomIsDecidedAgain_UpToTheCap()
+    {
+        var room = await StartedRoomAsync(guests: 1);
+        using var _ = room;
+        var (host, guest) = (room.Members[0], room.Members[1]);
+        await VoteAllAsync(host.Client, room.Code, _ => "right");
+        await VoteAllAsync(guest.Client, room.Code, _ => "left");
+        (await ResultAsync(host.Client, room.Code)).GetProperty("canExtend").GetBoolean().ShouldBeTrue();
+        await (await PostAsync(guest.Client, $"/api/rooms/{room.Code}/extend")).ShouldBeProblem(HttpStatusCode.Forbidden, "room.not_host");
+
+        using var extend = await PostAsync(host.Client, $"/api/rooms/{room.Code}/extend");
+
+        extend.StatusCode.ShouldBe(HttpStatusCode.OK, await extend.Content.ReadAsStringAsync(Ct));
+        var extended = await extend.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        extended.GetProperty("status").GetString().ShouldBe("swiping");
+        extended.GetProperty("deckSize").GetInt32().ShouldBe(Deck.RoomMaxItems);
+        JsonSerializer.Serialize(_events.Of(room.Id, RoomEvents.DeckExtended).ShouldHaveSingleItem())
+            .ShouldBe(JsonSerializer.Serialize(new DeckExtendedEvent(room.Id, Deck.RoomBatchSize + 1, Deck.RoomMaxItems)));
+        await (await GetAsync(host.Client, $"/api/rooms/{room.Code}/result")).ShouldBeProblem(HttpStatusCode.Conflict, "room.no_result");
+        (await DeckAsync(guest.Client, room.Code)).Select(c => c.Position).ShouldBe(Enumerable.Range(1, Deck.RoomMaxItems));
+
+        await VoteAllAsync(host.Client, room.Code, _ => "left");
+        _events.Of(room.Id, RoomEvents.RoomMatched).Count.ShouldBe(1, "the guest hasn't finished the new round");
+        await VoteAllAsync(guest.Client, room.Code, _ => "left");
+
+        _events.Of(room.Id, RoomEvents.RoomMatched).Count.ShouldBe(2, "decided again once everyone finished");
+        var second = await ResultAsync(host.Client, room.Code);
+        second.GetProperty("kind").GetString().ShouldBe("compromise");
+        second.GetProperty("picks").EnumerateArray().First().GetProperty("yesCount").GetInt32().ShouldBe(1, "first-round votes still count");
+        second.GetProperty("canExtend").GetBoolean().ShouldBeFalse("the deck is at its cap");
+        await (await PostAsync(host.Client, $"/api/rooms/{room.Code}/extend")).ShouldBeProblem(HttpStatusCode.Conflict, "room.deck_full");
+    }
+
+    [Fact]
+    public async Task Extend_NeitherWhileSwiping_NorAfterAMatch()
+    {
+        var room = await StartedRoomAsync(guests: 1);
+        using var _ = room;
+        var (host, guest) = (room.Members[0], room.Members[1]);
+        await (await PostAsync(host.Client, $"/api/rooms/{room.Code}/extend")).ShouldBeProblem(HttpStatusCode.Conflict, "room.invalid_state");
+        var deck = await DeckAsync(host.Client, room.Code);
+        await VoteOkAsync(host.Client, room.Code, deck[0].Id, "right");
+        await VoteOkAsync(guest.Client, room.Code, deck[0].Id, "right");
+
+        await (await PostAsync(host.Client, $"/api/rooms/{room.Code}/extend")).ShouldBeProblem(HttpStatusCode.Conflict, "room.invalid_state");
+        var result = await ResultAsync(host.Client, room.Code);
+        result.GetProperty("kind").GetString().ShouldBe("match");
+        result.GetProperty("canExtend").GetBoolean().ShouldBeFalse();
+        result.GetProperty("picks").EnumerateArray().Single().GetProperty("source").GetString().ShouldBe("deck");
+    }
+
+    [Fact]
+    public async Task Extend_AClosedRoom_IsRoomClosed()
+    {
+        var room = await StartedRoomAsync(guests: 1);
+        using var _ = room;
+        await VoteAllAsync(room.Members[0].Client, room.Code, _ => "right");
+        await VoteAllAsync(room.Members[1].Client, room.Code, _ => "left");
+        (await PostAsync(room.Members[0].Client, $"/api/rooms/{room.Code}/close")).Dispose();
+
+        await (await PostAsync(room.Members[0].Client, $"/api/rooms/{room.Code}/extend")).ShouldBeProblem(HttpStatusCode.Conflict, "room.closed");
+        (await ResultAsync(room.Members[0].Client, room.Code)).GetProperty("canExtend").GetBoolean().ShouldBeFalse("a closed room keeps its result, but can't swipe again");
+    }
+
+    [Fact]
+    public async Task CloseCall_WithoutAnyYes_HasNoPicks_AndCanStillBeExtended()
+    {
+        var room = await StartedRoomAsync(guests: 1);
+        using var _ = room;
+        await VoteAllAsync(room.Members[0].Client, room.Code, _ => "left");
+        await VoteAllAsync(room.Members[1].Client, room.Code, _ => "left");
+
+        var result = await ResultAsync(room.Members[0].Client, room.Code);
+        result.GetProperty("picks").GetArrayLength().ShouldBe(0);
+        result.GetProperty("canExtend").GetBoolean().ShouldBeTrue();
+        using var extend = await PostAsync(room.Members[0].Client, $"/api/rooms/{room.Code}/extend");
+        extend.StatusCode.ShouldBe(HttpStatusCode.OK, await extend.Content.ReadAsStringAsync(Ct));
+    }
+
     private async Task<StartedRoom> StartedRoomAsync(int guests)
     {
         var host = await BrowserClient.RegisteredAsync(_factory, Ct, "Ada");
@@ -439,7 +570,47 @@ public sealed class RoomResultEndpointTests(PostgresFixture postgres) : IAsyncLi
 
         using var start = await PostAsync(host, $"/api/rooms/{code}/start");
         start.StatusCode.ShouldBe(HttpStatusCode.OK, await start.Content.ReadAsStringAsync(Ct));
-        return new StartedRoom((await start.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid(), code, members);
+        var roomId = (await start.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+        await UseOwnFilmsAsync(roomId);
+        return new StartedRoom(roomId, code, members);
+    }
+
+    /// <summary>
+    /// Deals this class's films 792001… as the room's round, so no film of another test (some carry vectors) makes a close
+    /// call recommend: these tests count deck picks.
+    /// </summary>
+    private Task UseOwnFilmsAsync(Guid roomId) => UseFilmsAsync(roomId, Enumerable.Range(PopularHorror + 1, Deck.RoomBatchSize));
+
+    private Task UseFilmsAsync(Guid roomId, IEnumerable<int> tmdbIds) => RoomTestDecks.ReplaceAsync(_factory.Services, roomId, tmdbIds, Ct);
+
+    /// <summary>Films with vectors of their own <paramref name="model"/>, so only they can be recommended in a test.</summary>
+    private async Task SeedFilmsAsync(string model, IEnumerable<(int TmdbId, string Genre, float[] Vector)> films)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (tmdbId, genre, vector) in films)
+        {
+            var film = Film.Create(tmdbId, $"Vector film {tmdbId}", now);
+            film.UpdateDetails($"Vector film {tmdbId}", 2001, "Overview", null, 100, [genre], 500, null, 7, 100, "en", now);
+            film.SetEmbedding(vector, model, new string('a', Film.EmbeddingSourceHashLength));
+            db.Films.Add(film);
+        }
+
+        await db.SaveChangesAsync(Ct);
+    }
+
+    /// <summary>A unit vector made of the given axes and weights.</summary>
+    private static float[] Vector(params (int Axis, float Weight)[] parts)
+    {
+        var vector = new float[Film.EmbeddingDimensions];
+        foreach (var (axis, weight) in parts)
+        {
+            vector[axis] = weight;
+        }
+
+        var norm = MathF.Sqrt(vector.Sum(v => v * v));
+        return [.. vector.Select(v => v / norm)];
     }
 
     private async Task<Member> JoinAsync(string code, string name)

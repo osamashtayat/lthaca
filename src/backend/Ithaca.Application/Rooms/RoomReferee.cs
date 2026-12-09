@@ -13,9 +13,10 @@ namespace Ithaca.Application.Rooms;
 /// <para>It runs <b>after</b> the caller's own commit, with its own <c>SaveChangesAsync</c>: two members casting the last
 /// "right" votes at the same moment can't see each other's uncommitted vote, but whichever commits last sees both here, so
 /// no match is missed. Two deciders racing are settled by the room's concurrency token (<c>xmin</c>): the loser reads the
-/// room again, finds it decided, and does nothing, so a room gets exactly one result and one <c>roomMatched</c>.</para>
+/// room again, finds it decided, and does nothing, so a round gets exactly one result and one <c>roomMatched</c>.</para>
+/// <para>A close call adds films like the ones said yes to (<see cref="RoomDealer.RecommendAsync"/>, ADR-0034).</para>
 /// </summary>
-public sealed class RoomReferee(IAppDbContext db, RoomReader reader, IRoomEventPublisher events, TimeProvider time)
+public sealed class RoomReferee(IAppDbContext db, RoomReader reader, RoomDealer dealer, IRoomEventPublisher events, TimeProvider time)
 {
     /// <summary>A conflict means another request decided or closed the room, so the second read always ends it.</summary>
     private const int Attempts = 2;
@@ -52,6 +53,13 @@ public sealed class RoomReferee(IAppDbContext db, RoomReader reader, IRoomEventP
             }
 
             verdict = due;
+            if (verdict is { Kind: RoomResultKind.Compromise, Picks.Count: > 0 })
+            {
+                var deckId = await reader.DeckIdAsync(roomId, ct);
+                var recommended = await dealer.RecommendAsync(deckId, roomId, room.Mode, cards, ct);
+                verdict = RoomResultRules.WithRecommendations(verdict, recommended);
+            }
+
             var picks = verdict.Picks;
             var seen = await db.Votes.AsNoTracking()
                 .Where(v => picks.Contains(v.DeckItemId) && members.Contains(v.RoomMemberId))
@@ -87,6 +95,7 @@ public sealed class RoomReferee(IAppDbContext db, RoomReader reader, IRoomEventP
         return reader.DeckItemsOf(roomId)
             .Select(i => new CardTally(
                 i.Id,
+                i.FilmId,
                 i.Position,
                 db.Films.Where(f => f.Id == i.FilmId).Select(f => f.Popularity).FirstOrDefault(),
                 votes.Count(v => v.DeckItemId == i.Id && v.Direction == SwipeDirection.Right),

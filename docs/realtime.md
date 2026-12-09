@@ -14,7 +14,7 @@ small, room-public state deltas (ADR-0031) and receives member actions that it f
 | `memberReady` | `{ roomId, memberId }` | mark member ready ("2 OF 3 READY") |
 | `roomStarted` | `{ roomId, deckSize }` | mark room `swiping` with `deckSize` → go to the room deck |
 | `voteCast` | `{ roomId, deckItemId, memberId, votedCount, deckSize }` | patch voter progress and `deckSize` (no vote values in the event) |
-| `deckExtended` | `{ roomId, fromPosition, deckSize }` | update `deckSize` and fetch new cards from `fromPosition` |
+| `deckExtended` | `{ roomId, fromPosition, deckSize }` | the host extended a close call (ADR-0034): back to swiping, update `deckSize` and fetch new cards from `fromPosition` |
 | `roomMatched` | `{ roomId, tmdbId }` | go to the result screen |
 | `roomClosed` | `{ roomId }` | leave the room screen |
 
@@ -50,7 +50,8 @@ broadcasts immediately. Group name per room: `RoomEvents.GroupFor(roomId)` → `
   `SignalRRoomEventPublisher` is the one place that catches and logs it.
 - Built (BE-11, ADR-0031): `memberReady` (first answer to the mood step only), `roomStarted` (`RoomStartedEvent`: initial
   `deckSize`), `voteCast` (`VoteCastEvent`: room, card, voter, voter's `votedCount` and `deckSize`, never a vote value;
-  not for a retried or rejected vote), `deckExtended` (`DeckExtendedEvent`: first new position and new `deckSize`).
+  not for a retried or rejected vote), `deckExtended` (`DeckExtendedEvent`: first new position and new `deckSize`;
+  since BE-27 only from the host's extend after a close call, ADR-0034).
 - Built (BE-10, ADR-0031): `JoinRoom`, `LeaveRoom`; `memberJoined` (`MemberJoinedEvent` with the new/returning
   `RoomMemberDto`; not for a repeated join), `memberLeft` (`MemberLeftEvent` with `newHostMemberId`, or `null` when no
   members remain), `roomClosed` (host close, or the last member leaving).

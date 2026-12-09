@@ -23,7 +23,6 @@ public static class ErrorStatusCodes
         [ErrorCodes.TmdbUnavailable] = StatusCodes.Status503ServiceUnavailable,
         [ErrorCodes.WikidataUnavailable] = StatusCodes.Status503ServiceUnavailable,
         [ErrorCodes.ServerError] = StatusCodes.Status500InternalServerError,
-        [ErrorCodes.ServerNotImplemented] = StatusCodes.Status501NotImplemented,
         [ErrorCodes.HealthDatabaseUnavailable] = StatusCodes.Status503ServiceUnavailable,
         [ErrorCodes.AuthAntiforgeryFailed] = StatusCodes.Status400BadRequest,
         [ErrorCodes.AuthUnauthenticated] = StatusCodes.Status401Unauthorized,
@@ -52,6 +51,7 @@ public static class ErrorStatusCodes
         [ErrorCodes.RoomFull] = StatusCodes.Status409Conflict,
         [ErrorCodes.RoomInvalidState] = StatusCodes.Status409Conflict,
         [ErrorCodes.RoomNoResult] = StatusCodes.Status409Conflict,
+        [ErrorCodes.RoomDeckFull] = StatusCodes.Status409Conflict,
     };
 
     public static IReadOnlyCollection<string> MappedCodes => StatusByCode.Keys;

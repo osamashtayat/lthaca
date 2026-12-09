@@ -1,4 +1,4 @@
-# ADR-0034: Taste rooms pool everyone's films into one taste
+# ADR-0035: Taste rooms pool everyone's films into one taste
 
 - **Status:** Accepted (owner, 2026-12-08)
 - **Date:** 2026-12-08

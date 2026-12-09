@@ -81,7 +81,6 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 | 422 | `mood.text_unavailable` | we couldn't read the mood text right now (the AI failed or the daily AI budget is spent) and no chips were tapped; nothing created. The screens say "mood text isn't available right now, pick a few moods instead" — BE-19 |
 | 429 | `rate.limited` | too many requests of this kind from one person (or, without a session, one IP address); the response has a `Retry-After` header in whole seconds — BE-19 (§2 as built below) |
 | 422 / 502 / 503 | `ai.refused` / `ai.invalid_output` / `ai.unavailable` | an AI call failed — exist (docs/ai.md); since BE-19 no endpoint returns them (mood text falls back, picks lose their reasons), only the catalog sync |
-| 501 | `server.not_implemented` | contract stub: the endpoint exists, its task hasn't landed (§10.4); today only `GET /api/taste/recommendations` and `POST /api/taste/dismissals` — BE-25a |
 | 503 | `tmdb.unavailable` | trailer lookup failed and nothing is cached — exists |
 | 503 | `health.database_unavailable` | readiness only (`GET /api/health/ready`, §1): the database can't be reached — BE-21 |
 
@@ -106,9 +105,9 @@ limit until it ends; refused requests don't count, every other answer does (also
 `[ContractStub]` are deleted. A later contract-first task that needs stubs again (ADR-0021) re-adds them with its first
 stub and lists the code here.
 
-**As built (BE-25a):** stubs are back for `GET /api/taste/recommendations` and `POST /api/taste/dismissals` (§12):
-501 `server.not_implemented` ("This part of Ithaca isn't ready yet") until BE-25; BE-25 deletes the plumbing again if
-nothing else is stubbed by then.
+**As built (BE-25a, BE-25):** BE-25a brought the stubs back for `GET /api/taste/recommendations` and
+`POST /api/taste/dismissals` (§12); BE-25 built both and deleted the plumbing again as BE-17 did, so no endpoint answers
+501. A later contract-first task that needs stubs re-adds them.
 
 ## 3. Shared shapes
 
@@ -325,6 +324,7 @@ match or best compromise. Codes look like `POP-428` (3 letters, dash, 3 digits),
 | `POST /api/rooms/{code}/votes` | member | `CastVoteRequest` | 204 | 400, 401, 403, 404 / `deck.item_not_found`, 409 `room.already_voted` / `room.invalid_state` / `room.closed` |
 | `GET /api/rooms/{code}/progress` | member | — | 200 `RoomProgressDto` | 401, 403, 404 |
 | `POST /api/rooms/{code}/finish` | host | — | 200 `RoomResultDto` (compromise if no match yet) | 401, 403 `room.not_host`, 404, 409 `room.invalid_state` |
+| `POST /api/rooms/{code}/extend` | host | — | 200 `RoomDto` (`status: "swiping"`, 15 more cards; ADR-0034) | 401, 403 `room.not_host`, 404, 409 `room.invalid_state` / `room.deck_full` / `room.closed` |
 | `GET /api/rooms/{code}/result` | member | — | 200 `RoomResultDto` | 401, 403, 404, 409 `room.no_result`, 429 `rate.limited` |
 | `POST /api/rooms/{code}/leave` | member | — | 204 | 401, 403, 404 |
 | `POST /api/rooms/{code}/close` | host | — | 204 | 401, 403 `room.not_host`, 404 |
@@ -341,7 +341,7 @@ type CastVoteRequest   = { voteId: string; deckItemId: string; direction: SwipeD
 type RoomMemberDto = { id: string; displayName: string; kind: "user" | "guest"; isHost: boolean; isReady: boolean; joinedAt: string }
 type RoomDto = {
   id: string; code: string; name: string; mode: RoomMode; status: RoomStatus; startsAt: string | null; createdAt: string;
-  deckSize: number;                 // "12 films to swipe"; grows when the deck is extended
+  deckSize: number;                 // "15 films to swipe"; 30 after the host extends (ADR-0034)
   maxMembers: number;               // 8 ("ADMIT 2–8")
   me: RoomMemberDto; members: RoomMemberDto[];
 }
@@ -349,8 +349,9 @@ type RoomPreviewDto = { code: string; name: string; hostDisplayName: string; mod
 type RoomProgressDto = { status: RoomStatus; deckSize: number; members: { memberId: string; votedCount: number }[] }
 type RoomResultDto = {
   kind: "match" | "compromise";
-  picks: RoomPickDto[];             // match: exactly 1; compromise: up to 3, best first
+  picks: RoomPickDto[];             // match: exactly 1; compromise: up to 3 deck picks, or the best one + up to 2 recommended
   memberCount: number; decidedAt: string;
+  canExtend: boolean;               // the host may deal 15 more (a compromise, not closed, deck under 30; ADR-0034)
 }
 type RoomPickDto = {
   rank: number; film: FilmSummaryDto;
@@ -358,6 +359,7 @@ type RoomPickDto = {
   yes: string[];    // memberIds who swiped right
   seen: string[];   // memberIds who swiped up ("Omar passed — he's seen it")
   reason: string | null;   // the AI's one-liner about this pick (BE-13), null when none; never names who said no
+  source: "deck" | "recommended";   // recommended: outside the deck, like the films said yes to; no votes (0, [], []) (ADR-0034)
 }                   // who said no is never revealed, only how many (A7)
 ```
 Rules (all in services; see docs/realtime.md for when each event is published):
@@ -373,9 +375,8 @@ Rules (all in services; see docs/realtime.md for when each event is published):
 - **Match:** every current member voted `right` on the same item → `status: "result"`, `kind: "match"`, `roomMatched`.
 - **Best compromise:** when every member has voted on every item without a match, or the host calls `finish`: rank by
   `right` votes (ties: fewer `left`, then TMDB popularity) → `kind: "compromise"`, `roomMatched` with the #1 film.
-- **Deck extension** ("Just swipe together", "Swipe 6 more"): the server adds a batch when members near the end and
-  publishes `deckExtended`. ⚠ Open (A6): the "Swipe 6 more" and "Tiebreak" buttons on the close-call board are not in
-  the first wave.
+- **Deck extension** (ADR-0034, BE-27): a round is 15 cards dealt at start; after a close call the host may extend
+  once to 30 (`POST …/extend`, `deckExtended`). "Tiebreak" (A6) is still not built.
 - **Result visibility (A7, decided):** for the picked films only, the result names who said yes
   and who has seen it, and gives just the **number** of noes, never who said no. Hard nos and mood answers are never
   shown. Nobody's "no" can be singled out, while the reason a film lost ("one of you has seen it") stays visible.
@@ -418,7 +419,7 @@ Rules (all in services; see docs/realtime.md for when each event is published):
   `sadEndings` = TMDB War or Wikidata "tragedy"; `subtitles` = a recorded original language other than `en` (films with
   none pass). Every present member's hard nos apply to every batch.
 - **Start** (host, `lobby` only; a second or concurrent start is 409 `room.invalid_state`): one shared deck per room,
-  first batch of 10. Moods combine (owner: "union, strictest runtime"): any genre a ready member asked for, minus genres a
+  its whole first round of 15 (BE-27; was a first batch of 10). Moods combine (owner: "union, strictest runtime"): any genre a ready member asked for, minus genres a
   member ruled out unless another asked for them; the shortest runtime limit; years/language only when every mood set
   one. Members who skipped the mood step don't count; no moods → the sampler. When the moods leave too few films the
   batch is topped up by the sampler, hard nos still excluded. Members need not be ready.
@@ -428,8 +429,7 @@ Rules (all in services; see docs/realtime.md for when each event is published):
   member and card → 204 even after swiping ended; otherwise 409 `room.already_voted`), then 409 `room.closed` /
   `room.invalid_state` unless `swiping`, then 404 `deck.item_not_found`, then 409 `room.already_voted`. A vote never
   touches the library (A5: no).
-- **Extension** (owner: cap 30): when a voter has 3 or fewer cards left, the next batch of 10 is dealt (same filters),
-  up to 30 cards; `deckExtended` carries the first new position. A room deck at 30 doesn't grow; ending a room is BE-12.
+- **Extension:** superseded by BE-27 (below): votes no longer deal cards.
 - **Progress:** present members, host first, with how many cards each voted on; `deckSize` 0 in the lobby.
 - **Races:** rooms carry an optimistic concurrency token (Postgres `xmin`), so a start racing a close or the last member
   leaving can't reopen the room: the close wins and the start answers 409 `room.invalid_state`. Taste rooms: §12 (BE-14).
@@ -454,13 +454,29 @@ Rules (all in services; see docs/realtime.md for when each event is published):
 - `yes` lists members in the order they voted. Hard nos can't reach the result because they never reach the deck (they
   are set in the lobby, before the deck is dealt), so the result doesn't filter them again.
 
+**As built (BE-27, ADR-0034):** rounds of 15, recommendations on a close call, extend to 30.
+- **Round:** `start` deals all 15 cards (`roomStarted` carries 15); votes never deal more, so `deckSize` is fixed per round.
+- **Close call:** when the compromise has at least one pick, the server looks for films **outside the deck** nearest to
+  the yes-weighted centroid of the cards said yes to (stored Voyage vectors of the model most of them use; pgvector
+  cosine). Same limits as the deck (moods, runtime, every present member's hard nos), never a film a present user has
+  seen. With any found, the result is the best compromise card (`source: "deck"`, rank 1) then up to 2 of them
+  (`source: "recommended"`, ranks 2–3, `yesCount`/`noCount` 0, `yes`/`seen` empty); with none, the compromise as before.
+  Nobody said yes → no picks. A match never gets recommendations. Stored on the room with the result.
+- **Extend** (host): only a `result` room whose result is a compromise; it goes back to `swiping`, the result (and its
+  reasons) cleared, and 15 more cards are dealt (positions 16–30; same limits); `deckExtended { fromPosition: 16,
+  deckSize: 30 }`. Earlier votes still count; the room is decided again by the same rules (a second `roomMatched`).
+  Check order after the host check: 409 `room.closed`, then `room.deck_full` (a compromise with 30 cards), then
+  `room.invalid_state` (swiping, lobby or a match). `GET …/result` is 409 `room.no_result` until decided again.
+- `RoomResultDto.canExtend` is the server's answer (a compromise, the room not closed, fewer than 30 cards); the client
+  shows the button to the host only (`me.isHost`).
+
 **As built (BE-13):** AI reasons on picks (owner's decisions of 2026-11-16; docs/ai.md → AI picks).
 - **Solo top 3:** our own order of the right swipes as before; the best 20 that have Wikidata facts go to
   `rank-candidates.v2` with the user's own signals (the deck's mood genres, keywords and runtime; Wikidata genres of films
   they loved or swiped away). Its top 3 come first with their reasons; ids we didn't send and repeats are dropped; the
   rest fill up in our order with `reason: null`. Ranked on every `GET …/top` (nothing stored), so a new swipe can change it.
 - **Room result:** the picks and their order stay exactly as §6 decides (votes, then popularity); the AI only adds
-  `reason` (`explain-pick.v2`, given each pick's Wikidata facts and its yes / no / seen **counts**, never who voted what,
+  `reason` (`explain-pick.v3` since BE-27, given each pick's source, Wikidata facts and its yes / no / seen **counts**, never who voted what,
   anyone's mood or hard nos). Written on the first read of `GET …/result` and stored on the room, so every member sees
   the same reasons; `finish` returns the stored reasons, or `null` before that first read; picks without facts get `null`.
 - **Failures:** provider down, refusal, invalid reply or a 20 s timeout → the same picks with `reason: null` and a 200,
@@ -574,7 +590,7 @@ The stubs follow this file exactly. Names the shapes above leave implicit, now f
 | A3 | Can anonymous visitors use solo "Just swipe"? | **Decided: no.** Solo needs a signed-in user |
 | A4 | Routes for deck and top 3 | **Decided:** `/deck/:deckId` and `/deck/:deckId/top`; `/mood` is the picker |
 | A5 | Can a room vote be changed? Does `seenVerdict` in a room update the library? | No and no |
-| A6 | "Swipe 6 more" / "Tiebreak" on the close-call board | Not first wave |
+| A6 | "Swipe 6 more" / "Tiebreak" on the close-call board | "Swipe 15 more": built as the host's extend (ADR-0034, BE-27); tiebreak not first wave |
 | A7 | Reveal each member's votes on the result screen? | **Decided:** name yes and seen, count noes only; picks only |
 | A8 | Rating implies seen? Liked vs rating? | **Decided:** rating ⇒ seen; liked is a separate flag |
 | A9 | "Watching" shelf and "Keep watching · 42 min left" | **Decided: dropped.** No Watching state, shelf or Tonight row |
@@ -661,13 +677,17 @@ the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stu
 - **The solo taste deck** (`POST /api/decks` with `source: "taste"`) is **deprecated** (ADR-0033): it still works, the UI
   no longer starts it; a later task removes it once nothing uses it (§10.3).
 - **Taste rooms** go straight to a result: every ready member's films pooled into one taste and recommended like solo
-  (ADR-0034); that contract change lands with BE-26.
+  (ADR-0035); that contract change lands with BE-26.
 - Check order once built: input validation (400: `mood` with a taste deck, a blank room name) before readiness (422).
 - The board's "Because you loved …" lines under the first cards are not in this contract (no field yet); the first
   cards are simply the deck's first items.
 
-**As built (BE-25a):** the recommendation and dismissal rows are contract stubs: access (401) and input validation (400)
-answer as above, the use case answers 501 `server.not_implemented` until BE-25 (§10.4; BE-25a re-added the stub plumbing).
+**As built (BE-25):** both recommendation rows are live (BE-25a added them as stubs). The pool is the 200 nearest
+available films of the profile's model with at least `Taste:MinVoteCount` TMDB votes (default 200), minus the exclusions
+above; they are ranked by closeness plus a small rating prior, then diversified (MMR) so the list isn't one franchise.
+`match` scales that score across the 200 (the best is 99); `items` is `[]` when no film behind the profile has a vector.
+A dismissal is one `taste_dismissals` row per user and film (a repeat, even at the same moment, is a 204), weighs −0.5
+in the profile (a 5-star rating or a like weighs +1, docs/ai.md) and is deleted with the account.
 
 **As built (BE-14):** the first three rows are live (the picker rows are BE-14b and BE-14c).
 - **Signals and counts:** `signalCount` = library rows liked (a seen + "loved it" swipe sets liked) or rated ≥ 3.5;
