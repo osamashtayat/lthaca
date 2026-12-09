@@ -16,6 +16,8 @@ export const queryKeys = {
     detail: (tmdbId: number) => ['films', 'detail', tmdbId] as const,
     genres: ['films', 'genres'] as const,
     trailer: (tmdbId: number) => ['films', 'trailer', tmdbId] as const,
+    // The film picker's list (ADR-0029): popular films, or the title search.
+    picker: (search: string) => ['films', 'picker', search] as const,
   },
   decks: {
     all: ['decks'] as const,

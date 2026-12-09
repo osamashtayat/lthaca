@@ -1,6 +1,6 @@
 import type { components } from '@/shared/api'
-import { mockFilms } from './fixtures'
-import { getMockUserFilm, isOnMockWatchlist, listMockUserFilms } from './libraryStore'
+import { findMockFilm, mockFilms } from './fixtures'
+import { getMockUserFilm, isOnMockWatchlist, listMockUserFilms, putMockUserFilm } from './libraryStore'
 
 type TasteDto = components['schemas']['TasteDto']
 type TasteRecommendationsDto = components['schemas']['TasteRecommendationsDto']
@@ -75,6 +75,28 @@ export function parseMockExclude(raw: string | null): Set<number> | null {
   const ids = raw.split(',').map((part) => part.trim())
   if (ids.some((id) => !/^\d+$/.test(id) || Number(id) < 1)) return null
   return new Set(ids.map(Number))
+}
+
+/** The picker's limits (api-contract §12, ADR-0029); keep in step with `features/taste/pickLimits.ts` and the server. */
+export const MOCK_PICKS_MIN = 10
+export const MOCK_PICKS_MAX = 20
+export const MOCK_PICKS_INVALID = { tmdbIds: ['Pick 10 to 20 different films.'] }
+
+/** Checks a `TastePicksRequest` like the server: 10–20 distinct ids (else `invalid`), every one in the catalog. */
+export function checkMockPicks(tmdbIds: unknown): 'ok' | 'invalid' | 'not_found' {
+  if (!Array.isArray(tmdbIds) || tmdbIds.length < MOCK_PICKS_MIN || tmdbIds.length > MOCK_PICKS_MAX) return 'invalid'
+  if (new Set(tmdbIds).size !== tmdbIds.length || tmdbIds.some((id) => !Number.isInteger(id))) return 'invalid'
+  return tmdbIds.every((id: number) => findMockFilm(id)) ? 'ok' : 'not_found'
+}
+
+/** A user's picks become likes in the mock library; it only adds (other flags and the rating stay). */
+export function likeMockPicks(tmdbIds: readonly number[]) {
+  for (const tmdbId of tmdbIds) {
+    const current = getMockUserFilm(tmdbId)
+    if (current && !current.liked) {
+      putMockUserFilm(tmdbId, { liked: true, onWatchlist: current.onWatchlist, seen: current.seen, rating: current.rating })
+    }
+  }
 }
 
 /** "Not for me" (idempotent). */

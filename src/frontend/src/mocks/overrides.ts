@@ -40,3 +40,11 @@ export const roomResultWithoutReasons = (result: ResponseOf<'/api/rooms/{code}/r
       picks: result.picks.map((p) => ({ ...p, reason: null })),
     }),
   )
+/** The picker's catalog list with `count` films (the mock catalog has fewer than the picker's maximum of 20). */
+export const manyPickerFilms = (count: number) =>
+  http.get(apiPath('/api/films'), () => {
+    const items = Array.from({ length: count }, (_, i) => ({
+      tmdbId: 900000 + i, title: `Picker Film ${i + 1}`, releaseYear: 2000 + i, posterPath: null, runtimeMinutes: 100, genres: ['Drama'], voteAverage: 7,
+    }))
+    return HttpResponse.json<ResponseOf<'/api/films', 'get', 200>>({ items, page: 1, pageSize: count, totalCount: count })
+  })

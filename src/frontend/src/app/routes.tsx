@@ -12,7 +12,7 @@ import { CinemaPage } from '@/features/library'
 import { FilmPage } from '@/features/films'
 import { ImportPage } from '@/features/import'
 import { ProfilePage } from '@/features/profile'
-import { TastePage } from '@/features/taste'
+import { PickFilmsPage, TastePage } from '@/features/taste'
 import { TonightPage } from '@/features/tonight'
 import { RoomLayout, RoomPage, RoomResultPage, RoomsPage, RoomSwipePage } from '@/features/rooms'
 
@@ -36,6 +36,7 @@ export const routes: RouteObject[] = [
           { path: '/deck/:deckId/top', element: <DeckTopPage /> },
           { path: '/mood', element: <MoodPage /> },
           { path: '/taste', element: <TastePage /> },
+          { path: '/taste/pick', element: <PickFilmsPage /> },
           { path: '/cinema', element: <CinemaPage /> },
           { path: '/import', element: <ImportPage /> },
           { path: '/profile', element: <ProfilePage /> },
