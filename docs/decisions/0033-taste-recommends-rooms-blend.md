@@ -1,6 +1,6 @@
 # ADR-0033: By taste recommends films; taste rooms blend to a result
 
-- **Status:** Accepted (owner, 2026-12-07)
+- **Status:** Accepted (owner, 2026-12-07); decision 4 superseded by ADR-0035 (pooled films)
 - **Date:** 2026-12-07
 - **Amends:** ADR-0029 (what By taste does once ready), api-contract.md §12 and §6
 - **Built by:** BE-25a (contract and stubs), BE-25 (solo), BE-26 (group blend, after BE-14c), FE-24 (solo screen),
