@@ -82,6 +82,8 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 | 422 | `deck.no_yeses` | top 3 requested before any right swipe |
 | 422 | `taste.not_ready` | a deck (or, for its host, a room) by taste without enough history (§12) — BE-14a |
 | 422 | `mood.unclear` | mood text isn't a mood (unclear or off-topic) and no chips were tapped; nothing created (ADR-0022) |
+| 404 | `mood.not_found` | no mood-picks session with that id belongs to the caller (§15) — BE-29a |
+| 409 | `mood.refine_limit` | the mood-picks session already has its last turn (§15, ADR-0038) — BE-29a |
 | 422 | `mood.text_unavailable` | we couldn't read the mood text right now (the AI failed or the daily AI budget is spent) and no chips were tapped; nothing created. The screens say "mood text isn't available right now, pick a few moods instead" — BE-19 |
 | 429 | `rate.limited` | too many requests of this kind from one person (or, without a session, one IP address); the response has a `Retry-After` header in whole seconds — BE-19 (§2 as built below) |
 | 422 / 502 / 503 | `ai.refused` / `ai.invalid_output` / `ai.unavailable` | an AI call failed — exist (docs/ai.md); since BE-19 no endpoint returns them (mood text falls back, picks lose their reasons), only the catalog sync |
@@ -104,7 +106,7 @@ limit until it ends; refused requests don't count, every other answer does (also
 | `room-join` | `POST /api/rooms/{code}/join` | 20 per 10 min |
 | `deck-create` | `POST /api/decks` (any source; its mood AI call included) | 30 per hour |
 | `import-create` | `POST /api/imports` (ADR-0024) | 5 per day |
-| `ai` | `PUT /api/rooms/{code}/mood`, `GET /api/decks/{deckId}/top`, `GET /api/rooms/{code}/result` | 60 per 10 min |
+| `ai` | `PUT /api/rooms/{code}/mood`, `GET /api/decks/{deckId}/top`, `GET /api/rooms/{code}/result`, `POST /api/moods`, `POST /api/moods/{moodId}/refine` (§15) | 60 per 10 min |
 
 **As built (BE-17):** every endpoint is live, so the stub code (501 `server.not_implemented`), `ContractStub` and
 `[ContractStub]` are deleted. A later contract-first task that needs stubs again (ADR-0021) re-adds them with its first
@@ -119,6 +121,9 @@ stub and lists the code here.
 `server.not_implemented`.
 
 **As built (BE-28):** all three rows and `exclude` are live. BE-14b's film picker rows (§12) were the last stubs; **BE-14c** built them and deleted the 501 stub plumbing again, so no endpoint answers 501.
+
+**As built (BE-29a):** the stub plumbing is back for mood picks (ADR-0038): `POST /api/moods`, `GET /api/moods/{moodId}`
+and `POST /api/moods/{moodId}/refine` (§15) answer 501 `server.not_implemented`; the refine body is validated already.
 
 ## 3. Shared shapes
 
@@ -234,8 +239,9 @@ re-issues `XSRF-TOKEN` on every answer it gives; forgot-password changes nobody 
 
 ## 5. Solo deck and swipes (incl. by mood)
 
-A solo deck belongs to one user. "Just swipe" starts with a varied **sampler** and adapts; "By mood" starts from a
-`MoodQuery`. Cards are `DeckItem`s at increasing positions; the client asks for more as it nears the end.
+A solo deck belongs to one user. "Just swipe" starts with a varied **sampler** and adapts; a deck by mood starts from a
+`MoodQuery`. **Since ADR-0038 the solo By mood screen uses §15 (3 picks) instead**; `source: "mood"` stays for existing
+links and is removed in a later task. Cards are `DeckItem`s at increasing positions; the client asks for more as it nears the end.
 
 | Method & path | Access | Body | Success | Errors |
 |---|---|---|---|---|
@@ -976,3 +982,46 @@ BE-16; guests and visitors get 401 `auth.unauthenticated`. `DELETE /api/profile`
 sends it; keep the `Content-Type: application/json`). Password change and deletion re-issue `XSRF-TOKEN` like the §4 actions
 (checked on the stub answer). A body missing a required property is a 400 `validation` on `$` (deserialisation),
 an empty one a 400 on the field. `profile.wrong_password` is in all three code lists with its user text.
+
+## 15. Mood picks (BE-29a, ADR-0038)
+
+Solo By mood ends in **3 picks with a reason each**, not a deck. The person steers with a nudge or a few words; each
+answer is a **turn**. A session is a `MoodQuery` with its `MoodTurn`s. Rooms keep the mood step of §6.
+
+| Method & path | Access | Body | Success | Errors |
+|---|---|---|---|---|
+| `POST /api/moods` | user | `MoodInput` (§5) | 201 `MoodPicksDto` (turn 1), `Location: /api/moods/{id}` | 400, 401, 422 `mood.unclear` / `mood.text_unavailable`, 429 `rate.limited` |
+| `GET /api/moods/{moodId}` | user | — | 200 `MoodPicksDto` | 401, 404 `mood.not_found` |
+| `POST /api/moods/{moodId}/refine` | user | `RefineMoodRequest` | 200 `MoodPicksDto` (one more turn) | 400 `errors.nudge`, 401, 404 `mood.not_found`, 409 `mood.refine_limit`, 429 `rate.limited` |
+
+```ts
+type MoodNudge = "lighter" | "darker" | "shorter" | "older" | "newer" | "different" | "seenThese"
+type RefineMoodRequest = { nudge: MoodNudge | null; text: string | null }   // at least one (400 errors.nudge); text ≤ 280
+type MoodPickDto = { film: FilmDto; reason: string | null }                 // reason: one warm line, null when we have none
+type MoodTurnDto = {
+  index: number;                 // 1 = the first picks, then one per refine
+  nudge: MoodNudge | null;       // what steered this turn (null on turn 1)
+  feedbackIgnored: boolean;      // the refine text wasn't used (not a mood, or we couldn't read it); never echoed back
+  reasonsUnavailable: boolean;   // picks in our own order without reasons (AI down or budget spent)
+  picks: MoodPickDto[];          // 3, fewer only when the catalog runs out; [] = nothing left for this mood
+}
+type MoodPicksDto = {
+  id: string; mood: MoodQueryDto;   // §5, incl. textIgnored / textUnavailable for the first text
+  turns: MoodTurnDto[];             // oldest first; the last is current
+  maxTurns: number;                 // 4
+  canRefine: boolean;               // false once turns.length = maxTurns
+}
+```
+Rules (server-side; the UI never decides them):
+- **Turn 1:** the mood text goes through `mood-parse.v2` exactly as §5 (ADR-0022 rows, BE-19 fallback, the same 422s).
+  We retrieve about 40 candidates from our catalog: the hard filters (excluded genres, runtime, years, language), nearest
+  first to the embedded mood text (blended with the caller's taste when they have one), topped up by popularity. Films
+  the caller has `seen` are never picked. The AI picks 3 from those candidates only and writes a reason from Wikidata
+  facts (ADR-0017); every id is checked. AI down or budget spent → our top 3 by retrieval order, `reasonsUnavailable`.
+- **Refine:** `text` goes through the same guard; a mood in it narrows the filters (the stricter runtime and years win),
+  anything else sets `feedbackIgnored` and the turn uses the nudge alone (or, with no nudge, just "different"). Never a
+  422 on refine. Every film shown in an earlier turn is excluded. `seenThese` also marks the current turn's 3 films
+  `seen` in the caller's library (§7 effects). `different` asks for a clear change of direction.
+- At most 4 turns (`maxTurns`); a fifth → 409 `mood.refine_limit`. Someone else's or an unknown id → 404 `mood.not_found`.
+- The user's text (mood or refine) is never logged or sent back, except `mood.text` in their own session as in §5.
+- Routes: `/mood` (picker), `/mood/:moodId` (picks).

@@ -11,6 +11,9 @@ public static class ErrorCodes
     public const string Conflict = "conflict";
     public const string ServerError = "server.error";
 
+    /// <summary>Contract stub (api-contract.md §10.4): the endpoint exists, its backlog task hasn't landed. Removed once nothing is stubbed.</summary>
+    public const string ServerNotImplemented = "server.not_implemented";
+
     /// <summary>Readiness: the database can't be reached (ADR-0028). Only <c>GET /api/health/ready</c> returns it.</summary>
     public const string HealthDatabaseUnavailable = "health.database_unavailable";
 
@@ -76,6 +79,12 @@ public static class ErrorCodes
     /// nothing is created. The screens ask for a few moods instead (BE-19).
     /// </summary>
     public const string MoodTextUnavailable = "mood.text_unavailable";
+
+    /// <summary>No mood-picks session with that id belongs to the caller (api-contract.md §15, ADR-0038).</summary>
+    public const string MoodNotFound = "mood.not_found";
+
+    /// <summary>A mood-picks session already has its last turn; start a new mood instead (api-contract.md §15, ADR-0038).</summary>
+    public const string MoodRefineLimit = "mood.refine_limit";
 
     /// <summary>Too many requests from one person or address for this kind of call; the response carries <c>Retry-After</c> (BE-19).</summary>
     public const string RateLimited = "rate.limited";

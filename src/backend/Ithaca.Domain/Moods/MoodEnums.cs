@@ -40,3 +40,15 @@ public static class RuntimeLimits
         _ => null,
     };
 }
+
+/// <summary>A one-tap way to steer mood picks that didn't fit (ADR-0038). The server owns what each one means.</summary>
+public enum MoodNudge
+{
+    Lighter,
+    Darker,
+    Shorter,
+    Older,
+    Newer,
+    Different,
+    SeenThese,
+}

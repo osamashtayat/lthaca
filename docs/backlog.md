@@ -36,6 +36,8 @@ flowchart LR
   BE14 --> BE25a[BE-25a recommendations contract] --> BE25[BE-25 recommendations]
   BE25 --> BE26[BE-26 taste rooms pooled films]
   BE26 --> BE28a[BE-28a refresh contract] --> BE28[BE-28 refresh]
+  BE09 --> BE29a[BE-29a mood picks contract] --> BE29[BE-29 mood picks]
+  BE29a --> FE29[FE-29 mood picks screens]
   OPS12[OPS-12 import + half-star decision] --> BE15a[BE-15a import contract] --> BE15[BE-15 import]
   BE05 --> OPS12
   BE05 --> BE20[BE-20 half-star ratings] --> BE15
@@ -314,6 +316,51 @@ lint, test, build.
 - **Acceptance:** with mocks: max 2 moods, ≤ 280 chars, loading while the LLM works, each `ai.*` error and
   `mood.unclear` shows its message; `textIgnored` shows the note; the user's text is never shown back in a message.
 - **Tests:** picker state; error mapping; `mood.unclear` keeps the text; `textIgnored` note.
+
+### BE-29a — Mood picks: contract and stubs (ADR-0038) · `Done` (PR #134)
+- **Objective:** unblock FE-29 before the mood-picks logic exists.
+- **Deps:** BE-09. **Modules:** `Application/Moods` (`MoodPickDtos`, `MoodErrors`, stub `MoodPickService`),
+  `Domain/Moods` (`MoodNudge`), `MoodsController`, the 501 plumbing (`ContractStub`, `[ContractStub]`,
+  `server.not_implemented`), `ErrorCodes`, `ErrorStatusCodes`, `problem.ts`, `contracts/openapi.json`, `schema.d.ts`,
+  `docs/api-contract.md` §2/§5/§15, glossary (`MoodTurn`), ADR-0038.
+- **Contract:** §15: `POST /api/moods`, `GET /api/moods/{moodId}`, `POST /api/moods/{moodId}/refine`; `MoodPicksDto`,
+  `MoodTurnDto`, `MoodPickDto`, `RefineMoodRequest`, `MoodNudge`; 404 `mood.not_found`, 409 `mood.refine_limit`.
+- **Scope:** in: the shapes and codes above; the three rows answer 501; refine without nudge or text → 400
+  `errors.nudge`. Out: logic (BE-29), screens (FE-29).
+- **Acceptance:** the rows in `openapi.json`, answering 501 `server.not_implemented`. **Tests:** stub slice tests; only
+  the stub code maps to 501.
+
+### BE-29 — Mood picks: retrieve, pick, refine (ADR-0038) · `Todo`
+- **Objective:** By mood answers with 3 films Claude picks from candidates we retrieve by the person's words, and
+  refines them on a nudge or a few words.
+- **Deps:** BE-29a. **Modules:** `Domain/Moods` (`MoodTurn`), `Application/Moods` (`MoodCandidateFinder`,
+  `MoodPickService`), `Application/Ai` (`MoodPickOutput`, prompt id), `Application/Decks` (share the mood filter predicate
+  with `DeckDealer`, don't copy it), `prompts/mood-pick.v1.md` + schema, `appsettings.json` model overrides, migration,
+  `evals/`, docs/ai.md (mood flow).
+- **Contract:** §15 as written.
+- **Scope:** in: `mood_turns` (max 4 per `MoodQuery`); ~40 candidates: hard filters, nearest to the embedded mood text
+  (`EmbeddingInputType.Query`) blended 3:1 with the `TasteProfile`, topped up by popularity, excluding seen and already
+  shown films; `mood-pick.v1` on Sonnet via `AiBudget` (ids validated, deduped, padded from retrieval order,
+  `reasonsUnavailable` on failure); refine text through `mood-parse.v2` (stricter filters win, otherwise
+  `feedbackIgnored`); `seenThese` marks the current picks `seen`; `mood-parse` model override to Haiku; delete the stub
+  plumbing. Out: removing deck `source: "mood"` (a later cleanup), rooms.
+- **Acceptance:** §15 rules hold; mood text never logged; replay evals green; live evals run once with their result in
+  the PR. **Tests:** create → 3 picks; refine excludes earlier picks; fifth turn → 409; another user's id → 404; LLM
+  failure → picks without reasons; an id the LLM made up is dropped; `seenThese` updates the library; mood-pick eval
+  cases (exclusions honoured, runtime honoured, injection in refine text, no title in reasons).
+
+### FE-29 — Mood picks screens (ADR-0038) · `Todo`
+- **Objective:** By mood ends on 3 picks the person can open or steer, instead of a deck.
+- **Deps:** BE-29a. **Modules:** `src/features/mood/`, `src/shared/query/queryKeys.ts`, `src/app/routes.tsx`, `src/mocks/`.
+- **Contract:** §15.
+- **Scope:** in: `/mood` keeps `MoodPicker`, its button "Find my film" → `POST /api/moods` → `/mood/:moodId`; picks page:
+  3 cards (poster, title, year, runtime, reason), tap → `/films/:tmdbId`; refine bar (nudge chips + one text field,
+  ≤ 280) → `POST …/refine`; earlier turns collapsed above; notes for `textIgnored`, `textUnavailable`,
+  `feedbackIgnored`, `reasonsUnavailable`; the `canRefine = false` end state ("Start a new mood"); mocks with a
+  `moodStore` reset in `src/test/setup.ts`. Out: room mood step (unchanged), the deck-by-mood screens.
+- **Acceptance:** at 375px with mocks: create, refine up to the limit, each error's message, the user's text never shown
+  back in a message; touch targets ≥ 44px. **Tests:** picks render; refine sends the nudge/text and shows the new turn;
+  `mood.unclear` keeps the text on `/mood`; limit state; each note.
 
 ## Taste
 
