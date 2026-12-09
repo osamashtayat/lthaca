@@ -400,7 +400,7 @@ lint, test, build.
 - **Acceptance:** both endpoints in `openapi.json`; user → 501, anonymous → 401, `limit` outside 1–50 → 400 `errors.limit`.
   **Tests:** stub slice test; only the stub code maps to 501.
 
-### BE-25 — Taste recommendations and dismissals (ADR-0033) · `In progress`
+### BE-25 — Taste recommendations and dismissals (ADR-0033) · `Done` (PRs #112, #108–#111, #113)
 - **Objective:** By taste answers with the films nearest to the user's `TasteProfile`, without a deck.
 - **Deps:** BE-25a. **Modules:** `Domain/Taste` (`TasteDismissal`), `Application/Taste` (`TasteService`,
   `TasteProfileReader`, a pure `TasteRecommender`), `IAppDbContext` + `AppDbContext` (a vector search that can return
@@ -432,7 +432,7 @@ lint, test, build.
 - **Acceptance:** per §6. **Tests:** ranker unit tests (a film one member dislikes loses to a film all like); slice:
   host start → result + one `roomMatched`; seen films and hard nos never picked; members not ready add nothing.
 
-### FE-24 — By taste recommendations screen (ADR-0033) · `Todo`
+### FE-24 — By taste recommendations screen (ADR-0033) · `Done` (PR #105)
 - **Objective:** `/taste` shows the films we recommend instead of "Deal my deck".
 - **Deps:** BE-25a, FE-13. **Modules:** `src/features/taste/`, `src/shared/query/queryKeys.ts`, `src/mocks/`.
 - **Contract:** §12 (recommendation rows), §7 (watchlist, seen / loved).

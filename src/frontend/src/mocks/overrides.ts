@@ -19,7 +19,16 @@ export const spyRoomDeckSlice = (
     onRequest(new URL(request.url).searchParams.get('fromPosition'))
     return HttpResponse.json<ResponseOf<'/api/rooms/{code}/deck', 'get', 200>>(items)
   })
-export const notReadyTasteDeck = () => http.post(apiPath('/api/decks'), () => problem(422, 'taste.not_ready'))
+/** The list call answers 422: `beforeAnswer` lets a test script what the taste refetch will say. */
+export const notReadyTasteRecommendations = (beforeAnswer: () => void = () => {}) =>
+  http.get(apiPath('/api/taste/recommendations'), () => {
+    beforeAnswer()
+    return problem(422, 'taste.not_ready')
+  })
+export const noTasteRecommendations = () =>
+  http.get(apiPath('/api/taste/recommendations'), () =>
+    HttpResponse.json<ResponseOf<'/api/taste/recommendations', 'get', 200>>({ items: [] }),
+  )
 export const importAlreadyRunning = () => http.post(apiPath('/api/imports'), () => problem(409, 'import.already_running'))
 export const roomResultWithoutReasons = (result: ResponseOf<'/api/rooms/{code}/result', 'get', 200>) =>
   http.get(apiPath('/api/rooms/{code}/result'), () =>

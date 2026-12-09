@@ -39,6 +39,9 @@ export const queryKeys = {
   taste: {
     all: ['taste'] as const,
     me: ['taste', 'me'] as const,
+    // Under `taste.all`: a like or rating (useUpdateUserFilm) changes the profile, so the list refetches with it.
+    recommendationsAll: ['taste', 'recommendations'] as const,
+    recommendations: (limit: number) => ['taste', 'recommendations', limit] as const,
   },
   rooms: {
     all: ['rooms'] as const,

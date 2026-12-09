@@ -81,7 +81,6 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 | 422 | `mood.text_unavailable` | we couldn't read the mood text right now (the AI failed or the daily AI budget is spent) and no chips were tapped; nothing created. The screens say "mood text isn't available right now, pick a few moods instead" — BE-19 |
 | 429 | `rate.limited` | too many requests of this kind from one person (or, without a session, one IP address); the response has a `Retry-After` header in whole seconds — BE-19 (§2 as built below) |
 | 422 / 502 / 503 | `ai.refused` / `ai.invalid_output` / `ai.unavailable` | an AI call failed — exist (docs/ai.md); since BE-19 no endpoint returns them (mood text falls back, picks lose their reasons), only the catalog sync |
-| 501 | `server.not_implemented` | contract stub: the endpoint exists, its task hasn't landed (§10.4); today only `GET /api/taste/recommendations` and `POST /api/taste/dismissals` — BE-25a |
 | 503 | `tmdb.unavailable` | trailer lookup failed and nothing is cached — exists |
 | 503 | `health.database_unavailable` | readiness only (`GET /api/health/ready`, §1): the database can't be reached — BE-21 |
 
@@ -106,9 +105,9 @@ limit until it ends; refused requests don't count, every other answer does (also
 `[ContractStub]` are deleted. A later contract-first task that needs stubs again (ADR-0021) re-adds them with its first
 stub and lists the code here.
 
-**As built (BE-25a):** stubs are back for `GET /api/taste/recommendations` and `POST /api/taste/dismissals` (§12):
-501 `server.not_implemented` ("This part of Ithaca isn't ready yet") until BE-25; BE-25 deletes the plumbing again if
-nothing else is stubbed by then.
+**As built (BE-25a, BE-25):** BE-25a brought the stubs back for `GET /api/taste/recommendations` and
+`POST /api/taste/dismissals` (§12); BE-25 built both and deleted the plumbing again as BE-17 did, so no endpoint answers
+501. A later contract-first task that needs stubs re-adds them.
 
 ## 3. Shared shapes
 
@@ -682,8 +681,12 @@ the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stu
 - The board's "Because you loved …" lines under the first cards are not in this contract (no field yet); the first
   cards are simply the deck's first items.
 
-**As built (BE-25a):** the recommendation and dismissal rows are contract stubs: access (401) and input validation (400)
-answer as above, the use case answers 501 `server.not_implemented` until BE-25 (§10.4; BE-25a re-added the stub plumbing).
+**As built (BE-25):** both recommendation rows are live (BE-25a added them as stubs). The pool is the 200 nearest
+available films of the profile's model with at least `Taste:MinVoteCount` TMDB votes (default 200), minus the exclusions
+above; they are ranked by closeness plus a small rating prior, then diversified (MMR) so the list isn't one franchise.
+`match` scales that score across the 200 (the best is 99); `items` is `[]` when no film behind the profile has a vector.
+A dismissal is one `taste_dismissals` row per user and film (a repeat, even at the same moment, is a 204), weighs −0.5
+in the profile (a 5-star rating or a like weighs +1, docs/ai.md) and is deleted with the account.
 
 **As built (BE-14):** the first three rows are live (the picker rows are BE-14b and BE-14c).
 - **Signals and counts:** `signalCount` = library rows liked (a seen + "loved it" swipe sets liked) or rated ≥ 3.5;
