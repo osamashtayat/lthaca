@@ -96,7 +96,7 @@ limit until it ends; refused requests don't count, every other answer does (also
 
 | Policy | Endpoints | Default |
 |---|---|---|
-| `auth` | `POST /api/auth/register`, `sign-in`, `forgot-password`, `reset-password` | 20 per 15 min |
+| `auth` | `POST /api/auth/register`, `sign-in`, `forgot-password`, `reset-password`, `PUT /api/profile/password`, `DELETE /api/profile` | 20 per 15 min |
 | `room-join` | `POST /api/rooms/{code}/join` | 20 per 10 min |
 | `deck-create` | `POST /api/decks` (any source; its mood AI call included) | 30 per hour |
 | `import-create` | `POST /api/imports` (ADR-0024) | 5 per day |

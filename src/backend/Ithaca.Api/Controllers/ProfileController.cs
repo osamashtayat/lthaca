@@ -1,8 +1,10 @@
 using Ithaca.Api.Auth;
 using Ithaca.Api.Errors;
+using Ithaca.Api.RateLimiting;
 using Ithaca.Application.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Ithaca.Api.Controllers;
 
@@ -30,18 +32,22 @@ public sealed class ProfileController(ProfileService profile) : ControllerBase
         this.ToActionResult(await profile.UpdateAsync(request, ct));
 
     [HttpPut("password")]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
     [IssueXsrfToken]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult> ChangePassword(ChangePasswordRequest request, CancellationToken ct) =>
         this.ToActionResult(await profile.ChangePasswordAsync(request, ct));
 
     [HttpDelete]
+    [EnableRateLimiting(RateLimitPolicies.Auth)]
     [IssueXsrfToken]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult> DeleteAccount([FromBody] DeleteAccountRequest request, CancellationToken ct) =>
         this.ToActionResult(await profile.DeleteAccountAsync(request, ct));
 }

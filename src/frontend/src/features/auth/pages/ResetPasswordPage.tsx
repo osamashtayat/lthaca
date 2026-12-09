@@ -1,19 +1,32 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { serverFieldError, toUserMessage } from '@/shared/api'
-import { Button, TextField, TicketCard } from '@/shared/ui'
+import { Button, ErrorState, LoadingState, TextField, TicketCard } from '@/shared/ui'
+import { useCurrentUser } from '../api/useCurrentUser'
 import { useResetPassword } from '../api/useResetPassword'
 
 /** The emailed link's page: `/reset-password?token=…`. The token is opaque; the server decides whether it still works. */
 export function ResetPasswordPage() {
+  const session = useCurrentUser()
   const [params] = useSearchParams()
-  const token = params.get('token') ?? ''
+  const [token] = useState(() => params.get('token') ?? '')
   const navigate = useNavigate()
   const [newPassword, setNewPassword] = useState('')
   const reset = useResetPassword()
   const error = reset.error
   const passwordError = serverFieldError(error, 'newPassword')
+
+  // Remove the secret reset token from the address bar / browser history / error reports once captured.
+  useEffect(() => {
+    if (params.has('token')) {
+      void navigate('/reset-password', { replace: true })
+    }
+  }, [navigate, params])
+
+  // Wait for `/api/auth/me` so the XSRF cookie is set before the user can submit.
+  if (session.isPending) return <LoadingState label="Loading…" />
+  if (session.isError) return <ErrorState error={session.error} onRetry={() => void session.refetch()} />
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()

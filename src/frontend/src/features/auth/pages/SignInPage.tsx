@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { serverFieldError, toUserMessage } from '@/shared/api'
-import { Button, LoadingState, SegmentedControl, TextField, TicketCard } from '@/shared/ui'
+import { Button, ErrorState, LoadingState, SegmentedControl, TextField, TicketCard } from '@/shared/ui'
 import { useCurrentUser } from '../api/useCurrentUser'
 import { useRegister } from '../api/useRegister'
 import { useSignIn } from '../api/useSignIn'
@@ -32,13 +32,15 @@ export function SignInPage() {
   const action = mode === 'sign-in' ? signIn : register
 
   if (session.isPending) return <LoadingState label="Loading…" />
+  if (session.isError) return <ErrorState error={session.error} onRetry={() => void session.refetch()} />
   if (isUser(session.data)) return <Navigate to={next} replace />
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()
+    const trimmedEmail = email.trim()
     const onSuccess = () => void navigate(next, { replace: true })
-    if (mode === 'sign-in') signIn.mutate({ email, password }, { onSuccess })
-    else register.mutate({ email, password, displayName }, { onSuccess })
+    if (mode === 'sign-in') signIn.mutate({ email: trimmedEmail, password }, { onSuccess })
+    else register.mutate({ email: trimmedEmail, password, displayName }, { onSuccess })
   }
 
   const error = action.error
