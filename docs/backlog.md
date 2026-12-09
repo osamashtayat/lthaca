@@ -614,7 +614,7 @@ lint, test, build.
   deck film, a hard no or a seen film; extend: host only, back to swiping at 30, `room.deck_full`, not after a match;
   the room is decided again; eval cases for `explain-pick.v3`.
 
-### FE-26 — Close call with recommendations and "Swipe 15 more" (ADR-0034) · `Todo`
+### FE-26 — Close call with recommendations and "Swipe 15 more" (ADR-0034) · `In progress`
 - **Objective:** the close-call board shows recommended films and lets the host extend the deck.
 - **Deps:** BE-27, FE-11. **Modules:** `src/features/rooms/`, `src/mocks/`.
 - **Contract:** §6 (`extend`, `RoomPickDto.source`, `RoomResultDto.canExtend`); event `deckExtended`.
