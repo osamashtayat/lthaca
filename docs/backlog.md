@@ -452,6 +452,9 @@ lint, test, build.
   the group match and "Because the group loved …" instead of vote counts. Out: other room modes.
 - **Acceptance / Tests:** with mocks: everyone lands on the result after `roomMatched`; blend picks show no vote counts.
 
+### BE-28a — Refresh: contract and stubs (ADR-0036) · `In progress`
+- Claimed; entry completed in this task's PR.
+
 ## Rooms
 
 ### BE-10a — Lobby events contract · `Done`
