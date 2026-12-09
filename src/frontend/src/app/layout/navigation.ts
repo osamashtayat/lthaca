@@ -14,5 +14,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', label: 'Tonight', meta: 'PICK A FILM', inHeader: true },
   { to: '/browse', label: 'Browse', meta: 'SEARCH', inHeader: true },
   { to: '/cinema', label: 'My Cinema', meta: 'SAVED', inHeader: true },
+  { to: '/profile', label: 'Profile', meta: 'ACCOUNT', inHeader: true },
   { to: '/rooms', label: 'Movie nights', meta: 'ROOMS', inHeader: false },
 ]
