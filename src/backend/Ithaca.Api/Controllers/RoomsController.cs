@@ -1,7 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Ithaca.Api.Auth;
 using Ithaca.Api.Errors;
-using Ithaca.Api.OpenApi;
 using Ithaca.Api.RateLimiting;
 using Ithaca.Application.Decks;
 using Ithaca.Application.Rooms;
@@ -69,7 +68,6 @@ public sealed class RoomsController(RoomService rooms, RoomDeckService swiping, 
         this.ToActionResult(await swiping.SetMoodAsync(code, request, ct));
 
     [HttpPut("{code}/taste")]
-    [ContractStub]
     [ProducesResponseType<RoomMemberDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]

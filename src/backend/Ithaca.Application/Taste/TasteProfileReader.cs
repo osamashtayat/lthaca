@@ -50,17 +50,31 @@ public sealed class TasteProfileReader(IAppDbContext db, IOptions<TasteOptions> 
     public async Task<UserTaste?> TasteAsync(Guid userId, CancellationToken ct) => Build(await SourcesAsync(userId, ct));
 
     /// <summary>
-    /// A taste room's taste (ADR-0035): every user's films (as <see cref="TasteAsync"/> reads them, at most
-    /// <see cref="ProfileFilmLimit"/> each) pooled as if they were one user's, a film several of them count adding up its
-    /// weights. Null when nothing counts.
+    /// A taste room's taste (ADR-0035, ADR-0029): every ready user's films (as <see cref="TasteAsync"/> reads them, at most
+    /// <see cref="ProfileFilmLimit"/> each) and every present guest's picker films (+1 each, as liked films) pooled as if
+    /// they were one user's, a film several of them count adding up its weights. Null when nothing counts.
     /// </summary>
-    public async Task<UserTaste?> PooledTasteAsync(IReadOnlyList<Guid> userIds, CancellationToken ct)
+    public async Task<UserTaste?> PooledTasteAsync(
+        IReadOnlyList<Guid> userIds, IReadOnlyList<Guid>? guestPickFilmIds = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(userIds);
         var sources = new List<(string Model, TasteSourceFilm Film)>();
         foreach (var userId in userIds.Distinct())
         {
             sources.AddRange(await SourcesAsync(userId, ct));
+        }
+
+        if (guestPickFilmIds is { Count: > 0 })
+        {
+            var counts = guestPickFilmIds.GroupBy(id => id).ToDictionary(g => g.Key, g => g.Count());
+            var ids = counts.Keys.ToList();
+            var likeWeight = TasteProfile.WeightOf(liked: true, ratingHalfStars: null);
+            var guestFilms = await db.Films.AsNoTracking()
+                .Where(f => ids.Contains(f.Id) && f.EmbeddingModel != null && f.Embedding != null)
+                .Select(f => new { f.Id, f.TmdbId, f.Embedding, f.EmbeddingModel })
+                .ToListAsync(ct);
+            sources.AddRange(guestFilms.Select(f =>
+                (f.EmbeddingModel!, new TasteSourceFilm(f.Id, f.TmdbId, f.Embedding!, likeWeight * counts[f.Id]))));
         }
 
         return Build(sources

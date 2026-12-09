@@ -51,6 +51,12 @@ public sealed class RoomMember
     /// </summary>
     public HardNo[] HardNos { get; private set; } = [];
 
+    /// <summary>
+    /// A guest's film-picker picks for a taste room (ADR-0029): film ids used only for this room's blend and moved to
+    /// <c>UserFilm</c> likes on guest upgrade. Empty for users (their likes live in their library).
+    /// </summary>
+    public Guid[] TastePickFilmIds { get; private set; } = [];
+
     /// <summary>The mood step's hard nos, replacing earlier ones.</summary>
     public void SetHardNos(IEnumerable<HardNo> hardNos)
     {
@@ -63,6 +69,27 @@ public sealed class RoomMember
 
         HardNos = distinct;
     }
+
+    /// <summary>Replaces this guest member's taste-room picks (ADR-0029).</summary>
+    public void SetTastePicks(IEnumerable<Guid> filmIds)
+    {
+        ArgumentNullException.ThrowIfNull(filmIds);
+        if (GuestId is null)
+        {
+            throw new DomainException(ErrorCodes.Validation, "Only a guest's picks are stored on the room membership.");
+        }
+
+        var distinct = filmIds.Distinct().ToArray();
+        if (distinct.Any(id => id == Guid.Empty))
+        {
+            throw new DomainException(ErrorCodes.Validation, "filmIds must not contain empty ids.");
+        }
+
+        TastePickFilmIds = distinct;
+    }
+
+    /// <summary>Clears any room-scoped guest picks (e.g. after moving them to a user's library on upgrade).</summary>
+    public void ClearTastePicks() => TastePickFilmIds = [];
 
     public static RoomMember ForUser(Guid roomId, Guid userId, int seat, DateTimeOffset now) =>
         userId == Guid.Empty ? throw new DomainException(ErrorCodes.Validation, "userId is required.") : Create(roomId, userId, null, seat, now);
@@ -98,6 +125,7 @@ public sealed class RoomMember
 
         GuestId = null;
         UserId = userId;
+        TastePickFilmIds = [];
     }
 
     private static RoomMember Create(Guid roomId, Guid? userId, Guid? guestId, int seat, DateTimeOffset now)

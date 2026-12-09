@@ -13,7 +13,7 @@ namespace Ithaca.Application.Taste;
 /// library, ADR-0012). The server decides readiness; the screen only shows it.
 /// </summary>
 public sealed class TasteService(
-    IAppDbContext db, ICurrentActor current, TasteProfileReader profiles, TasteFinder finder, TimeProvider time)
+    IAppDbContext db, ICurrentActor current, TasteProfileReader profiles, TasteFinder finder, TastePickApplier picks, TimeProvider time)
 {
     /// <summary>Most recent solo swipes read for <c>notForYou</c>.</summary>
     private const int SwipeLimit = 500;
@@ -172,10 +172,25 @@ public sealed class TasteService(
 
     /// <summary>
     /// The solo film picker (api-contract.md §12, ADR-0029): marks each film <c>liked</c> in the caller's library, only
-    /// adding, and answers the updated <see cref="TasteDto"/>. Contract stub (BE-14b); BE-14c builds it: 400
-    /// <c>errors.tmdbIds</c> for repeated ids, 404 <c>film.not_found</c> (nothing saved) for a film not in our catalog.
+    /// adding, and answers the updated <see cref="TasteDto"/>. 400 <c>errors.tmdbIds</c> for repeated ids, 404
+    /// <c>film.not_found</c> (nothing saved) for a film not in our catalog.
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = ContractStub.Justification)]
-    public Task<Result<TasteDto>> PickAsync(TastePicksRequest request, CancellationToken ct) =>
-        ContractStub.Of<TasteDto>();
+    public async Task<Result<TasteDto>> PickAsync(TastePicksRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (current.Actor is not { IsUser: true } actor)
+        {
+            return AuthErrors.Unauthenticated;
+        }
+
+        var resolved = await picks.ResolveAsync(request.TmdbIds, ct);
+        if (!resolved.IsSuccess)
+        {
+            return resolved.Error;
+        }
+
+        await picks.StageLikesAsync(actor.Id, resolved.Value, time.GetUtcNow(), ct);
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(ct);
+    }
 }

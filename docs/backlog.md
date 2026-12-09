@@ -348,7 +348,7 @@ lint, test, build.
 - **Acceptance:** both endpoints in `openapi.json`, answering 501; a guest gets 401 on `POST /api/taste/picks`.
   **Tests:** stub slice test.
 
-### BE-14c — Film picker and taste-room readiness (ADR-0029) · `In progress`
+### BE-14c — Film picker and taste-room readiness (ADR-0029) · `Done` (PR #132)
 - **Objective:** the picker rows work, and guests count in group taste.
 - **Deps:** BE-14b. **Modules:** `Domain/Rooms` (`RoomMember`: a guest's picks), `Application/Taste`
   (`TasteService`, `TasteProfileReader`), `Application/Rooms` (`RoomReader`, `RoomDeckService`, `GuestUpgrade`),

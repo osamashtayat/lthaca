@@ -54,6 +54,7 @@ public static class DependencyInjection
         services.AddScoped<LibraryService>();
         services.AddScoped<TasteProfileReader>(); // collaborator of TasteService, DeckService, RoomService and RoomDealer, not a use-case service
         services.AddScoped<TasteFinder>(); // collaborator of TasteService and RoomDealer, not a use-case service
+        services.AddScoped<TastePickApplier>(); // collaborator of TasteService, RoomService and GuestUpgrade, not a use-case service
         services.AddScoped<TasteService>();
         services.AddScoped<ProfileService>();
         services.AddScoped<PasswordResetService>();

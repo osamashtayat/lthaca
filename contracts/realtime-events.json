@@ -4,7 +4,7 @@
   "serverToClient": {
     "memberJoined": "A member (user or guest) joined the room. Payload: { roomId, memberId, member } (member: RoomMemberDto)",
     "memberLeft": "A member left or was disconnected. Payload: { roomId, memberId, newHostMemberId } (newHostMemberId: current host's memberId after the leave, or null when no members remain)",
-    "memberReady": "A member became ready (submitted their mood in a mood room). Payload: { roomId, memberId }",
+    "memberReady": "A member became ready (submitted their mood in a mood room, or picked films in a taste room, ADR-0029). Payload: { roomId, memberId }",
     "roomStarted": "The host started the room: swiping begins. Payload: { roomId, deckSize }",
     "voteCast": "Someone voted on a deck item. Payload: { roomId, deckItemId, memberId, votedCount, deckSize } (no vote values: results come from the API)",
     "deckExtended": "A new batch of deck items was added (group Just swipe). Payload: { roomId, fromPosition, deckSize }",

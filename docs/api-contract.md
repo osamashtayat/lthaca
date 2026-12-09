@@ -71,7 +71,6 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 | 409 | `room.refresh_not_allowed` | the host asked for other films before at least half the present members said "None of these" (ADR-0036) — BE-28a |
 | 409 | `room.no_more_films` | a taste room's refresh found no film the room hasn't been shown (ADR-0036) — BE-28a |
 | 400 | `taste.too_many_excluded` | "Show me others" sent more than 200 distinct film ids in `exclude` (§12, ADR-0036) — BE-28a |
-| 501 | `server.not_implemented` | contract stub: the endpoint (or parameter) exists, its backlog task hasn't landed (§10.4) — BE-14b until BE-14c (BE-28a's stubs: built by BE-28) |
 | 413 | `request.too_large` | the request body is over the server's limit for that endpoint (the pipeline refuses it before any service runs; mapped in `ProblemDetailsExceptionHandler`) — BE-15a |
 | 400 | `profile.wrong_password` | password change or account deletion with a wrong current password, also while locked out (§14) — BE-16a |
 | 404 | `import.not_found` | no such import **for this user** (another user's import is also 404) — BE-15a |
@@ -119,8 +118,7 @@ stub and lists the code here.
 `POST …/result/refresh` (§6) and `GET /api/taste/recommendations` with a non-empty `exclude` (§12) answer 501
 `server.not_implemented`.
 
-**As built (BE-28):** all three rows and `exclude` are live. BE-14b's film picker rows (§12) are still stubs, so the
-plumbing stays until BE-14c, which deletes it again.
+**As built (BE-28):** all three rows and `exclude` are live. BE-14b's film picker rows (§12) were the last stubs; **BE-14c** built them and deleted the 501 stub plumbing again, so no endpoint answers 501.
 
 ## 3. Shared shapes
 
@@ -764,10 +762,11 @@ above; they are ranked by closeness plus a small rating prior, then diversified 
 A dismissal is one `taste_dismissals` row per user and film (a repeat, even at the same moment, is a 204), weighs −0.5
 in the profile (a 5-star rating or a like weighs +1, docs/ai.md) and is deleted with the account.
 
-**As built (BE-14b):** the two picker rows are contract stubs until BE-14c. `POST /api/taste/picks` is user-only (a
-guest or anonymous caller gets 401 before anything else). Both validate the body first (`tmdbIds` required, 10–20
-items → else 400 `errors.tmdbIds`); `PUT /api/rooms/{code}/taste` then checks membership (404 `room.not_found`, 401,
-403 `room.not_member`). Then both answer 501 `server.not_implemented`. Repeated ids, unknown films, the room's mode and status, and `memberReady` are BE-14c's.
+**As built (BE-14c, ADR-0029):** both film-picker rows are live and the 501 stub plumbing is removed.
+- `POST /api/taste/picks` (user-only): validates 10–20 distinct positive catalog `tmdbIds` (else 400 `errors.tmdbIds`; any unknown id → 404 `film.not_found`, nothing saved), marks each film `liked` in My Cinema without touching `seen`, `onWatchlist` or ratings, and returns the updated `TasteDto`.
+- `PUT /api/rooms/{code}/taste` (any present member of a taste room while `lobby` or `swiping`; non-taste → 409 `room.invalid_state`, finished/closed → 409 `room.closed`): same validation and catalog check; routes a user's picks to My Cinema likes and stores a guest's on `room_members.taste_pick_film_ids` (replacing earlier picks); publishes `memberReady` once when the member transitions from not ready to ready; returns the caller's updated `RoomMemberDto`.
+- **Taste-room readiness:** `RoomMemberDto.isReady` in taste rooms is `true` for users meeting A16 and for guests with picks in that room.
+- **Guest picks in blend & upgrade:** `RoomDealer.BlendAsync` pools present guests' picks (+1 each, same weight as liked films) into `TasteProfileReader.PooledTasteAsync` and excludes guest-picked films from the blend candidates. `GuestUpgrade` turns a guest's picks into My Cinema likes in both branches (transferred or ended membership) and clears them from the membership row.
 
 **As built (BE-14):** the first three rows are live (the picker rows are BE-14b and BE-14c).
 - **Signals and counts:** `signalCount` = library rows liked (a seen + "loved it" swipe sets liked) or rated ≥ 3.5;
