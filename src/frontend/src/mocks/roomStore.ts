@@ -273,15 +273,18 @@ function pickFor(room: StoredRoom, position: number, rank: number): RoomPickDto 
 
 /**
  * A taste room's start (ADR-0035): straight to a `blend` result, no swiping. Kept dumb: the first catalog films with a
- * falling `match`; the real pooling is the server's. FE-25 owns how the result screen shows it.
+ * falling `match`, each "because" one or two of the last catalog films (standing in for the pooled films, never whose);
+ * the real pooling is the server's.
  */
 export function blendMockRoom(code: string) {
   const room = findMockRoom(code)
   if (!room) return
+  const pooled = mockFilms.slice(-2)
   room.result = {
     kind: 'blend',
     picks: mockFilms.slice(0, 3).map((film, i) => ({
-      rank: i + 1, film, yesCount: 0, noCount: 0, yes: [], seen: [], reason: null, source: 'recommended', match: 96 - i * 5, because: [],
+      rank: i + 1, film, yesCount: 0, noCount: 0, yes: [], seen: [], reason: null, source: 'recommended', match: 96 - i * 5,
+      because: pooled.slice(0, 1 + (i % 2)),
     })),
     memberCount: room.members.length,
     decidedAt: new Date().toISOString(),

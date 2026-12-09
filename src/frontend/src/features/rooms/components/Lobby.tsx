@@ -118,7 +118,7 @@ export function Lobby({
 
       {room.me.isHost ? (
         <Button size="lg" disabled={start.isPending} onClick={() => start.mutate()} className="w-full">
-          {start.isPending ? 'Starting…' : `Start swiping · ${readyCount(room.members)}`}
+          {start.isPending ? 'Starting…' : `${room.mode === 'taste' ? 'Find our film' : 'Start swiping'} · ${readyCount(room.members)}`}
         </Button>
       ) : (
         <p className="text-center text-ink-muted">

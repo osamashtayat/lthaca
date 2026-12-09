@@ -448,7 +448,7 @@ lint, test, build.
 - **Acceptance:** with mocks: the list renders from the API only; each action calls its endpoint and the card leaves;
   422 → the import screen. **Tests:** list, actions, empty state, not ready.
 
-### FE-25 — Taste room blend result (ADR-0035) · `Todo`
+### FE-25 — Taste room blend result (ADR-0035) · `Done` (PR #130)
 - **Objective:** taste rooms go from the lobby straight to the group's films.
 - **Deps:** BE-26 (or BE-26a), FE-23. **Modules:** `src/features/rooms/`, `src/mocks/`.
 - **Scope:** in: "Find our film" as the host's start button in taste rooms; `RoomResultPage` shows `kind: "blend"` with

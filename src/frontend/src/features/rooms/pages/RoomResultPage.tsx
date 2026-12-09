@@ -4,7 +4,7 @@ import { ErrorState, LoadingState, MonoLabel, Poster, TicketCard, tmdbImageUrl }
 import { useRoom } from '../api/useRoom'
 import { useRoomResult } from '../api/useRoomResult'
 import { normalizeRoomCode } from '../roomCode'
-import type { RoomMember, RoomPick } from '../types'
+import type { RoomMember, RoomPick, RoomResult } from '../types'
 
 const namesOf = (ids: readonly string[], members: readonly RoomMember[]) =>
   ids.map((id) => members.find((m) => m.id === id)?.displayName ?? 'Someone who left')
@@ -27,9 +27,44 @@ function PickDetails({ pick, members }: { pick: RoomPick; members: readonly Room
   )
 }
 
+/** A blend pick (ADR-0035): how close it is to the room's pooled taste and the pooled films behind it, never whose. No votes. */
+function BlendDetails({ pick }: { pick: RoomPick }) {
+  return (
+    <>
+      {pick.match != null && (
+        <MonoLabel>
+          <span className="text-pink-text">{pick.match}% group match</span>
+        </MonoLabel>
+      )}
+      {pick.because.length > 0 && (
+        <p className="text-sm text-ink-muted">Because the group loved {list(pick.because.map((f) => f.title))}</p>
+      )}
+    </>
+  )
+}
+
+function ResultHeading({ kind }: { kind: RoomResult['kind'] }) {
+  if (kind === 'match') {
+    // The one "big moment": Shrikhand is allowed here.
+    return <h1 className="font-display text-5xl leading-tight">It&apos;s a match!</h1>
+  }
+  return kind === 'blend' ? (
+    <>
+      <h1 className="text-4xl font-extrabold tracking-tight">Your group&apos;s picks</h1>
+      <p className="text-ink-muted">Films for all of your favourites together.</p>
+    </>
+  ) : (
+    <>
+      <h1 className="text-4xl font-extrabold tracking-tight">Close call</h1>
+      <p className="text-ink-muted">No film got everyone, so here are the best fits.</p>
+    </>
+  )
+}
+
 /**
- * "It's a match" (everyone said yes: one film, a big moment) or "Close call" (the best compromise, up to three films
- * with who said yes or has seen it and only the number of noes). The server decides which; this renders it.
+ * "It's a match" (everyone said yes: one film, a big moment), "Close call" (the best compromise, up to three films
+ * with who said yes or has seen it and only the number of noes) or a taste room's blend (up to three films with the
+ * group match and "because", no votes; ADR-0035). The server decides which; this renders it.
  */
 export function RoomResultPage() {
   const { code = '' } = useParams()
@@ -65,19 +100,13 @@ export function RoomResultPage() {
     <section className="mx-auto flex w-full max-w-md flex-col gap-6 pb-6 lg:max-w-3xl">
       <div className="flex flex-col gap-2">
         <MonoLabel>{room.data.name}</MonoLabel>
-        {kind === 'match' ? (
-          // The one "big moment": Shrikhand is allowed here.
-          <h1 className="font-display text-5xl leading-tight">It&apos;s a match!</h1>
-        ) : (
-          <>
-            <h1 className="text-4xl font-extrabold tracking-tight">Close call</h1>
-            <p className="text-ink-muted">No film got everyone, so here are the best fits.</p>
-          </>
-        )}
+        <ResultHeading kind={kind} />
       </div>
 
       {picks.length === 0 ? (
-        <p className="text-ink-muted">Nobody said yes to anything this time.</p>
+        <p className="text-ink-muted">
+          {kind === 'blend' ? "Nobody's films were in the blend, so there's nothing to pick from yet." : 'Nobody said yes to anything this time.'}
+        </p>
       ) : (
         <ol className="flex flex-col gap-6 lg:grid lg:grid-cols-3">
           {picks.map((pick) => (
@@ -92,8 +121,14 @@ export function RoomResultPage() {
                       </Link>
                     </h2>
                     <MonoLabel>{[pick.film.releaseYear, pick.film.runtimeMinutes ? `${pick.film.runtimeMinutes} min` : null].filter(Boolean).join(' · ')}</MonoLabel>
-                    {pick.reason && <p className="text-sm text-ink">{pick.reason}</p>}
-                    <PickDetails pick={pick} members={members} />
+                    {kind === 'blend' ? (
+                      <BlendDetails pick={pick} />
+                    ) : (
+                      <>
+                        {pick.reason && <p className="text-sm text-ink">{pick.reason}</p>}
+                        <PickDetails pick={pick} members={members} />
+                      </>
+                    )}
                   </div>
                 </div>
               </TicketCard>
