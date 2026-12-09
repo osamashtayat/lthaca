@@ -380,7 +380,7 @@ lint, test, build.
   board as designed; the decision comes only from the API.
 - **Tests:** ready vs not-ready rendering; "?" opens and closes the sheet (focus returns to the button).
 
-### FE-23 — Film picker and taste-room lobby (ADR-0029) · `Todo`
+### FE-23 — Film picker and taste-room lobby (ADR-0029) · `In progress`
 - **Objective:** "pick 10–20 films you love" for anyone without history, solo and in taste rooms.
 - **Deps:** BE-14b, FE-13, FE-09. **Modules:** `src/features/taste/`, `src/features/rooms/`, `src/mocks/`.
 - **Contract:** §12 (picker rows, `isReady` in taste rooms), §9 (search).
