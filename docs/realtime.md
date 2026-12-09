@@ -54,7 +54,7 @@ broadcasts immediately. Group name per room: `RoomEvents.GroupFor(roomId)` → `
   `MemberLeftEvent`, `RoomMemberEvent`, `RoomStartedEvent`, `RoomEvent`, `VoteCastEvent`, `DeckExtendedEvent`,
   `RoomMatchedEvent`, `ResultRejectedEvent`). A failed publish must not fail the request (clients refetch on reconnect):
   `SignalRRoomEventPublisher` is the one place that catches and logs it.
-- Built (BE-11, ADR-0031): `memberReady` (first answer to the mood step only), `roomStarted` (`RoomStartedEvent`: initial
+- Built (BE-11, BE-14c, ADR-0029, ADR-0031): `memberReady` (first answer to the mood step in a mood room, or when `PUT …/taste` transitions a member to ready in a taste room), `roomStarted` (`RoomStartedEvent`: initial
   `deckSize`), `voteCast` (`VoteCastEvent`: room, card, voter, voter's `votedCount` and `deckSize`, never a vote value;
   not for a retried or rejected vote), `deckExtended` (`DeckExtendedEvent`: first new position and new `deckSize`;
   since BE-27 only from the host's extend after a close call, ADR-0034).

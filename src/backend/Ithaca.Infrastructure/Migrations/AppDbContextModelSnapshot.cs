@@ -820,6 +820,11 @@ namespace Ithaca.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("seat");
 
+                    b.PrimitiveCollection<Guid[]>("TastePickFilmIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("taste_pick_film_ids");
+
                     b.Property<Guid?>("UserId")
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");

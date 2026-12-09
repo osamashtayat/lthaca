@@ -11,7 +11,7 @@ public static class TastePicks
 
 /// <summary>
 /// <c>POST /api/taste/picks</c> and <c>PUT /api/rooms/{code}/taste</c> body (ADR-0029): 10–20 distinct films from our
-/// catalog the caller loves. A count outside 10–20 is a 400 <c>errors.tmdbIds</c>; repeated ids are too, and an id not in
-/// our catalog is a 404 <c>film.not_found</c> with nothing saved (both checked once BE-14c builds the use cases).
+/// catalog the caller loves. A count outside 10–20 or repeated ids is a 400 <c>errors.tmdbIds</c>, and an id not in
+/// our catalog is a 404 <c>film.not_found</c> with nothing saved.
 /// </summary>
 public sealed record TastePicksRequest([Required, MinLength(TastePicks.Min), MaxLength(TastePicks.Max)] IReadOnlyList<int> TmdbIds);
