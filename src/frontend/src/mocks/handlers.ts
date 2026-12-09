@@ -4,7 +4,7 @@ import { findMockFilm, mockFilms, mockTrailers } from './fixtures'
 import { createMockDeck, mockDeckDto, parseMockMood, mockDeckTop, nextMockBatch, recordMockSwipe } from './deckStore'
 import { createMockImport, hasActiveMockImport, listMockImports, mockImportOutcome, mockNotFound, readMockImport } from './importStore'
 import { checkMockPicks, dismissMockRecommendation, getMockRecommendations, getMockTaste, likeMockPicks, MOCK_MAX_EXCLUDED, MOCK_PICKS_INVALID, parseMockExclude } from './tasteStore'
-import { blendMockRoom, castMockVote, finishMockRoom, mockRoomDeck, mockRoomProgress, mockRoomResult, setMockMemberReady, addMockRoomMember, createMockRoom, findMockRoom, mockRoomFor, removeMockRoomMember, setMockRoomStatus, MOCK_MAX_MEMBERS } from './roomStore'
+import { blendMockRoom, castMockVote, extendMockRoom, finishMockRoom, mockRoomDeck, mockRoomProgress, mockRoomResult, setMockMemberReady, addMockRoomMember, createMockRoom, findMockRoom, mockRoomFor, removeMockRoomMember, setMockRoomStatus, MOCK_MAX_MEMBERS } from './roomStore'
 import { getMockUserFilm, listMockUserFilms, putMockUserFilm, setMockWatchlist } from './libraryStore'
 import { apiPath, problem, type RequestOf, type ResponseOf } from './http'
 
@@ -538,6 +538,19 @@ const roomHandlers = [
     if (room.status !== 'swiping' && room.status !== 'result') return problem(409, 'room.invalid_state')
     const result = finishMockRoom(room.code)
     return result ? HttpResponse.json<ResponseOf<'/api/rooms/{code}/finish', 'post', 200>>(result) : problem(404, 'room.not_found')
+  }),
+  http.post(apiPath('/api/rooms/{code}/extend'), ({ params }) => {
+    if (!findMockRoom(String(params.code))) return problem(404, 'room.not_found')
+    if (!getMockSession()) return problem(401, 'auth.unauthenticated')
+    const room = mockRoomFor(String(params.code))
+    if (!room) return problem(403, 'room.not_member')
+    if (!room.me.isHost) return problem(403, 'room.not_host')
+    const outcome = extendMockRoom(room.code)
+    if (outcome === 'closed') return problem(409, 'room.closed')
+    if (outcome === 'deck_full') return problem(409, 'room.deck_full')
+    if (outcome === 'invalid_state') return problem(409, 'room.invalid_state')
+    const extended = mockRoomFor(room.code)
+    return extended ? HttpResponse.json<ResponseOf<'/api/rooms/{code}/extend', 'post', 200>>(extended) : problem(500, 'server.error')
   }),
   http.get(apiPath('/api/rooms/{code}/result'), ({ params }) => {
     if (!findMockRoom(String(params.code))) return problem(404, 'room.not_found')

@@ -1,6 +1,8 @@
-import { Link, Navigate, useParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { ApiError, toUserMessage } from '@/shared/api'
-import { ErrorState, LoadingState, MonoLabel, Poster, TicketCard, tmdbImageUrl } from '@/shared/ui'
+import { notify } from '@/shared/notify'
+import { Button, ErrorState, LoadingState, MonoLabel, Poster, TicketCard, tmdbImageUrl } from '@/shared/ui'
+import { useExtendRoom } from '../api/useExtendRoom'
 import { useRoom } from '../api/useRoom'
 import { useRoomResult } from '../api/useRoomResult'
 import { normalizeRoomCode } from '../roomCode'
@@ -69,8 +71,10 @@ function ResultHeading({ kind }: { kind: RoomResult['kind'] }) {
 export function RoomResultPage() {
   const { code = '' } = useParams()
   const key = normalizeRoomCode(code)
+  const navigate = useNavigate()
   const room = useRoom(key)
   const result = useRoomResult(key, room.data?.status === 'result')
+  const extend = useExtendRoom(key)
 
   if (room.isPending) return <LoadingState label="Opening the room…" />
   if (room.isError && room.error instanceof ApiError && (room.error.status === 401 || room.error.code === 'room.not_member')) {
@@ -93,7 +97,7 @@ export function RoomResultPage() {
   if (result.isPending) return <LoadingState label="Counting the votes…" />
   if (result.isError) return <ErrorState error={result.error} onRetry={() => void result.refetch()} />
 
-  const { kind, picks } = result.data
+  const { kind, picks, canExtend } = result.data
   const members = room.data.members
 
   return (
@@ -123,6 +127,13 @@ export function RoomResultPage() {
                     <MonoLabel>{[pick.film.releaseYear, pick.film.runtimeMinutes ? `${pick.film.runtimeMinutes} min` : null].filter(Boolean).join(' · ')}</MonoLabel>
                     {kind === 'blend' ? (
                       <BlendDetails pick={pick} />
+                    ) : pick.source === 'recommended' ? (
+                      <>
+                        <MonoLabel>
+                          <span className="text-pink-text">Recommended for your group</span>
+                        </MonoLabel>
+                        {pick.reason && <p className="text-sm text-ink">{pick.reason}</p>}
+                      </>
                     ) : (
                       <>
                         {pick.reason && <p className="text-sm text-ink">{pick.reason}</p>}
@@ -135,6 +146,21 @@ export function RoomResultPage() {
             </li>
           ))}
         </ol>
+      )}
+
+      {canExtend && (
+        <div className="flex flex-col items-start gap-2">
+          {room.data.me.isHost ? (
+            <Button
+              disabled={extend.isPending}
+              onClick={() => extend.mutate(undefined, { onSuccess: () => void navigate(`${base}/swipe`), onError: notify.apiError })}
+            >
+              Swipe 15 more
+            </Button>
+          ) : (
+            <p className="text-sm text-ink-muted">The host can deal 15 more</p>
+          )}
+        </div>
       )}
 
       <Link to="/" className="inline-flex min-h-11 items-center font-bold text-pink-text">

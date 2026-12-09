@@ -32,6 +32,7 @@ export function useRoomLive(code: string, enabled: boolean) {
   const roomKey = queryKeys.rooms.detail(key)
   const progressKey = queryKeys.rooms.progress(key)
   const deckKey = queryKeys.rooms.deck(key)
+  const resultKey = queryKeys.rooms.result(key)
 
   const timersRef = useRef<Partial<Record<InvalidateTarget, ReturnType<typeof setTimeout>>>>({})
   const inFlightFromRef = useRef<number | null>(null)
@@ -64,6 +65,8 @@ export function useRoomLive(code: string, enabled: boolean) {
   const fetchDeckExtension = (fromPosition: number, deckSize: number) => {
     queryClient.setQueryData<Room>(roomKey, (prev) => applyDeckSizeToRoom(prev, deckSize))
     queryClient.setQueryData<RoomProgress>(progressKey, (prev) => applyDeckSizeToProgress(prev, deckSize))
+    // Extending a close call clears the stored result on the server (ADR-0034); drop any cached round-1 result.
+    queryClient.removeQueries({ queryKey: resultKey })
 
     const cached = queryClient.getQueryData<RoomDeckItem[]>(deckKey)
     if (!cached || cached.length >= deckSize) return

@@ -61,11 +61,11 @@ describe('Group swipe', () => {
     const { code } = startedRoom()
     const user = userEvent.setup()
     renderAt(`/rooms/${code}/swipe`)
-    expect(await screen.findByText(/LIVE · 2 SWIPING · 0 OF 12/)).toBeTruthy()
+    expect(await screen.findByText(/LIVE · 2 SWIPING · 0 OF 15/)).toBeTruthy()
     await user.click(screen.getByRole('button', { name: "I'd watch it" }))
-    expect(await screen.findByText(/1 OF 12/)).toBeTruthy()
+    expect(await screen.findByText(/1 OF 15/)).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Not for me' }))
-    expect(await screen.findByText(/2 OF 12/)).toBeTruthy()
+    expect(await screen.findByText(/2 OF 15/)).toBeTruthy()
     expect(Object.keys(findMockRoom(code)?.votes ?? {})).toHaveLength(2)
   })
 
@@ -75,7 +75,7 @@ describe('Group swipe', () => {
     const user = userEvent.setup()
     renderAt(`/rooms/${code}/swipe`)
     await user.click(await screen.findByRole('button', { name: "I'd watch it" }))
-    await waitFor(() => expect(screen.getByText(/0 OF 12/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/0 OF 15/)).toBeTruthy())
     expect(screen.getByRole('heading', { level: 2, name: 'Fight Club' })).toBeTruthy()
   })
 
@@ -127,20 +127,22 @@ describe('Result', () => {
   it('host finish: a close call that names who said yes or has seen it, only counts the noes, and fetches AI pick reasons', async () => {
     const { code, omarId, memberId } = startedRoom()
     const noor = addMockRoomMember(code, 'Noor')?.id ?? ''
-    scriptMockVotes(code, memberId, { 1: 'right', 2: 'right' })
-    scriptMockVotes(code, omarId, { 1: 'right', 2: 'up' })
-    scriptMockVotes(code, noor, { 1: 'left', 2: 'left' })
+    const sam = addMockRoomMember(code, 'Sam')?.id ?? ''
+    scriptMockVotes(code, memberId, { 1: 'right' })
+    scriptMockVotes(code, sam, { 1: 'right' })
+    scriptMockVotes(code, omarId, { 1: 'up' })
+    scriptMockVotes(code, noor, { 1: 'left' })
     const user = userEvent.setup()
     // Match production staleTime (30s) so this catches stale reason: null cached by POST /finish.
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: false }, mutations: { retry: false } } })
     renderAt(`/rooms/${code}/swipe`, client)
     await user.click(await screen.findByRole('button', { name: 'Finish now' }))
     expect(await screen.findByRole('heading', { name: 'Close call' })).toBeTruthy()
-    expect(screen.getByText('Lina and Omar want to watch it')).toBeTruthy()
+    expect(screen.getByText('Lina and Sam want to watch it')).toBeTruthy()
     expect(screen.getByText("Omar passed: they've seen it")).toBeTruthy()
     expect(screen.getAllByText('1 said no').length).toBeGreaterThan(0)
     expect(screen.queryByText(/Noor said/)).toBeNull() // who said no is never shown
-    expect((await screen.findAllByText(/is a strong fit for the group tonight\./)).length).toBe(2)
+    expect((await screen.findAllByText(/is a strong fit for the group tonight\./)).length).toBe(3)
     expect(screen.getByTestId('where').textContent).toBe(`/rooms/${code}/result`)
   })
 
