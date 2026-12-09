@@ -732,6 +732,11 @@ namespace Ithaca.Infrastructure.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("result_reasons");
 
+                    b.PrimitiveCollection<Guid[]>("ResultRecommendations")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("result_recommendations");
+
                     b.PrimitiveCollection<Guid[]>("ResultVotes")
                         .IsRequired()
                         .HasColumnType("uuid[]")

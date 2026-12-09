@@ -239,7 +239,7 @@ function pickFor(room: StoredRoom, position: number, rank: number): RoomPickDto 
   const votes = room.votes[itemId(room, position)] ?? {}
   if (!film) return undefined
   const ids = (direction: SwipeDirection) => room.members.filter((m) => votes[m.id]?.direction === direction).map((m) => m.id)
-  return { rank, film, yesCount: ids('right').length, noCount: ids('left').length, yes: ids('right'), seen: ids('up'), reason: null }
+  return { rank, film, yesCount: ids('right').length, noCount: ids('left').length, yes: ids('right'), seen: ids('up'), reason: null, source: 'deck' }
 }
 
 /** Scripts the match (every member said yes). The `roomMatched` event is the test's to fire. */
@@ -252,9 +252,10 @@ export function matchMockRoom(code: string, tmdbId: number) {
   const everyone = room.members.map((m) => m.id)
   room.result = {
     kind: 'match',
-    picks: [{ rank: 1, film, yesCount: everyone.length, noCount: 0, yes: everyone, seen: [], reason: null }],
+    picks: [{ rank: 1, film, yesCount: everyone.length, noCount: 0, yes: everyone, seen: [], reason: null, source: 'deck' }],
     memberCount: room.members.length,
     decidedAt: new Date().toISOString(),
+    canExtend: false,
   }
   room.status = 'result'
   persist()
@@ -270,7 +271,7 @@ export function finishMockRoom(code: string): RoomResultDto | undefined {
       .sort((a, b) => b.yesCount - a.yesCount || a.noCount - b.noCount)
       .slice(0, 3)
       .map((p, i) => ({ ...p, rank: i + 1 }))
-    room.result = { kind: 'compromise', picks, memberCount: room.members.length, decidedAt: new Date().toISOString() }
+    room.result = { kind: 'compromise', picks, memberCount: room.members.length, decidedAt: new Date().toISOString(), canExtend: false }
     room.status = 'result'
     persist()
   }

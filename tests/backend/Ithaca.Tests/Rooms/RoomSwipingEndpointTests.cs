@@ -111,18 +111,18 @@ public sealed class RoomSwipingEndpointTests(PostgresFixture postgres) : IAsyncL
         start.StatusCode.ShouldBe(HttpStatusCode.OK, await start.Content.ReadAsStringAsync(Ct));
         var room = await start.Content.ReadFromJsonAsync<JsonElement>(Ct);
         room.GetProperty("status").GetString().ShouldBe("swiping");
-        room.GetProperty("deckSize").GetInt32().ShouldBe(Deck.BatchSize);
+        room.GetProperty("deckSize").GetInt32().ShouldBe(Deck.RoomBatchSize);
         var roomId = room.GetProperty("id").GetGuid();
         JsonSerializer.Serialize(_events.Of(roomId, RoomEvents.RoomStarted).ShouldHaveSingleItem())
-            .ShouldBe(JsonSerializer.Serialize(new RoomStartedEvent(roomId, Deck.BatchSize)));
+            .ShouldBe(JsonSerializer.Serialize(new RoomStartedEvent(roomId, Deck.RoomBatchSize)));
 
         var hostDeck = await DeckAsync(host, code);
         var guestDeck = await DeckAsync(guest, code);
         hostDeck.Select(i => i.GetProperty("id").GetGuid()).ShouldBe(guestDeck.Select(i => i.GetProperty("id").GetGuid()));
-        hostDeck.Select(i => i.GetProperty("position").GetInt32()).ShouldBe(Enumerable.Range(1, Deck.BatchSize));
+        hostDeck.Select(i => i.GetProperty("position").GetInt32()).ShouldBe(Enumerable.Range(1, Deck.RoomBatchSize));
         guestDeck.ShouldAllBe(i => i.GetProperty("swipe").ValueKind == JsonValueKind.Null);
         guestDeck.ShouldAllBe(i => !i.GetProperty("onWatchlist").GetBoolean());
-        (await DeckAsync(guest, code, fromPosition: 9)).Select(i => i.GetProperty("position").GetInt32()).ShouldBe([9, 10]);
+        (await DeckAsync(guest, code, fromPosition: 14)).Select(i => i.GetProperty("position").GetInt32()).ShouldBe([14, 15]);
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public sealed class RoomSwipingEndpointTests(PostgresFixture postgres) : IAsyncL
 
         responses.Count(r => r.StatusCode == HttpStatusCode.OK).ShouldBe(1);
         responses.Count(r => r.StatusCode == HttpStatusCode.Conflict).ShouldBe(4);
-        (await DeckAsync(host, code)).Count.ShouldBe(Deck.BatchSize);
+        (await DeckAsync(host, code)).Count.ShouldBe(Deck.RoomBatchSize);
         foreach (var response in responses)
         {
             response.Dispose();
@@ -308,10 +308,10 @@ public sealed class RoomSwipingEndpointTests(PostgresFixture postgres) : IAsyncL
         (await PutMoodAsync(guest, code, moods: [], hardNos: ["horror", "gore", "musicals", "sadEndings", "subtitles"])).Dispose();
         (await host.PostAsync(new Uri($"/api/rooms/{code}/start", UriKind.Relative), null, Ct)).Dispose();
 
-        await VoteThroughAsync(host, code, Deck.RoomMaxItems);
+        await VoteThroughAsync(host, code, Deck.RoomBatchSize);
 
         var deck = await DeckAsync(guest, code);
-        deck.Count.ShouldBe(Deck.RoomMaxItems);
+        deck.Count.ShouldBe(Deck.RoomBatchSize);
         foreach (var film in deck.Select(i => i.GetProperty("film")))
         {
             var tmdbId = film.GetProperty("tmdbId").GetInt32();
@@ -369,7 +369,7 @@ public sealed class RoomSwipingEndpointTests(PostgresFixture postgres) : IAsyncL
         var guestMemberId = guestRoom.GetProperty("me").GetProperty("id").GetGuid();
         var cast = _events.Of(roomId, RoomEvents.VoteCast);
         cast.Count.ShouldBe(1, "the retry and the rejected vote publish nothing");
-        JsonSerializer.Serialize(cast[0]).ShouldBe(JsonSerializer.Serialize(new VoteCastEvent(roomId, item, guestMemberId, 1, Deck.BatchSize)));
+        JsonSerializer.Serialize(cast[0]).ShouldBe(JsonSerializer.Serialize(new VoteCastEvent(roomId, item, guestMemberId, 1, Deck.RoomBatchSize)));
 
         var mine = (await DeckAsync(guest, code))[0].GetProperty("swipe");
         mine.GetProperty("direction").GetString().ShouldBe("right");
@@ -430,36 +430,24 @@ public sealed class RoomSwipingEndpointTests(PostgresFixture postgres) : IAsyncL
     }
 
     [Fact]
-    public async Task Deck_ExtendsNearTheEnd_UpToItsCap()
+    public async Task Votes_NeverDealCards_TheRoundIsDealtAtStart()
     {
         var (host, guest, code) = await StartedRoomAsync();
         using var _h = host;
         using var _g = guest;
         var roomId = await RoomIdAsync(host, code);
 
-        await VoteThroughAsync(host, code, Deck.BatchSize - RoomDeckService.ExtendWhenLeft - 1);
-        (await ProgressAsync(host, code)).GetProperty("deckSize").GetInt32().ShouldBe(Deck.BatchSize, "not near the end yet");
-        _events.Of(roomId, RoomEvents.DeckExtended).ShouldBeEmpty();
+        await VoteThroughAsync(host, code, Deck.RoomBatchSize);
 
-        await VoteThroughAsync(host, code, Deck.BatchSize - RoomDeckService.ExtendWhenLeft);
-        (await ProgressAsync(host, code)).GetProperty("deckSize").GetInt32().ShouldBe(2 * Deck.BatchSize);
-        JsonSerializer.Serialize(_events.Of(roomId, RoomEvents.DeckExtended).Single())
-            .ShouldBe(JsonSerializer.Serialize(new DeckExtendedEvent(roomId, Deck.BatchSize + 1, 2 * Deck.BatchSize)));
-
-        await VoteThroughAsync(host, code, Deck.RoomMaxItems);
         var progress = await ProgressAsync(host, code);
-        progress.GetProperty("deckSize").GetInt32().ShouldBe(Deck.RoomMaxItems, "the room deck stops at its cap");
-        progress.GetProperty("members").EnumerateArray().First().GetProperty("votedCount").GetInt32().ShouldBe(Deck.RoomMaxItems);
-        var extensions = _events.Of(roomId, RoomEvents.DeckExtended);
-        extensions.Count.ShouldBe(2);
-        JsonSerializer.Serialize(extensions[1])
-            .ShouldBe(JsonSerializer.Serialize(new DeckExtendedEvent(roomId, (2 * Deck.BatchSize) + 1, Deck.RoomMaxItems)));
-        var positions = (await DeckAsync(guest, code)).Select(i => i.GetProperty("position").GetInt32()).ToList();
-        positions.ShouldBe(Enumerable.Range(1, Deck.RoomMaxItems));
+        progress.GetProperty("deckSize").GetInt32().ShouldBe(Deck.RoomBatchSize, "a round never grows (ADR-0034)");
+        progress.GetProperty("members").EnumerateArray().First().GetProperty("votedCount").GetInt32().ShouldBe(Deck.RoomBatchSize);
+        _events.Of(roomId, RoomEvents.DeckExtended).ShouldBeEmpty();
+        (await DeckAsync(guest, code)).Select(i => i.GetProperty("position").GetInt32()).ShouldBe(Enumerable.Range(1, Deck.RoomBatchSize));
     }
 
     [Fact]
-    public async Task ConcurrentVotesOnOneCard_RecordExactlyOneVotePerMember_Over20Runs()
+    public async Task ConcurrentVotesOnOneCard_RecordExactlyOneVotePerMember_OverARound()
     {
         using var host = await BrowserClient.RegisteredAsync(_factory, Ct);
         var code = RoomsEndpointTests.Code(await RoomsEndpointTests.CreateAsync(host));
@@ -473,7 +461,7 @@ public sealed class RoomSwipingEndpointTests(PostgresFixture postgres) : IAsyncL
 
         (await host.PostAsync(new Uri($"/api/rooms/{code}/start", UriKind.Relative), null, Ct)).Dispose();
         HttpClient[] members = [host, .. guests];
-        const int runs = 20;
+        const int runs = Deck.RoomBatchSize - 1; // the last card of the round would decide the room
         for (var run = 0; run < runs; run++)
         {
             var deck = await DeckAsync(host, code);

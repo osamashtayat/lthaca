@@ -113,6 +113,15 @@ public sealed class RoomsController(RoomService rooms, RoomDeckService swiping, 
     public async Task<ActionResult<RoomResultDto>> Finish(string code, CancellationToken ct) =>
         this.ToActionResult(await results.FinishAsync(code, ct));
 
+    [HttpPost("{code}/extend")]
+    [ProducesResponseType<RoomDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RoomDto>> Extend(string code, CancellationToken ct) =>
+        this.ToActionResult(await swiping.ExtendAsync(code, ct));
+
     [HttpGet("{code}/result")]
     [EnableRateLimiting(RateLimitPolicies.Ai)]
     [ProducesResponseType<RoomResultDto>(StatusCodes.Status200OK)]

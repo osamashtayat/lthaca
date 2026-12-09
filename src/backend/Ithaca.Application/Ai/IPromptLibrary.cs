@@ -31,5 +31,5 @@ public static class Prompts
 {
     public static readonly PromptId MoodParse = new("mood-parse", 2);
     public static readonly PromptId RankCandidates = new("rank-candidates", 2);
-    public static readonly PromptId ExplainPick = new("explain-pick", 2);
+    public static readonly PromptId ExplainPick = new("explain-pick", 3);
 }

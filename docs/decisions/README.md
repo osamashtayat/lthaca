@@ -38,3 +38,4 @@ ADRs marked *deviation* record where Ithaca differs from the FlowOps reference p
 | [0030](0030-hosting-pages-worker-vps.md) | Hosting: the site on Cloudflare Pages, a same-domain Worker forwarding `/api` and `/hubs` to one OVHcloud VPS-2 (Frankfurt) running db, migrate and api; TLS Full (strict) (L1, L2) |
 | [0031](0031-state-bearing-room-events.md) | State-bearing room-public event payloads on `RoomHub` to avoid $O(N^2)$ refetch storms while keeping private/per-user data HTTP-only |
 | [0033](0033-taste-recommends-rooms-blend.md) | By taste is a ranked list of films nearest the user's Voyage taste vector ("Because you loved …", "Not for me"), not a deck; taste rooms blend members' tastes straight to a result |
+| [0034](0034-room-deck-15-recommend-extend.md) | Room decks are 15 cards dealt at start; a close call adds up to two films nearest the group's yeses; the host may extend once to 30 |
