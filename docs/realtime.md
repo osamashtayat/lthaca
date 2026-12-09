@@ -41,7 +41,8 @@ broadcasts immediately. Group name per room: `RoomEvents.GroupFor(roomId)` → `
   after `PUT …/taste` makes a member ready in taste rooms, BE-14c, ADR-0029),
   `roomStarted` (after `POST …/start`, not in taste rooms), `voteCast`, `deckExtended` BE-11; `roomMatched` BE-12 (and
   BE-26: after a taste room's `POST …/start`; BE-28: after the host's `POST …/result/refresh`); `resultRejected` BE-28
-  (after `PUT` / `DELETE …/result/rejection` changes the caller's rejection; not for a repeat).
+  (after `PUT` / `DELETE …/result/rejection` changes the caller's rejection, not for a repeat; and after a member who had
+  said "None of these" leaves, so the count and the host's refresh follow).
 - Built (BE-12): `roomMatched` (`RoomMatchedEvent`: the matched film, or the compromise's #1; `tmdbId` null when the
   compromise has no picks), published once per room by `RoomReferee` after the vote, leave or finish that decided it.
 - Built (BE-26, ADR-0035): a taste room's `POST …/start` decides at once (`kind: "blend"`): `RoomDeckService` publishes

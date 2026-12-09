@@ -148,6 +148,64 @@ public sealed class TasteRecommendationEndpointTests(PostgresFixture postgres) :
         after.Single(i => TmdbId(i) == saved).GetProperty("onWatchlist").GetBoolean().ShouldBeTrue("the watchlist doesn't exclude a film");
     }
 
+    [Fact]
+    public async Task Recommendations_WithExclude_SkipThoseFilmsForThisRequestOnly()
+    {
+        using var user = await ReadyUserAsync();
+        var first = (await RecommendationsAsync(user, 10)).Select(TmdbId).ToList();
+
+        var others = (await RecommendationsAsync(user, 10, string.Join(',', first))).Select(TmdbId).ToList();
+        var again = (await RecommendationsAsync(user, 10)).Select(TmdbId).ToList();
+
+        others.Count.ShouldBe(10);
+        others.ShouldAllBe(id => !first.Contains(id), "\"Show me others\" never repeats a shown film");
+        again.ShouldBe(first, "nothing was stored: the next request without exclude is as before");
+    }
+
+    [Fact]
+    public async Task Recommendations_ExcludingEveryCandidate_IsAnEmptyList()
+    {
+        using var user = await ReadyUserAsync();
+        var all = (await RecommendationsAsync(user, 50)).Select(TmdbId).ToList();
+        var shown = new List<int>(all);
+        while (all.Count > 0)
+        {
+            all = (await RecommendationsAsync(user, 50, string.Join(',', shown))).Select(TmdbId).ToList();
+            shown.AddRange(all);
+        }
+
+        shown.Count.ShouldBe(NearCount, "every well-voted near film, once each, then nothing");
+        shown.ShouldBeUnique();
+    }
+
+    [Fact]
+    public async Task Recommendations_ExcludingMoreThan200Films_Is400TooManyExcluded()
+    {
+        using var user = await ReadyUserAsync();
+        var exclude = string.Join(',', Enumerable.Range(1, 201));
+
+        using var response = await user.GetAsync(new Uri($"/api/taste/recommendations?exclude={exclude}", UriKind.Relative), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await CodeOf(response)).ShouldBe("taste.too_many_excluded");
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("550,,680")]
+    [InlineData("0")]
+    [InlineData("-5")]
+    public async Task Recommendations_WithAMalformedExclude_Is400OnExclude(string exclude)
+    {
+        using var user = await BrowserClient.RegisteredAsync(_factory, Ct);
+
+        using var response = await user.GetAsync(new Uri($"/api/taste/recommendations?exclude={Uri.EscapeDataString(exclude)}", UriKind.Relative), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        problem.RootElement.GetProperty("errors").TryGetProperty("exclude", out _).ShouldBeTrue(problem.RootElement.ToString());
+    }
+
     private async Task<HttpClient> ReadyUserAsync()
     {
         var user = await BrowserClient.RegisteredAsync(_factory, Ct);
@@ -159,9 +217,21 @@ public sealed class TasteRecommendationEndpointTests(PostgresFixture postgres) :
         return user;
     }
 
-    private static async Task<List<JsonElement>> RecommendationsAsync(HttpClient client, int? limit)
+    private static async Task<List<JsonElement>> RecommendationsAsync(HttpClient client, int? limit, string? exclude = null)
     {
-        using var response = await client.GetAsync(new Uri(limit is { } l ? $"/api/taste/recommendations?limit={l}" : "/api/taste/recommendations", UriKind.Relative), Ct);
+        var query = new List<string>();
+        if (limit is { } l)
+        {
+            query.Add($"limit={l}");
+        }
+
+        if (exclude is not null)
+        {
+            query.Add($"exclude={exclude}");
+        }
+
+        var path = query.Count == 0 ? "/api/taste/recommendations" : $"/api/taste/recommendations?{string.Join('&', query)}";
+        using var response = await client.GetAsync(new Uri(path, UriKind.Relative), Ct);
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
         return body.GetProperty("items").EnumerateArray().ToList();

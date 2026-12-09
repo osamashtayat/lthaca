@@ -64,7 +64,7 @@ public sealed class TasteService(
     /// The <paramref name="limit"/> films nearest to the caller's taste, best first (api-contract.md §12, ADR-0033), found by
     /// <see cref="TasteFinder"/>, never one the caller has seen, liked, rated or dismissed. 401 for guests, 422 <c>taste.not_ready</c> below the threshold.
     /// <paramref name="exclude"/> ("Show me others", ADR-0036): TMDB ids to skip for this request only
-    /// (<see cref="TasteExclusions"/>); a contract stub when any are given (BE-28a), BE-28 builds it.
+    /// (<see cref="TasteExclusions"/>): an extra filter on the films searched; nothing is stored, the profile is untouched.
     /// </summary>
     public async Task<Result<TasteRecommendationsDto>> RecommendationsAsync(int limit, string? exclude, CancellationToken ct)
     {
@@ -77,11 +77,6 @@ public sealed class TasteService(
         if (!excluded.IsSuccess)
         {
             return excluded.Error;
-        }
-
-        if (excluded.Value.Count > 0)
-        {
-            return ContractStub.NotImplemented;
         }
 
         var userId = actor.Id;
@@ -98,6 +93,12 @@ public sealed class TasteService(
         var known = db.UserFilms.Where(u => u.UserId == userId && (u.Seen || u.Liked || u.RatingHalfStars != null)).Select(u => u.FilmId);
         var dismissed = db.TasteDismissals.Where(d => d.UserId == userId).Select(d => d.FilmId);
         var films = db.Films.AsNoTracking().Where(f => !known.Contains(f.Id) && !dismissed.Contains(f.Id));
+        if (excluded.Value.Count > 0)
+        {
+            var skipped = excluded.Value.ToList();
+            films = films.Where(f => !skipped.Contains(f.TmdbId));
+        }
+
         var picks = await finder.FindAsync(taste, films, limit, ct);
         if (picks.Count == 0)
         {

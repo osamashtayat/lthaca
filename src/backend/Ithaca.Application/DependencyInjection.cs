@@ -41,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<DeckService>();
         services.AddScoped<RoomAccess>(); // collaborator of RoomService, RoomDeckService and RoomMembershipService, not a use-case service
         services.AddScoped<RoomReader>(); // collaborator of RoomService, RoomDeckService and RoomReferee, not a use-case service
+        services.AddScoped<RoomRejections>(); // collaborator of RoomResultService and RoomService (ADR-0036), not a use-case service
         services.AddScoped<RoomDealer>(); // collaborator of RoomDeckService and RoomReferee, not a use-case service
         services.AddScoped<RoomReferee>(); // collaborator of RoomDeckService, RoomService and RoomResultService, not a use-case service
         services.AddScoped<GuestUpgrade>(); // collaborator of SignInCompletion, not a use-case service

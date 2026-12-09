@@ -23,6 +23,7 @@ public sealed class RoomService(
     ISessionManager sessions,
     RoomReferee referee,
     TasteProfileReader tastes,
+    RoomRejections rejections,
     IRoomEventPublisher events,
     TimeProvider time)
 {
@@ -197,7 +198,8 @@ public sealed class RoomService(
     /// <summary>
     /// The caller leaves (the host too: the next longest-present member hosts). The last one out closes the room; otherwise
     /// <see cref="RoomReferee"/> checks whether the members left now have a result. A guest's
-    /// session ends with it (owner's rule, BE-10): coming back means joining as a new guest.
+    /// session ends with it (owner's rule, BE-10): coming back means joining as a new guest. The leaver's "None of these"
+    /// goes with them (ADR-0036).
     /// </summary>
     public async Task<Result> LeaveAsync(string code, CancellationToken ct)
     {
@@ -232,6 +234,8 @@ public sealed class RoomService(
             await sessions.SignOutAsync();
         }
 
+        // A leaver stops counting as a "None of these" (ADR-0036); the others' count and the host's refresh follow.
+        var dropped = await rejections.DropAsync(memberId, ct);
         await events.RemoveMemberAsync(roomId, memberId, ct);
         var newHostMemberId = closes ? null : await access.FindHostIdAsync(roomId, ct);
         await events.PublishAsync(roomId, RoomEvents.MemberLeft, new MemberLeftEvent(roomId, memberId, newHostMemberId), ct);
@@ -242,6 +246,11 @@ public sealed class RoomService(
         }
         else
         {
+            if (dropped)
+            {
+                await rejections.PublishAsync(roomId, ct);
+            }
+
             // Without the one who left, the rest may now agree or be done (owner, 2026-11-15; BE-12).
             await referee.DecideIfDueAsync(roomId, ct);
         }

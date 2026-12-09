@@ -498,7 +498,7 @@ lint, test, build.
   `server.not_implemented`; without `exclude` recommendations are unchanged. **Tests:** stub slice tests; `exclude`
   parsing unit tests; only the stub code maps to 501; results carry the defaults.
 
-### BE-28 — Refresh: skip for now and taste-room "None of these" (ADR-0036) · `Todo`
+### BE-28 — Refresh: skip for now and taste-room "None of these" (ADR-0036) · `Done` (PR #126)
 - **Objective:** people who don't like the films they're shown can ask for others, alone or as a taste room.
 - **Deps:** BE-28a. **Modules:** `Application/Taste` (`TasteService`, `TasteFinder`), `Domain/Rooms` (`Room`,
   `RoomResultRules.CanRefresh`, a rejection per member and round), `Application/Rooms` (`RoomResultService`,

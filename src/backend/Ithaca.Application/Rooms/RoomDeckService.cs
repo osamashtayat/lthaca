@@ -153,7 +153,7 @@ public sealed class RoomDeckService(
             return RoomErrors.InvalidState;
         }
 
-        var picks = await dealer.BlendAsync(room.Id, ct);
+        var picks = await dealer.BlendAsync(room.Id, excludedFilms: null, ct);
         var members = await db.RoomMembers.AsNoTracking().Where(m => m.RoomId == room.Id && m.LeftAt == null).Select(m => m.Id).ToListAsync(ct);
         if (!room.Blend(picks, members, time.GetUtcNow()))
         {

@@ -57,6 +57,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<RoomMember> RoomMembers => Set<RoomMember>();
 
+    public DbSet<RoomResultRejection> RoomResultRejections => Set<RoomResultRejection>();
+
     public DbSet<Vote> Votes => Set<Vote>();
 
     public DbSet<ImportJob> ImportJobs => Set<ImportJob>();
