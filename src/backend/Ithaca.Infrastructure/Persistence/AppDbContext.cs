@@ -47,6 +47,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<MoodQuery> MoodQueries => Set<MoodQuery>();
 
+    public DbSet<MoodTurn> MoodTurns => Set<MoodTurn>();
+
     public DbSet<Deck> Decks => Set<Deck>();
 
     public DbSet<DeckItem> DeckItems => Set<DeckItem>();

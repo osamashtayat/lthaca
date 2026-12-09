@@ -33,9 +33,6 @@ public sealed class DeckService(
     /// <summary>The best yeses by our own order that the AI ranks for the top 3 (keeps its input small).</summary>
     private const int MaxRankCandidates = 20;
 
-    /// <summary>Genres per list in the taste the AI sees.</summary>
-    private const int MaxTasteGenres = 8;
-
     /// <summary>Tries at dealing a batch when concurrent requests for the same deck collide.</summary>
     private const int DealAttempts = 3;
 
@@ -287,16 +284,8 @@ public sealed class DeckService(
             .Concat(library.Where(l => DeckSignals.OfLibrary(l.Liked, onWatchlist: false, UserFilm.ToRating(l.RatingHalfStars)) > 0).Select(l => l.Genres));
         var disliked = swiped.Where(s => DeckSignals.OfSwipe(s.Direction, s.SeenVerdict) < 0).Select(s => s.Genres);
         return new SoloTaste(
-            mood?.IncludeGenres ?? [], mood?.Keywords ?? [], mood?.MaxRuntimeMinutes, MostFrequent(loved), MostFrequent(disliked));
+            mood?.IncludeGenres ?? [], mood?.Keywords ?? [], mood?.MaxRuntimeMinutes, PickTaste.MostFrequent(loved), PickTaste.MostFrequent(disliked));
     }
-
-    private static List<string> MostFrequent(IEnumerable<string[]> genreLists) =>
-        genreLists.SelectMany(g => g)
-            .GroupBy(g => g, StringComparer.OrdinalIgnoreCase)
-            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
-            .Take(MaxTasteGenres)
-            .Select(g => g.Key)
-            .ToList();
 
     /// <summary>
     /// Adds up to <see cref="Deck.BatchSize"/> new items (positions after <paramref name="dealt"/>), never past

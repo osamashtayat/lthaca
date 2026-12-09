@@ -1,6 +1,5 @@
 using Ithaca.Api.Auth;
 using Ithaca.Api.Errors;
-using Ithaca.Api.OpenApi;
 using Ithaca.Api.RateLimiting;
 using Ithaca.Application.Moods;
 using Microsoft.AspNetCore.Authorization;
@@ -17,7 +16,6 @@ namespace Ithaca.Api.Controllers;
 public sealed class MoodsController(MoodPickService moods) : ControllerBase
 {
     [HttpPost]
-    [ContractStub]
     [EnableRateLimiting(RateLimitPolicies.Ai)]
     [ProducesResponseType<MoodPicksDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -28,7 +26,6 @@ public sealed class MoodsController(MoodPickService moods) : ControllerBase
         this.ToCreatedResult(await moods.CreateAsync(request, ct), picks => $"/api/moods/{picks.Id}");
 
     [HttpGet("{moodId:guid}")]
-    [ContractStub]
     [ProducesResponseType<MoodPicksDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -36,7 +33,6 @@ public sealed class MoodsController(MoodPickService moods) : ControllerBase
         this.ToActionResult(await moods.GetAsync(moodId, ct));
 
     [HttpPost("{moodId:guid}/refine")]
-    [ContractStub]
     [EnableRateLimiting(RateLimitPolicies.Ai)]
     [ProducesResponseType<MoodPicksDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]

@@ -8,7 +8,7 @@ namespace Ithaca.Infrastructure.Ai;
 /// <summary>
 /// Offline LLM stand-in (<c>Ai:LlmProvider = Fake</c>). Returns fixed, schema-valid JSON per prompt so the plumbing
 /// (prompt → client → <see cref="StructuredOutput"/>) runs without a network or a key. It has no intelligence:
-/// <c>rank-candidates</c> echoes the candidate ids in the order given and <c>explain-pick</c> v2 gives each pick a fixed
+/// <c>rank-candidates</c> and <c>mood-pick</c> echo the candidate ids in the order given and <c>explain-pick</c> v2 gives each pick a fixed
 /// reason, so neither can invent a film.
 /// </summary>
 internal sealed class FakeLlmClient : ILlmClient
@@ -21,6 +21,7 @@ internal sealed class FakeLlmClient : ILlmClient
         {
             "mood-parse" => """{"intent":"mood","includeGenres":[],"excludeGenres":[],"maxRuntimeMinutes":null,"minReleaseYear":null,"maxReleaseYear":null,"keywords":[]}""",
             "rank-candidates" => Echo("ranked", request.Input, "candidates"),
+            "mood-pick" => Echo("picks", request.Input, "candidates"),
             "explain-pick" when id.Version >= 2 => Echo("reasons", request.Input, "picks"),
             "explain-pick" => """{"explanation":"A fake explanation."}""",
             _ => "{}",

@@ -125,6 +125,8 @@ stub and lists the code here.
 **As built (BE-29a):** the stub plumbing is back for mood picks (ADR-0038): `POST /api/moods`, `GET /api/moods/{moodId}`
 and `POST /api/moods/{moodId}/refine` (§15) answer 501 `server.not_implemented`; the refine body is validated already.
 
+**As built (BE-29):** all three rows are live and the stub plumbing is deleted again, so no endpoint answers 501.
+
 ## 3. Shared shapes
 
 ```ts
@@ -1025,3 +1027,11 @@ Rules (server-side; the UI never decides them):
 - At most 4 turns (`maxTurns`); a fifth → 409 `mood.refine_limit`. Someone else's or an unknown id → 404 `mood.not_found`.
 - The user's text (mood or refine) is never logged or sent back, except `mood.text` in their own session as in §5.
 - Routes: `/mood` (picker), `/mood/:moodId` (picks).
+- As built (BE-29; the full flow is in docs/ai.md → Mood picks):
+  - Turns are `mood_turns` rows under the `MoodQuery` (deleted with it). A deck's `MoodQuery` has no turns: its id is
+    404 `mood.not_found` here.
+  - Nudges: `shorter` lowers the runtime limit by 20 minutes (from 120 without one, never under 80); `older` / `newer`
+    move the years 5 away from the middle year of the films just shown (`newer` never past last year); `lighter` /
+    `darker` steer the search; `different` asks the AI for a change of direction. Narrowing can leave an inverted year
+    range, which is dropped (as in §5).
+  - A turn has fewer than 3 picks only when fewer candidates are left; `[]` when none are.

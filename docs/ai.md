@@ -96,6 +96,32 @@ in BE-11) → a `MoodQuery` saved with the deck:
    no text at all, issue #51); it is never logged
    (a slice test checks the logs) and never put in an error message.
 
+## Mood picks (BE-29, ADR-0038)
+`POST /api/moods` → `MoodPickService` (api-contract.md §15). Solo By mood ends in 3 picks, not a deck (rooms keep the deck).
+1. **Mood:** `MoodInterpreter` exactly as the Mood flow above (chips, guard, fallback, the same 422s); the `MoodQuery` is
+   the session.
+2. **Candidates** (`MoodCandidateFinder`, 40): available films passing the mood's hard filters (`DeckDealer.Filtered`, the
+   same as a deck by mood), not seen, not "Not for me", not shown in an earlier turn. Ordered nearest first to a **query
+   embedding** (Voyage, `EmbeddingInputType.Query`) of a description built from the mood text (when used), the chips'
+   meanings, the parsed keywords, every refine that was a mood and the lighter/darker nudges, blended 3:1 with the
+   caller's `TasteProfile` (same model only); then topped up by popularity. Embedding failure → popularity (and taste)
+   only, a warning with the error code. The description is never logged. User text goes to Voyage; no TMDB text does.
+3. **Pick:** `mood-pick.v1` via `PickAdvisor.PickForMoodAsync` (`{{limit}}` = 3). Input (`MoodPickInput`, the user
+   message): the words (null when ignored), chip names, runtime limit, liked / disliked Wikidata genres (library and "Not
+   for me"), earlier turns (`rejected` ids, the nudge and the words that followed, words only when they were a mood),
+   and the candidates' `PickFacts`. Ids validated, repeats dropped, reasons cleaned; short of 3 → padded in our order
+   with `reason: null`. Any AI failure or the budget → our first 3, `reasonsUnavailable`.
+4. **Refine:** words → `MoodInterpreter.ReadAsync` (`mood-parse.v2`): a mood narrows the filters (`MoodQuery.Narrow`:
+   more excluded genres, stricter runtime and years); not a mood or unreadable → `feedbackIgnored`, never a 422.
+   Nudges: `shorter` −20 min (from 120 without a limit, never under 80); `older` / `newer` ±5 years from the middle year
+   of the films just shown; `seenThese` marks them seen (as an "up" swipe); `lighter` / `darker` steer the embedding;
+   `different` only the AI. At most 4 turns (`MoodTurn.MaxTurns`).
+5. **Models:** `mood-parse` on `claude-haiku-5-5` (a classifier; it fell through to Opus before), `mood-pick` on
+   `claude-sonnet-5-5` ($2 / $10 per million tokens in `Ai:Prices`).
+6. **Evals:** `evals/cases/mood-pick.v1.*` (2 representative, 2 edge, 2 adversarial). Their replies were written by hand
+   when BE-29 landed (no Anthropic key in that environment); replace them with a `--live` recording once OPS-10's key
+   exists.
+
 ## AI picks (BE-13)
 Reasons under picks, and the order of the solo top 3. `PickAdvisor` (Application/Ai) is the one caller of both prompts.
 - **What the model sees:** `PickFacts`, built from `FilmFacts` (Wikidata) only, never from `Film`, so no TMDB title,
