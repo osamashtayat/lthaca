@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ApiError, toUserMessage } from '@/shared/api'
+import { ApiError, toUserMessage, type ProblemCode } from '@/shared/api'
 import { Button, ButtonLink, ErrorState, LoadingState } from '@/shared/ui'
 import { useStartOverRecommendations } from '../api/useStartOverRecommendations'
 import { RECOMMENDATIONS_LIMIT, useTasteRecommendations } from '../api/useTasteRecommendations'
 import { RecommendationCard } from './RecommendationCard'
 
-const isCode = (error: unknown, code: string) => error instanceof ApiError && error.code === code
+const isCode = (error: unknown, code: ProblemCode) => error instanceof ApiError && error.code === code
 
 /**
  * The server's picks for the caller, best first. `onNotReady`: readiness changed since the board was shown (422).

@@ -168,11 +168,23 @@ describe('By taste, ready', () => {
   })
 })
 
-const shownTitles = async () => {
+const shownHrefs = async () => {
   const list = await screen.findByRole('list', { name: 'Recommended for you' })
   return within(list)
     .getAllByRole('link')
     .map((link) => link.getAttribute('href'))
+}
+
+/** Pages through "Show me others" until nothing is left, however many films the mock catalog holds. */
+async function showOthersUntilEverything(user: ReturnType<typeof userEvent.setup>) {
+  for (let page = 0; page <= mockFilms.length; page++) {
+    if (screen.queryByRole('heading', { name: "That's everything for now" })) return
+    const before = await shownHrefs()
+    await user.click(screen.getByRole('button', { name: 'Show me others' }))
+    // The next page (or the empty state) has replaced this one.
+    await waitFor(() => expect(screen.queryByRole('link', { name: (_, el) => el.getAttribute('href') === before[0] })).toBeNull())
+  }
+  throw new Error('"Show me others" never ran out of films')
 }
 
 describe('By taste, "Show me others" (ADR-0036)', () => {
@@ -180,31 +192,28 @@ describe('By taste, "Show me others" (ADR-0036)', () => {
     setMockTaste(READY)
     const user = userEvent.setup()
     renderTaste()
-    const first = await shownTitles()
+    const first = await shownHrefs()
     expect(first.length).toBeGreaterThan(0)
     await user.click(screen.getByRole('button', { name: 'Show me others' }))
     await waitFor(() => expect(screen.queryByRole('link', { name: /Fight Club/ })).toBeNull())
-    const second = await shownTitles()
+    const second = await shownHrefs()
     expect(second.length).toBeGreaterThan(0)
     expect(second.filter((href) => first.includes(href))).toEqual([])
     // Nothing was stored: a fresh visit gets the first list again.
     cleanup()
     renderTaste()
-    expect(await shownTitles()).toEqual(first)
+    expect(await shownHrefs()).toEqual(first)
   })
 
   it('says "That\'s everything for now" once every film was shown, and Start over brings the first list back', async () => {
     setMockTaste(READY)
     const user = userEvent.setup()
     renderTaste()
-    const first = await shownTitles()
-    await user.click(screen.getByRole('button', { name: 'Show me others' }))
-    await waitFor(() => expect(screen.queryByRole('link', { name: /Fight Club/ })).toBeNull())
-    await user.click(await screen.findByRole('button', { name: 'Show me others' }))
-    expect(await screen.findByRole('heading', { name: "That's everything for now" })).toBeTruthy()
+    const first = await shownHrefs()
+    await showOthersUntilEverything(user)
     expect(screen.queryByRole('heading', { name: 'Still learning your taste' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Start over' }))
-    expect(await shownTitles()).toEqual(first)
+    expect(await shownHrefs()).toEqual(first)
   })
 
   it('"Not for me" still dismisses for good while skipping', async () => {
@@ -214,18 +223,18 @@ describe('By taste, "Show me others" (ADR-0036)', () => {
     await card('Fight Club')
     await user.click(screen.getByRole('button', { name: 'Show me others' }))
     await waitFor(() => expect(screen.queryByRole('link', { name: /Fight Club/ })).toBeNull())
-    const [href, ...others] = await shownTitles()
+    const [href, ...others] = await shownHrefs()
     const isDismissed = (_: string, el: Element) => el.getAttribute('href') === href
     const dismissed = screen.getByRole('link', { name: isDismissed }).closest('li') as HTMLElement
     await user.click(within(dismissed).getByRole('button', { name: 'Not for me' }))
     await waitFor(() => expect(screen.queryByRole('link', { name: isDismissed })).toBeNull())
     // Start over brings back what was skipped, but never what was dismissed.
-    await user.click(screen.getByRole('button', { name: 'Show me others' }))
-    await user.click(await screen.findByRole('button', { name: 'Start over' }))
+    await showOthersUntilEverything(user)
+    await user.click(screen.getByRole('button', { name: 'Start over' }))
     await card('Fight Club')
     await user.click(screen.getByRole('button', { name: 'Show me others' }))
     await waitFor(() => expect(screen.queryByRole('link', { name: /Fight Club/ })).toBeNull())
-    expect(await shownTitles()).toEqual(others)
+    expect(await shownHrefs()).toEqual(others)
   })
 
   it('over the server\'s limit it offers Start over with the server\'s message', async () => {
