@@ -17,14 +17,18 @@ namespace Ithaca.Api.RateLimiting;
 /// <c>[EnableRateLimiting]</c>. A request over its limit is refused before any service runs: 429 <c>rate.limited</c> with a
 /// <c>Retry-After</c> header (whole seconds). Sign-in/register/password and room join count by client IP always (a session
 /// cookie is cheap to drop or renew); the rest count per person (user or guest id), or by IP without a session. The IP is
-/// read from <c>X-Forwarded-For</c> only when it comes from a trusted proxy.
+/// read from <c>X-Forwarded-For</c> only when it comes from a trusted proxy, or behind Cloudflare from our Worker
+/// (<see cref="EdgeClientAddress"/>).
 /// </summary>
 public static partial class RateLimitSetup
 {
+    public const int MinEdgeProxyKeyLength = 32;
+
     public static IServiceCollection AddIthacaRateLimits(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddValidatedOptions<RateLimitOptions>(configuration)
             .Validate(o => o.TrustedProxyNetworks.All(n => IPNetwork.TryParse(n, out _)), "RateLimits:TrustedProxyNetworks: every entry must be a CIDR such as 10.0.0.0/8.")
+            .Validate(o => string.IsNullOrEmpty(o.EdgeProxyKey) || o.EdgeProxyKey.Length >= MinEdgeProxyKeyLength, $"RateLimits:EdgeProxyKey: empty, or at least {MinEdgeProxyKeyLength} characters.")
             .Validate(
                 o => RateLimitPolicies.All.All(p => o.RuleFor(p) is { PermitLimit: >= 1 and <= 100_000 } r && r.Window >= TimeSpan.FromSeconds(1) && r.Window <= TimeSpan.FromDays(7)),
                 "RateLimits: every rule needs PermitLimit 1–100000 and Window 00:00:01–7.00:00:00.");

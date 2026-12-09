@@ -82,6 +82,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseEdgeClientAddress(); // behind Cloudflare: the client IP our Worker vouches for (BE-24)
 app.UseForwardedHeaders(); // client IP from a trusted proxy, for per-IP rate limits
 app.UseExceptionHandler();
 app.UseStatusCodePages();

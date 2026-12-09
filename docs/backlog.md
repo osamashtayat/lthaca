@@ -974,6 +974,28 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
 - **Acceptance:** a taste deck can deal an eligible film outside the popular pool when it is the closest to the profile;
   decks without taste are unchanged. **Tests:** slice test with the Fake embedding client.
 
+### BE-23 — Persist the Data Protection keys (issue #64) · `Done` (PR #88)
+- **Objective:** sessions, antiforgery tokens and reset links survive restarts and deploys.
+- **Deps:** none (needed before OPS-07 goes live). **Modules:** `Ithaca.Infrastructure` (Identity/DI), a migration.
+- **Contract:** none. **Scope:** in: keys in PostgreSQL (so the OPS-08 dumps cover them), application name `Ithaca`.
+  Out: key encryption at rest (decide with OPS-08 if wanted).
+- **Acceptance:** still signed in after an API restart or recreate; a reset link sent before it still works.
+  **Tests:** a cookie survives a new host on the same database.
+
+### BE-24 — Real client IPs behind Cloudflare (issue #74) · `Done` (PR #102)
+- **Objective:** per-IP rate limits see each user, not a Cloudflare address.
+- **Deps:** none (needed before OPS-07 goes live). **Modules:** `Ithaca.Api/RateLimiting` (`EdgeClientAddress`,
+  `RateLimitOptions.EdgeProxyKey`), `Program.cs`, `.env.example`, `docs/backend-conventions.md`, `docs/api-contract.md` §2.
+- **Contract:** none (§2 wording only). **Scope:** in: the API believes a client IP only from our Worker, which sends
+  it in `X-Ithaca-Client-IP` with a shared secret in `X-Ithaca-Edge-Key` (`RateLimits:EdgeProxyKey`); with a key set,
+  `X-Forwarded-For` is ignored; a mismatch is logged (never the key); without a key, development and the local Docker
+  stack are unchanged. Trusting Cloudflare's IP ranges was rejected: any Cloudflare customer's Worker can reach the
+  proxied origin with any headers. Out: the Worker, the deploy and the production `.env` (OPS-07).
+- **Acceptance:** two clients through the Worker get separate limits; without the right key (another Worker, a direct
+  call to `origin.<domain>`, a forged `X-Forwarded-For`) the peer address counts; the edge headers never reach the app;
+  checked once on the live domain after the first deploy (OPS-07). **Tests:** `ClientIpTests` through the real
+  middleware order, `Fixes #74`.
+
 ### FE-21 — Sentry in the SPA and a crash screen (ADR-0028) · `Done` (PR #77)
 - **Objective:** errors on users' phones reach Sentry, and a crash shows a friendly screen instead of a blank page.
 - **Deps:** OPS-17. **Modules:** `src/main.tsx` or `src/app/` (Sentry init, error boundary, router error element),

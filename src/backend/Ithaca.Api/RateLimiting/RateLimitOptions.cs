@@ -37,9 +37,16 @@ public sealed class RateLimitOptions : IConfigSection
 
     /// <summary>
     /// Proxies (CIDR) whose <c>X-Forwarded-For</c> we believe, so per-IP limits see the client and not nginx. Loopback is
-    /// always trusted. Only the last hop is read.
+    /// always trusted. Only the last hop is read. Not used once <see cref="EdgeProxyKey"/> is set.
     /// </summary>
     public List<string> TrustedProxyNetworks { get; init; } = [];
+
+    /// <summary>
+    /// Production only (BE-24): the secret our Cloudflare Worker sends with the client's IP (<see cref="EdgeClientAddress"/>).
+    /// Empty = off (development, the local Docker stack). At least 32 characters; never in appsettings, only in the
+    /// server's <c>.env</c> and the Worker's secret.
+    /// </summary>
+    public string? EdgeProxyKey { get; init; }
 
     public RateLimitRule RuleFor(string policy) => policy switch
     {
