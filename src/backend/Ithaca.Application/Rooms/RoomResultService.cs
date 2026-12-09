@@ -1,5 +1,6 @@
 using Ithaca.Application.Common;
 using Ithaca.Application.Films;
+using Ithaca.Application.Realtime;
 using Ithaca.Domain.Decks;
 using Ithaca.Domain.Rooms;
 using Microsoft.EntityFrameworkCore;
@@ -11,9 +12,11 @@ namespace Ithaca.Application.Rooms;
 /// room on their own through <see cref="RoomReferee"/>. The picks name who said yes and who has seen it, and only count
 /// the noes (A7), counting only the votes the decision saw (<see cref="Room.ResultVotes"/>). Each pick carries the reason
 /// the <see cref="RoomPickExplainer"/> wrote once for the room (BE-13). A close call's recommended films follow its deck
-/// picks, without votes (ADR-0034).
+/// picks, without votes (ADR-0034). A taste room's blend takes "None of these" and the host's refresh (ADR-0036).
 /// </summary>
-public sealed class RoomResultService(IAppDbContext db, RoomAccess access, RoomReader reader, RoomReferee referee, RoomPickExplainer explainer)
+public sealed class RoomResultService(
+    IAppDbContext db, RoomAccess access, RoomReader reader, RoomReferee referee, RoomPickExplainer explainer, RoomDealer dealer,
+    RoomRejections rejections, IRoomEventPublisher events, TimeProvider time)
 {
     /// <summary>
     /// Host only. While swiping: decides now (the match if there is one, else the best compromise). Once decided: the same
@@ -28,14 +31,14 @@ public sealed class RoomResultService(IAppDbContext db, RoomAccess access, RoomR
             return host.Error;
         }
 
-        var roomId = host.Value.RoomId;
+        var (roomId, memberId, _) = host.Value;
         if (await StatusAsync(roomId, ct) == RoomStatus.Swiping)
         {
             await referee.DecideNowAsync(roomId, ct);
         }
 
         // Decided here, by a concurrent vote, or earlier; a room closed meanwhile (or in the lobby) has nothing to show.
-        return await StatusAsync(roomId, ct) == RoomStatus.Result && await ResultAsync(roomId, explain: false, ct) is { } result
+        return await StatusAsync(roomId, ct) == RoomStatus.Result && await ResultAsync(roomId, memberId, explain: false, ct) is { } result
             ? result
             : RoomErrors.InvalidState;
     }
@@ -49,28 +52,155 @@ public sealed class RoomResultService(IAppDbContext db, RoomAccess access, RoomR
             return membership.Error;
         }
 
-        return await ResultAsync(membership.Value.RoomId, explain: true, ct) is { } result ? result : RoomErrors.NoResult;
+        return await ResultAsync(membership.Value.RoomId, membership.Value.MemberId, explain: true, ct) is { } result ? result : RoomErrors.NoResult;
     }
 
     /// <summary>
     /// "None of these" on a taste room's blend result (ADR-0036): any present member, guests too, for the current round;
-    /// idempotent. 409 <c>room.closed</c> once closed, else <c>room.no_result</c> unless the result is a blend. Publishes
-    /// <c>resultRejected</c>. Contract stub (BE-28a); BE-28 builds it.
+    /// idempotent (a repeat changes and publishes nothing). 409 <c>room.closed</c> once closed, else <c>room.no_result</c>
+    /// unless the result is a blend. Publishes <c>resultRejected</c> after the commit.
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = ContractStub.Justification)]
-    public Task<Result> RejectAsync(string code, CancellationToken ct) => ContractStub.Command();
+    public async Task<Result> RejectAsync(string code, CancellationToken ct)
+    {
+        var target = await BlendTargetAsync(code, ct);
+        if (!target.IsSuccess)
+        {
+            return target.Error;
+        }
 
-    /// <summary>Takes back the caller's "None of these" (ADR-0036); idempotent, same errors as <see cref="RejectAsync"/>. Contract stub (BE-28a).</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = ContractStub.Justification)]
-    public Task<Result> WithdrawRejectionAsync(string code, CancellationToken ct) => ContractStub.Command();
+        var (roomId, memberId, round) = target.Value;
+        if (await rejections.HasRejectedAsync(roomId, memberId, round, ct))
+        {
+            return Result.Success();
+        }
+
+        db.RoomResultRejections.Add(RoomResultRejection.Create(roomId, memberId, round, time.GetUtcNow()));
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception e) when (WriteConflicts.IsWriteConflict(e))
+        {
+            // The only key a new rejection can hit is its own: a concurrent request (a double tap) stored it first.
+            if (!await rejections.HasRejectedAsync(roomId, memberId, round, ct))
+            {
+                throw;
+            }
+
+            return Result.Success();
+        }
+
+        await rejections.PublishAsync(roomId, ct);
+        return Result.Success();
+    }
+
+    /// <summary>Takes back the caller's "None of these" (ADR-0036); idempotent, same errors as <see cref="RejectAsync"/>.</summary>
+    public async Task<Result> WithdrawRejectionAsync(string code, CancellationToken ct)
+    {
+        var target = await BlendTargetAsync(code, ct);
+        if (!target.IsSuccess)
+        {
+            return target.Error;
+        }
+
+        var (roomId, memberId, round) = target.Value;
+        var rejection = await db.RoomResultRejections.SingleOrDefaultAsync(r => r.RoomId == roomId && r.RoomMemberId == memberId && r.Round == round, ct);
+        if (rejection is null)
+        {
+            return Result.Success();
+        }
+
+        db.RoomResultRejections.Remove(rejection);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception e) when (WriteConflicts.IsWriteConflict(e))
+        {
+            return Result.Success(); // a concurrent take-back (or a refresh) removed it first: nothing changed here
+        }
+
+        await rejections.PublishAsync(roomId, ct);
+        return Result.Success();
+    }
 
     /// <summary>
-    /// Host only (ADR-0036): 3 new films from the same pooled taste, never one the room was shown in any round; a new round
-    /// with no rejections; publishes <c>roomMatched</c>. 409 <c>room.refresh_not_allowed</c> below the threshold
-    /// (<c>RoomResultRules.CanRefresh</c>), <c>room.no_more_films</c> when nothing is left. Contract stub (BE-28a); BE-28 builds it.
+    /// Host only (ADR-0036): 3 new films from the same pooled taste (<see cref="RoomDealer.BlendAsync"/>), never one the room
+    /// was shown in any round; a new round with no rejections, <c>memberCount</c> and <c>decidedAt</c> taken anew; publishes
+    /// <c>roomMatched</c> after the commit. 409 <c>room.closed</c>, <c>room.no_result</c> (not a blend),
+    /// <c>room.refresh_not_allowed</c> below the threshold (<see cref="RoomResultRules.CanRefresh"/>), <c>room.no_more_films</c>
+    /// when nothing is left (the result stays). A refresh racing another refresh or a close loses on the room's concurrency
+    /// token and answers what the winner left: <c>room.closed</c> or <c>room.refresh_not_allowed</c>. A member leaving between
+    /// the threshold check and the commit doesn't touch the room's row, so that narrow race isn't guarded (accepted, like
+    /// ADR-0036's late rejection).
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = ContractStub.Justification)]
-    public Task<Result<RoomResultDto>> RefreshAsync(string code, CancellationToken ct) => ContractStub.Of<RoomResultDto>();
+    public async Task<Result<RoomResultDto>> RefreshAsync(string code, CancellationToken ct)
+    {
+        var host = await access.HostAsync(code, ct);
+        if (!host.IsSuccess)
+        {
+            return host.Error;
+        }
+
+        var (roomId, memberId, _) = host.Value;
+        var room = await db.Rooms.SingleAsync(r => r.Id == roomId, ct);
+        if (CheckBlend(room.Status, room.ResultKind) is { } error)
+        {
+            return error;
+        }
+
+        var (rejects, present) = await rejections.CountAsync(roomId, room.ResultRound, ct);
+        if (!RoomResultRules.CanRefresh(room.Status, room.ResultKind, rejects, present))
+        {
+            return RoomErrors.RefreshNotAllowed;
+        }
+
+        var picks = await dealer.BlendAsync(roomId, [.. room.ResultShownFilms.Union(room.ResultRecommendations)], ct);
+        if (picks.Count == 0)
+        {
+            return RoomErrors.NoMoreFilms;
+        }
+
+        var members = await db.RoomMembers.AsNoTracking().Where(m => m.RoomId == roomId && m.LeftAt == null).Select(m => m.Id).ToListAsync(ct);
+        var previousRound = room.ResultRound;
+        if (!room.Refresh(picks, members, time.GetUtcNow()))
+        {
+            return RoomErrors.NoResult;
+        }
+
+        db.RoomResultRejections.RemoveRange(await db.RoomResultRejections.Where(r => r.RoomId == roomId && r.Round <= previousRound).ToListAsync(ct));
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception e) when (WriteConflicts.IsWriteConflict(e))
+        {
+            return await StatusAsync(roomId, ct) == RoomStatus.Closed ? RoomErrors.Closed : RoomErrors.RefreshNotAllowed;
+        }
+
+        var first = picks[0].FilmId;
+        var tmdbId = await db.Films.Where(f => f.Id == first).Select(f => (int?)f.TmdbId).SingleOrDefaultAsync(ct);
+        await events.PublishAsync(roomId, RoomEvents.RoomMatched, new RoomMatchedEvent(roomId, tmdbId), ct);
+        return await ResultAsync(roomId, memberId, explain: false, ct) is { } result ? result : RoomErrors.NoResult;
+    }
+
+    /// <summary>The caller's present membership of a room whose result is a blend, with its current round.</summary>
+    private async Task<Result<(Guid RoomId, Guid MemberId, int Round)>> BlendTargetAsync(string code, CancellationToken ct)
+    {
+        var membership = await access.MemberAsync(code, ct);
+        if (!membership.IsSuccess)
+        {
+            return membership.Error;
+        }
+
+        var (roomId, memberId, _) = membership.Value;
+        var room = await db.Rooms.AsNoTracking().Where(r => r.Id == roomId).Select(r => new { r.Status, r.ResultKind, r.ResultRound }).SingleAsync(ct);
+        return CheckBlend(room.Status, room.ResultKind) is { } error ? error : (roomId, memberId, room.ResultRound);
+    }
+
+    /// <summary>The contract's check order (§6): closed first, then "not a blend".</summary>
+    private static Error? CheckBlend(RoomStatus status, RoomResultKind? kind) =>
+        status == RoomStatus.Closed ? RoomErrors.Closed : kind == RoomResultKind.Blend ? null : RoomErrors.NoResult;
 
     private Task<RoomStatus> StatusAsync(Guid roomId, CancellationToken ct) =>
         db.Rooms.AsNoTracking().Where(r => r.Id == roomId).Select(r => r.Status).SingleAsync(ct);
@@ -79,11 +209,11 @@ public sealed class RoomResultService(IAppDbContext db, RoomAccess access, RoomR
     /// A taste room's stored blend (ADR-0035): its films with their match and pooled films, no votes, no AI reason; never
     /// extended. A film gone from the catalog is skipped (the purge keeps them, ADR-0019), never a 500.
     /// </summary>
-    private async Task<RoomResultDto> BlendAsync(Guid roomId, DateTimeOffset decidedAt, int memberCount, CancellationToken ct)
+    private async Task<RoomResultDto> BlendAsync(Guid roomId, Guid memberId, DateTimeOffset decidedAt, int memberCount, CancellationToken ct)
     {
         var blend = await db.Rooms.AsNoTracking()
             .Where(r => r.Id == roomId)
-            .Select(r => new { r.ResultRecommendations, r.ResultMatches, r.ResultBecause })
+            .Select(r => new { r.Status, r.ResultRecommendations, r.ResultMatches, r.ResultBecause, r.ResultRound })
             .SingleAsync(ct);
         var filmIds = blend.ResultRecommendations;
         var tmdbOf = await db.Films.AsNoTracking().Where(f => filmIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.TmdbId, ct);
@@ -106,15 +236,18 @@ public sealed class RoomResultService(IAppDbContext db, RoomAccess access, RoomR
             picks.Add(new RoomPickDto(picks.Count + 1, film, 0, 0, [], [], null, RoomPickSource.Recommended, blend.ResultMatches[i], because));
         }
 
-        // Round, rejections and refresh: defaults until BE-28 builds them (contract BE-28a, ADR-0036).
-        return new RoomResultDto(RoomResultKind.Blend, picks, memberCount, decidedAt, CanExtend: false, Round: 1, RejectCount: 0, CanRefresh: false, MeRejected: false);
+        var (rejects, present) = await rejections.CountAsync(roomId, blend.ResultRound, ct);
+        return new RoomResultDto(
+            RoomResultKind.Blend, picks, memberCount, decidedAt, CanExtend: false, blend.ResultRound, rejects,
+            RoomResultRules.CanRefresh(blend.Status, RoomResultKind.Blend, rejects, present),
+            await rejections.HasRejectedAsync(roomId, memberId, blend.ResultRound, ct));
     }
 
     /// <summary>
     /// The stored result with each pick's film and votes, or null when the room isn't decided. With
     /// <paramref name="explain"/>, missing reasons are written now (<see cref="RoomPickExplainer"/>); without, they stay null.
     /// </summary>
-    private async Task<RoomResultDto?> ResultAsync(Guid roomId, bool explain, CancellationToken ct)
+    private async Task<RoomResultDto?> ResultAsync(Guid roomId, Guid memberId, bool explain, CancellationToken ct)
     {
         var room = await db.Rooms.AsNoTracking()
             .Where(r => r.Id == roomId)
@@ -127,7 +260,7 @@ public sealed class RoomResultService(IAppDbContext db, RoomAccess access, RoomR
 
         if (kind == RoomResultKind.Blend)
         {
-            return await BlendAsync(roomId, decidedAt, room.ResultMembers.Length, ct);
+            return await BlendAsync(roomId, memberId, decidedAt, room.ResultMembers.Length, ct);
         }
 
         var picks = room.ResultPicks;

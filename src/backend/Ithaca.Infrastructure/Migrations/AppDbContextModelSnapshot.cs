@@ -747,6 +747,17 @@ namespace Ithaca.Infrastructure.Migrations
                         .HasColumnType("uuid[]")
                         .HasColumnName("result_recommendations");
 
+                    b.Property<int>("ResultRound")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("result_round");
+
+                    b.PrimitiveCollection<Guid[]>("ResultShownFilms")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("result_shown_films");
+
                     b.PrimitiveCollection<Guid[]>("ResultVotes")
                         .IsRequired()
                         .HasColumnType("uuid[]")
@@ -841,6 +852,33 @@ namespace Ithaca.Infrastructure.Migrations
 
                             t.HasCheckConstraint("ck_room_members_user_or_guest", "(user_id IS NULL) <> (guest_id IS NULL)");
                         });
+                });
+
+            modelBuilder.Entity("Ithaca.Domain.Rooms.RoomResultRejection", b =>
+                {
+                    b.Property<Guid>("RoomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("room_id");
+
+                    b.Property<Guid>("RoomMemberId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("room_member_id");
+
+                    b.Property<int>("Round")
+                        .HasColumnType("integer")
+                        .HasColumnName("round");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("RoomId", "RoomMemberId", "Round")
+                        .HasName("pk_room_result_rejections");
+
+                    b.HasIndex("RoomMemberId")
+                        .HasDatabaseName("ix_room_result_rejections_room_member_id");
+
+                    b.ToTable("room_result_rejections", (string)null);
                 });
 
             modelBuilder.Entity("Ithaca.Domain.Rooms.Vote", b =>
@@ -1273,6 +1311,23 @@ namespace Ithaca.Infrastructure.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .HasConstraintName("fk_room_members_users_user_id");
+                });
+
+            modelBuilder.Entity("Ithaca.Domain.Rooms.RoomResultRejection", b =>
+                {
+                    b.HasOne("Ithaca.Domain.Rooms.Room", null)
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_room_result_rejections_rooms_room_id");
+
+                    b.HasOne("Ithaca.Domain.Rooms.RoomMember", null)
+                        .WithMany()
+                        .HasForeignKey("RoomMemberId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_room_result_rejections_room_members_room_member_id");
                 });
 
             modelBuilder.Entity("Ithaca.Domain.Rooms.Vote", b =>

@@ -77,6 +77,15 @@ public sealed class Room
     /// </summary>
     public int[] ResultBecause { get; private set; } = [];
 
+    /// <summary>A taste room's blend: 1, plus one per host refresh (ADR-0036); 1 for every other result.</summary>
+    public int ResultRound { get; private set; } = 1;
+
+    /// <summary>
+    /// A taste room's blend: every film shown in any round, first round first (ADR-0036), so a refresh never repeats one;
+    /// empty otherwise.
+    /// </summary>
+    public Guid[] ResultShownFilms { get; private set; } = [];
+
     /// <summary>The members present when the room was decided: whose votes the result shows, so it doesn't change when people leave.</summary>
     public Guid[] ResultMembers { get; private set; } = [];
 
@@ -176,14 +185,7 @@ public sealed class Room
     /// </summary>
     public bool Blend(IReadOnlyList<BlendPick> picks, IReadOnlyCollection<Guid> memberIds, DateTimeOffset now)
     {
-        ArgumentNullException.ThrowIfNull(picks);
-        ArgumentNullException.ThrowIfNull(memberIds);
-        if (picks.Count > RoomResultRules.MaxBlendPicks || memberIds.Count == 0
-            || picks.Any(p => p.BecauseTmdbIds.Count > RoomResultRules.MaxBlendBecause || p.BecauseTmdbIds.Any(id => id <= 0))
-            || picks.DistinctBy(p => p.FilmId).Count() != picks.Count)
-        {
-            throw new DomainException(ErrorCodes.Validation, $"A blend has at most {RoomResultRules.MaxBlendPicks} distinct films, each with up to {RoomResultRules.MaxBlendBecause} pooled films, and someone decided.");
-        }
+        ValidateBlend(picks, memberIds);
 
         if (Mode != RoomMode.Taste || Status != RoomStatus.Lobby)
         {
@@ -192,12 +194,55 @@ public sealed class Room
 
         Status = RoomStatus.Result;
         ResultKind = RoomResultKind.Blend;
+        ResultRound = 1;
+        ResultShownFilms = [];
+        StoreBlend(picks, memberIds, now);
+        return true;
+    }
+
+    /// <summary>
+    /// The host refreshes a taste room's blend (ADR-0036): <paramref name="picks"/> (films the room hasn't been shown, the
+    /// caller's check) replace the result and start the next round. False unless the room holds a blend and isn't closed
+    /// (nothing changed). Whether enough members asked is <see cref="RoomResultRules.CanRefresh"/>, the caller's.
+    /// </summary>
+    public bool Refresh(IReadOnlyList<BlendPick> picks, IReadOnlyCollection<Guid> memberIds, DateTimeOffset now)
+    {
+        ValidateBlend(picks, memberIds);
+        if (picks.Count == 0 || picks.Any(p => ResultShownFilms.Contains(p.FilmId) || ResultRecommendations.Contains(p.FilmId)))
+        {
+            throw new DomainException(ErrorCodes.Validation, "A refresh brings at least one film the room hasn't been shown.");
+        }
+
+        if (Status != RoomStatus.Result || ResultKind != RoomResultKind.Blend)
+        {
+            return false;
+        }
+
+        ResultRound++;
+        StoreBlend(picks, memberIds, now);
+        return true;
+    }
+
+    private static void ValidateBlend(IReadOnlyList<BlendPick> picks, IReadOnlyCollection<Guid> memberIds)
+    {
+        ArgumentNullException.ThrowIfNull(picks);
+        ArgumentNullException.ThrowIfNull(memberIds);
+        if (picks.Count > RoomResultRules.MaxBlendPicks || memberIds.Count == 0
+            || picks.Any(p => p.BecauseTmdbIds.Count > RoomResultRules.MaxBlendBecause || p.BecauseTmdbIds.Any(id => id <= 0))
+            || picks.DistinctBy(p => p.FilmId).Count() != picks.Count)
+        {
+            throw new DomainException(ErrorCodes.Validation, $"A blend has at most {RoomResultRules.MaxBlendPicks} distinct films, each with up to {RoomResultRules.MaxBlendBecause} pooled films, and someone decided.");
+        }
+    }
+
+    private void StoreBlend(IReadOnlyList<BlendPick> picks, IReadOnlyCollection<Guid> memberIds, DateTimeOffset now)
+    {
         DecidedAt = now;
         ResultRecommendations = [.. picks.Select(p => p.FilmId)];
+        ResultShownFilms = [.. ResultShownFilms, .. ResultRecommendations];
         ResultMatches = [.. picks.Select(p => p.Match)];
         ResultBecause = [.. picks.SelectMany(p => p.BecauseTmdbIds.Concat(Enumerable.Repeat(0, RoomResultRules.MaxBlendBecause - p.BecauseTmdbIds.Count)))];
         ResultMembers = [.. memberIds];
-        return true;
     }
 
     /// <summary>
@@ -239,6 +284,8 @@ public sealed class Room
         ResultRecommendations = [];
         ResultMatches = [];
         ResultBecause = [];
+        ResultRound = 1;
+        ResultShownFilms = [];
         ResultMembers = [];
         ResultVotes = [];
         ResultReasons = null;

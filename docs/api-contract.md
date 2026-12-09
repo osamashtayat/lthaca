@@ -71,7 +71,6 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 | 409 | `room.refresh_not_allowed` | the host asked for other films before at least half the present members said "None of these" (ADR-0036) — BE-28a |
 | 409 | `room.no_more_films` | a taste room's refresh found no film the room hasn't been shown (ADR-0036) — BE-28a |
 | 400 | `taste.too_many_excluded` | "Show me others" sent more than 200 distinct film ids in `exclude` (§12, ADR-0036) — BE-28a |
-| 501 | `server.not_implemented` | contract stub: the endpoint (or parameter) exists, its backlog task hasn't landed (§10.4) — BE-28a, until BE-28 |
 | 413 | `request.too_large` | the request body is over the server's limit for that endpoint (the pipeline refuses it before any service runs; mapped in `ProblemDetailsExceptionHandler`) — BE-15a |
 | 400 | `profile.wrong_password` | password change or account deletion with a wrong current password, also while locked out (§14) — BE-16a |
 | 404 | `import.not_found` | no such import **for this user** (another user's import is also 404) — BE-15a |
@@ -117,7 +116,10 @@ stub and lists the code here.
 
 **As built (BE-28a):** the stub plumbing is back for the refresh (ADR-0036): `PUT` / `DELETE …/result/rejection`,
 `POST …/result/refresh` (§6) and `GET /api/taste/recommendations` with a non-empty `exclude` (§12) answer 501
-`server.not_implemented`. BE-28 builds them and deletes the plumbing again.
+`server.not_implemented`.
+
+**As built (BE-28):** all three rows and `exclude` are live, and the stub plumbing is deleted again (as BE-17, BE-25):
+no endpoint answers 501. A later contract-first task that needs stubs re-adds them.
 
 ## 3. Shared shapes
 
@@ -515,7 +517,8 @@ Rules (all in services; see docs/realtime.md for when each event is published):
 - **Rejection** (`PUT` / `DELETE …/result/rejection`, any member): adds or takes back the caller's "None of these" for
   the current round; both idempotent (204 again). Check order after membership: 409 `room.closed` once closed, then
   409 `room.no_result` unless the result is `kind: "blend"` (also a mood or Just swipe room's result). A change publishes
-  `resultRejected { roomId, rejectCount, memberCount }` after its commit; a repeat publishes nothing.
+  `resultRejected { roomId, rejectCount, memberCount }` after its commit; a repeat publishes nothing. A member who had
+  said it and leaves publishes it too (after `memberLeft`).
 - **Threshold:** `canRefresh` is true when the result is a blend, the room isn't closed and `rejectCount * 2 >=
   present members` (one home: `RoomResultRules.CanRefresh`). The server enforces it; the button only mirrors it, for
   the host only (`me.isHost`).
@@ -525,6 +528,13 @@ Rules (all in services; see docs/realtime.md for when each event is published):
   check: 409 `room.closed`, `room.no_result` (not a blend), `room.refresh_not_allowed` (below the threshold),
   `room.no_more_films` (nothing left; the result stays). Answers the new `RoomResultDto`.
 - Just swipe and mood rooms don't refresh: a close call has extend (ADR-0034).
+
+**As built (BE-28):** a rejection is a `room_result_rejections` row (room, member, round), deleted with the member or
+the room, removed when the member leaves and when a refresh starts the next round. `rooms.result_round` and
+`rooms.result_shown_films` (every blend film of every round) hold the rest. The refresh is BE-26's blend again with the
+shown films excluded; it carries the room's concurrency token, so a refresh racing another refresh or a close answers
+409 with what the winner left (`room.refresh_not_allowed` or `room.closed`). Known gap (ADR-0036): a rejection sent as
+the host refreshes counts towards the new round.
 
 **As built (BE-13):** AI reasons on picks (owner's decisions of 2026-11-16; docs/ai.md → AI picks).
 - **Solo top 3:** our own order of the right swipes as before; the best 20 that have Wikidata facts go to
@@ -732,7 +742,8 @@ the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stu
   (nothing stored, the profile untouched). At most 200 distinct ids (repeats count once), else 400
   `taste.too_many_excluded`; anything but positive whole numbers → 400 `validation` (`errors.exclude`). The screen keeps
   the ids it showed during the visit. When the exclusions leave nothing: 200 with `items: []`. "Not for me" (below) stays
-  the permanent action. BE-28a: a non-empty `exclude` answers 501 until BE-28.
+  the permanent action. As built (BE-28): the ids are an extra filter on the films the finder searches (the same nearest-200
+pool and ranking), so the next films simply move up.
 - **Dismissals:** the film is never recommended again and counts as a mild "less like this" in the profile; repeating it
   is a 204; an id not in our catalog → 404 `film.not_found`. Deleted with the account.
 - **The solo taste deck** (`POST /api/decks` with `source: "taste"`) is **deprecated** (ADR-0033): it still works, the UI

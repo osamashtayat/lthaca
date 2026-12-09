@@ -110,7 +110,7 @@ public sealed class TasteRoomBlendEndpointTests(PostgresFixture postgres) : IAsy
         result.GetProperty("kind").GetString().ShouldBe("blend");
         result.GetProperty("memberCount").GetInt32().ShouldBe(4);
         result.GetProperty("canExtend").GetBoolean().ShouldBeFalse();
-        // ADR-0036 fields, defaults until BE-28 builds the refresh (BE-28a).
+        // ADR-0036 fields: the first round, nobody said "None of these" yet.
         result.GetProperty("round").GetInt32().ShouldBe(1);
         result.GetProperty("rejectCount").GetInt32().ShouldBe(0);
         result.GetProperty("canRefresh").GetBoolean().ShouldBeFalse();
