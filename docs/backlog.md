@@ -317,7 +317,7 @@ lint, test, build.
   `mood.unclear` shows its message; `textIgnored` shows the note; the user's text is never shown back in a message.
 - **Tests:** picker state; error mapping; `mood.unclear` keeps the text; `textIgnored` note.
 
-### BE-29a — Mood picks: contract and stubs (ADR-0038) · `In progress`
+### BE-29a — Mood picks: contract and stubs (ADR-0038) · `Done` (PR #134)
 - **Objective:** unblock FE-29 before the mood-picks logic exists.
 - **Deps:** BE-09. **Modules:** `Application/Moods` (`MoodPickDtos`, `MoodErrors`, stub `MoodPickService`),
   `Domain/Moods` (`MoodNudge`), `MoodsController`, the 501 plumbing (`ContractStub`, `[ContractStub]`,
