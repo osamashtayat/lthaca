@@ -18,6 +18,7 @@ public static class RoomEvents
     public const string VoteCast = "voteCast";
     public const string DeckExtended = "deckExtended";
     public const string RoomMatched = "roomMatched";
+    public const string ResultRejected = "resultRejected";
     public const string RoomClosed = "roomClosed";
 
     /// <summary>The SignalR group holding every connection of one room.</summary>
@@ -50,3 +51,9 @@ public sealed record DeckExtendedEvent(Guid RoomId, int FromPosition, int DeckSi
 /// pick.
 /// </summary>
 public sealed record RoomMatchedEvent(Guid RoomId, int? TmdbId);
+
+/// <summary>
+/// <c>resultRejected</c> (ADR-0036): how many present members said "None of these" this round, of how many present; never
+/// who. Published after a rejection is added or taken back (BE-28).
+/// </summary>
+public sealed record ResultRejectedEvent(Guid RoomId, int RejectCount, int MemberCount);

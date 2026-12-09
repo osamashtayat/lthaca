@@ -256,6 +256,10 @@ export function matchMockRoom(code: string, tmdbId: number) {
     memberCount: room.members.length,
     decidedAt: new Date().toISOString(),
     canExtend: false,
+    round: 1,
+    rejectCount: 0,
+    canRefresh: false,
+    meRejected: false,
   }
   room.status = 'result'
   persist()
@@ -271,7 +275,17 @@ export function finishMockRoom(code: string): RoomResultDto | undefined {
       .sort((a, b) => b.yesCount - a.yesCount || a.noCount - b.noCount)
       .slice(0, 3)
       .map((p, i) => ({ ...p, rank: i + 1 }))
-    room.result = { kind: 'compromise', picks, memberCount: room.members.length, decidedAt: new Date().toISOString(), canExtend: false }
+    room.result = {
+      kind: 'compromise',
+      picks,
+      memberCount: room.members.length,
+      decidedAt: new Date().toISOString(),
+      canExtend: false,
+      round: 1,
+      rejectCount: 0,
+      canRefresh: false,
+      meRejected: false,
+    }
     room.status = 'result'
     persist()
   }

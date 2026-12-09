@@ -63,12 +63,25 @@ public sealed class TasteService(
     /// <summary>
     /// The <paramref name="limit"/> films nearest to the caller's taste, best first (api-contract.md §12, ADR-0033), found by
     /// <see cref="TasteFinder"/>, never one the caller has seen, liked, rated or dismissed. 401 for guests, 422 <c>taste.not_ready</c> below the threshold.
+    /// <paramref name="exclude"/> ("Show me others", ADR-0036): TMDB ids to skip for this request only
+    /// (<see cref="TasteExclusions"/>); a contract stub when any are given (BE-28a), BE-28 builds it.
     /// </summary>
-    public async Task<Result<TasteRecommendationsDto>> RecommendationsAsync(int limit, CancellationToken ct)
+    public async Task<Result<TasteRecommendationsDto>> RecommendationsAsync(int limit, string? exclude, CancellationToken ct)
     {
         if (current.Actor is not { IsUser: true } actor)
         {
             return AuthErrors.Unauthenticated;
+        }
+
+        var excluded = TasteExclusions.Parse(exclude);
+        if (!excluded.IsSuccess)
+        {
+            return excluded.Error;
+        }
+
+        if (excluded.Value.Count > 0)
+        {
+            return ContractStub.NotImplemented;
         }
 
         var userId = actor.Id;

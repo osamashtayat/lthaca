@@ -4,6 +4,8 @@
 
 - `TasteService.GetAsync` → `TasteDto` (readiness + taste receipt; api-contract.md §12). `TasteErrors.NotReady` (`taste.not_ready`).
 - `TasteService.DismissAsync` → "Not for me" (ADR-0033, BE-25): a `TasteDismissal` row, idempotent.
+- `TasteExclusions`: parses the recommendations' `exclude` ("Show me others", ADR-0036; any exclusion is a contract
+  stub until BE-28).
 - `TasteService.RecommendationsAsync` → the By taste list (ADR-0033, BE-25): the 200 nearest eligible films
   (`IAppDbContext.NearestAsync`, iterative HNSW scan) ranked by `TasteRecommender`; `Taste:MinVoteCount` keeps obscure
   films out.

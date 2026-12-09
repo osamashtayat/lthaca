@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Ithaca.Api.Auth;
 using Ithaca.Api.Errors;
+using Ithaca.Api.OpenApi;
 using Ithaca.Application.Taste;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -24,13 +25,16 @@ public sealed class TasteController(TasteService taste) : ControllerBase
         this.ToActionResult(await taste.GetAsync(ct));
 
     [HttpGet("recommendations")]
+    [ContractStub] // with exclude (BE-28a); BE-28 builds it
     [ProducesResponseType<TasteRecommendationsDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<TasteRecommendationsDto>> Recommendations(
-        [FromQuery, Range(1, TasteRecommendationLimits.Max)] int limit = TasteRecommendationLimits.Default, CancellationToken ct = default) =>
-        this.ToActionResult(await taste.RecommendationsAsync(limit, ct));
+        [FromQuery, Range(1, TasteRecommendationLimits.Max)] int limit = TasteRecommendationLimits.Default,
+        [FromQuery] string? exclude = null,
+        CancellationToken ct = default) =>
+        this.ToActionResult(await taste.RecommendationsAsync(limit, exclude, ct));
 
     [HttpPost("dismissals")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

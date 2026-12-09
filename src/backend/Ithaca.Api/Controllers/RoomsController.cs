@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Ithaca.Api.Auth;
 using Ithaca.Api.Errors;
+using Ithaca.Api.OpenApi;
 using Ithaca.Api.RateLimiting;
 using Ithaca.Application.Decks;
 using Ithaca.Application.Rooms;
@@ -132,6 +133,36 @@ public sealed class RoomsController(RoomService rooms, RoomDeckService swiping, 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<RoomResultDto>> Result(string code, CancellationToken ct) =>
         this.ToActionResult(await results.GetResultAsync(code, ct));
+
+    [HttpPut("{code}/result/rejection")]
+    [ContractStub]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult> Reject(string code, CancellationToken ct) =>
+        this.ToActionResult(await results.RejectAsync(code, ct));
+
+    [HttpDelete("{code}/result/rejection")]
+    [ContractStub]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult> WithdrawRejection(string code, CancellationToken ct) =>
+        this.ToActionResult(await results.WithdrawRejectionAsync(code, ct));
+
+    [HttpPost("{code}/result/refresh")]
+    [ContractStub]
+    [ProducesResponseType<RoomResultDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RoomResultDto>> Refresh(string code, CancellationToken ct) =>
+        this.ToActionResult(await results.RefreshAsync(code, ct));
 
     [HttpPost("{code}/leave")]
     [IssueXsrfToken]

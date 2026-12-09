@@ -11,6 +11,9 @@ public static class ErrorCodes
     public const string Conflict = "conflict";
     public const string ServerError = "server.error";
 
+    /// <summary>Contract stub (api-contract.md §10.4): the endpoint exists, its backlog task hasn't landed. Removed once nothing is stubbed.</summary>
+    public const string ServerNotImplemented = "server.not_implemented";
+
     /// <summary>Readiness: the database can't be reached (ADR-0028). Only <c>GET /api/health/ready</c> returns it.</summary>
     public const string HealthDatabaseUnavailable = "health.database_unavailable";
 
@@ -36,6 +39,9 @@ public static class ErrorCodes
     /// <summary>By taste needs more history: fewer positive signals than the threshold (api-contract.md §12, A16).</summary>
     public const string TasteNotReady = "taste.not_ready";
 
+    /// <summary>"Show me others" sent more film ids to skip than one request takes (api-contract.md §12, ADR-0036).</summary>
+    public const string TasteTooManyExcluded = "taste.too_many_excluded";
+
     /// <summary>The request body is over the endpoint's limit; the pipeline refuses it before any service runs.</summary>
     public const string RequestTooLarge = "request.too_large";
 
@@ -58,6 +64,12 @@ public static class ErrorCodes
     public const string RoomInvalidState = "room.invalid_state";
     public const string RoomNoResult = "room.no_result";
     public const string RoomDeckFull = "room.deck_full";
+
+    /// <summary>The host asked for other films before half the present members said "None of these" (ADR-0036).</summary>
+    public const string RoomRefreshNotAllowed = "room.refresh_not_allowed";
+
+    /// <summary>A taste room's refresh found no film the room hasn't been shown yet (ADR-0036).</summary>
+    public const string RoomNoMoreFilms = "room.no_more_films";
 
     /// <summary>Mood text isn't a mood (unclear or off-topic) and no chips were tapped; nothing is created (ADR-0022).</summary>
     public const string MoodUnclear = "mood.unclear";
