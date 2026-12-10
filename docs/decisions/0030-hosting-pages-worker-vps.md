@@ -1,6 +1,7 @@
 # ADR-0030: Hosting: Cloudflare Pages for the site, a Worker for `/api` and `/hubs`, the API and database on one OVHcloud VPS
 
-- **Status:** Accepted (owner, 2026-11-16; OPS-06). The owner decided L1, L2 and the provider on 2026-11-13 and
+- **Status:** Accepted (owner, 2026-11-16; OPS-06); §2 (the VPS provider) to be superseded by
+  [ADR-0032](0032-vps-hostinger-kvm2.md) (Proposed; OVH had no VPS-2 in Europe, 2026-11-17). The owner decided L1, L2 and the provider on 2026-11-13 and
   2026-11-16, and confirmed the domain `ithacamovies.com`.
 - **Date:** 2026-11-16
 - **Decides:** L1 and L2 (backlog, Launch decisions) and the VPS provider. Provisioning is OPS-07.
@@ -31,8 +32,9 @@ database need a server. The domain is registered at Cloudflare, and Cloudflare s
 - **A Cloudflare Worker on the same domain** has the routes `<domain>/api/*` and `<domain>/hubs/*`. It forwards each
   request to the VPS origin unchanged: method, path, query, body, the `Cookie` header and `Set-Cookie` in replies,
   `X-XSRF-TOKEN`, and WebSocket upgrades on `/hubs/*` (passed through, not terminated in the Worker). It adds no logic of
-  its own: no auth, caching or rewriting of API responses. **The one header it sets** is the client's address:
-  `X-Forwarded-For` from `CF-Connecting-IP` (and `X-Forwarded-Proto: https`), so per-IP rate limits see real clients.
+  its own: no auth, caching or rewriting of API responses. **The one thing it adds** is the client's address:
+  `X-Ithaca-Client-IP` from `CF-Connecting-IP`, vouched for by a shared secret in `X-Ithaca-Edge-Key` (amended
+  2026-12-07, BE-24; see "Client IPs" below), plus `X-Forwarded-For` and `X-Forwarded-Proto: https` for logs.
 - **The VPS runs `db`, `migrate` and `api` only.** There's no `web` (nginx) container in production; Pages takes its
   place.
 - The browser only ever sees `https://<domain>`, so the SPA, the cookies (host-only, Lax) and antiforgery work exactly
@@ -102,11 +104,12 @@ database need a server. The domain is registered at Cloudflare, and Cloudflare s
   test, and a broken Worker breaks the API for everyone (OPS-07: rollback for it as for the site).
 - What nginx does today has to be redone for Pages in OPS-07: the Content-Security-Policy and `nosniff` headers and
   long caching for `/assets/` (a Pages `_headers` file), and the SPA fallback to `index.html`.
-- **Client IPs for rate limits (OPS-07):** requests reach the API from Cloudflare, not from nginx on a private network.
-  The API trusts `X-Forwarded-For` only from `RateLimits:TrustedProxyNetworks` (private ranges today), so production
-  must trust Cloudflare's ranges there (or a proxy on the VPS that does), and the Worker sets the header from
-  `CF-Connecting-IP` (§1); otherwise every user shares the limit of a Cloudflare address. OPS-07 tests that two
-  clients get separate limits through the Worker (issue #74).
+- **Client IPs for rate limits (OPS-07, BE-24; amended 2026-12-07):** requests reach the API from Cloudflare, not from
+  nginx on a private network. Trusting Cloudflare's IP ranges is not enough: any Cloudflare customer's Worker can call
+  the proxied origin with any headers. So the Worker sends the client IP with a shared secret (`EDGE_KEY` in the
+  Worker, `RateLimits:EdgeProxyKey` on the server); the API believes the IP only with the right key and then ignores
+  `X-Forwarded-For`. Without it, the caller counts as its Cloudflare address. OPS-07 checks that two clients get
+  separate limits through the Worker (issue #74).
 - A single VPS is a single point of failure for the API (accepted at launch; ADR-0016 lists what scaling out needs).
 - OVH support is slow; mitigated only by the backups and the move path above.
 
