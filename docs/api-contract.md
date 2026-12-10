@@ -709,7 +709,7 @@ type TastePicksRequest = { tmdbIds: number[] }   // 10–20 distinct films from 
 // ADR-0033: By taste recommends instead of dealing a deck.
 type TasteRecommendationsDto = { items: TasteRecommendationDto[] }   // best first; [] when no loved film has a vector yet
 type TasteRecommendationDto = {
-  film: FilmSummaryDto;
+  film: FilmDto;
   match: number;              // 1–99: closeness to the caller's taste, scaled across the films considered
   because: FilmSummaryDto[];  // 1–2 films the caller loved or rated high nearest to this one ("Because you loved …")
   onWatchlist: boolean;       // for the card's watchlist button

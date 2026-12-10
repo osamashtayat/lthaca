@@ -115,6 +115,7 @@ public sealed class TasteRecommendationEndpointTests(PostgresFixture postgres) :
         items.ShouldAllBe(i => i.GetProperty("match").GetInt32() >= 1 && i.GetProperty("match").GetInt32() <= 99);
         foreach (var item in items)
         {
+            item.GetProperty("film").GetProperty("overview").GetString().ShouldBe("Overview");
             var because = item.GetProperty("because").EnumerateArray().Select(b => b.GetProperty("tmdbId").GetInt32()).ToList();
             because.Count.ShouldBeInRange(1, 2);
             because.ShouldAllBe(id => Rated.Contains(id));

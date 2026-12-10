@@ -21,7 +21,7 @@ public sealed record TasteRecommendationsDto(IReadOnlyList<TasteRecommendationDt
 /// <param name="Match">1–99: the film's closeness to the caller's taste, scaled across the films considered.</param>
 /// <param name="Because">1–2 films the caller loved or rated high that are nearest to this one ("Because you loved …").</param>
 /// <param name="OnWatchlist">The caller's watchlist state, for the card's watchlist button.</param>
-public sealed record TasteRecommendationDto(FilmSummaryDto Film, int Match, IReadOnlyList<FilmSummaryDto> Because, bool OnWatchlist);
+public sealed record TasteRecommendationDto(FilmDto Film, int Match, IReadOnlyList<FilmSummaryDto> Because, bool OnWatchlist);
 
 /// <summary><c>POST /api/taste/dismissals</c> body: "Not for me" on a recommendation (ADR-0033).</summary>
 public sealed record DismissRecommendationRequest([Range(1, int.MaxValue)] int TmdbId);
