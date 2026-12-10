@@ -178,6 +178,29 @@ export function removeMockRoomMember(code: string, memberId: string) {
   persist()
 }
 
+/**
+ * The anonymous upgrade (ADR-0039) for room memberships: the anonymous user's rows become the account's, votes and
+ * all; where the account is already a member, the anonymous membership ends instead (api-contract §4).
+ */
+export function moveMockRoomMembers(fromId: string, to: { id: string; displayName: string }) {
+  for (const room of rooms.values()) {
+    const member = room.members.find((m) => m.id === fromId)
+    if (!member) continue
+    if (room.members.some((m) => m.id === to.id)) {
+      room.members = room.members.filter((m) => m.id !== fromId)
+      continue
+    }
+    Object.assign(member, { id: to.id, kind: 'user', displayName: to.displayName })
+    for (const byMember of Object.values(room.votes)) {
+      const vote = byMember[fromId]
+      if (!vote) continue
+      byMember[to.id] = vote
+      delete byMember[fromId]
+    }
+  }
+  persist()
+}
+
 export function setMockRoomStatus(code: string, status: RoomStatus) {
   const room = findMockRoom(code)
   if (room) {

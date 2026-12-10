@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from 'react-router'
+import { AccountNudge } from '@/features/auth'
 import { useGenres } from '@/features/films'
 import { Button, ErrorState, LoadingState, MonoLabel, Poster, SegmentedControl, tmdbImageUrl } from '@/shared/ui'
 import { useLibrary } from '../api/useLibrary'
@@ -37,6 +38,8 @@ export function CinemaPage() {
           Import from Letterboxd
         </Link>
       </div>
+
+      <AccountNudge />
 
       <SegmentedControl label="Shelf" options={shelfOptions} value={filters.shelf} onChange={(shelf: LibraryShelf) => update({ shelf })} />
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
-import { useCurrentUser, isUser } from '@/features/auth'
+import { isAccount, useCurrentUser } from '@/features/auth'
 import { ApiError, toUserMessage } from '@/shared/api'
 import { ErrorState, LoadingState } from '@/shared/ui'
 import { useRoom } from '../api/useRoom'
@@ -28,7 +28,7 @@ export function RoomPage() {
   const [skipped, setSkipped] = useState(false)
 
   if (room.isPending || session.isPending) return <LoadingState label="Opening the room…" />
-  if (room.isError && isNotMember(room.error)) return <JoinRoom code={key} isUser={isUser(session.data)} />
+  if (room.isError && isNotMember(room.error)) return <JoinRoom code={key} isAccount={isAccount(session.data)} />
   if (room.isError) return <ErrorState error={room.error} onRetry={() => void room.refetch()} />
 
   const { status } = room.data

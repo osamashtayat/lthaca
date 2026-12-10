@@ -1,10 +1,10 @@
 import { http, HttpResponse } from 'msw'
-import { addMockAccount, deleteMockAccount, findMockAccount, getMockSession, isMockEmailTaken, isMockPassword, MOCK_CREATED_AT, MOCK_RESET_TOKEN, MOCK_USER, MOCK_VERIFICATION_TOKEN, resetMockPassword, setMockDisplayName, setMockPassword, setMockSession, verifyMockEmail } from './authStore'
+import { addMockAccount, deleteMockAccount, findMockAccount, getMockSession, isMockEmailTaken, isMockUser, MOCK_ANONYMOUS, isMockPassword, MOCK_CREATED_AT, MOCK_RESET_TOKEN, MOCK_USER, MOCK_VERIFICATION_TOKEN, resetMockPassword, setMockDisplayName, setMockPassword, setMockSession, verifyMockEmail } from './authStore'
 import { findMockFilm, mockFilms, mockTrailers } from './fixtures'
 import { createMockDeck, mockDeckDto, parseMockMood, mockDeckTop, nextMockBatch, recordMockSwipe } from './deckStore'
 import { createMockImport, hasActiveMockImport, listMockImports, mockImportOutcome, mockNotFound, readMockImport } from './importStore'
 import { checkMockPicks, dismissMockRecommendation, getMockRecommendations, getMockTaste, likeMockPicks, MOCK_MAX_EXCLUDED, MOCK_PICKS_INVALID, parseMockExclude } from './tasteStore'
-import { blendMockRoom, castMockVote, extendMockRoom, finishMockRoom, mockRoomDeck, mockRoomProgress, mockRoomResult, setMockMemberReady, addMockRoomMember, createMockRoom, findMockRoom, mockRoomFor, removeMockRoomMember, setMockRoomStatus, MOCK_MAX_MEMBERS } from './roomStore'
+import { moveMockRoomMembers, blendMockRoom, castMockVote, extendMockRoom, finishMockRoom, mockRoomDeck, mockRoomProgress, mockRoomResult, setMockMemberReady, addMockRoomMember, createMockRoom, findMockRoom, mockRoomFor, removeMockRoomMember, setMockRoomStatus, MOCK_MAX_MEMBERS } from './roomStore'
 import { getMockUserFilm, listMockUserFilms, putMockUserFilm, setMockWatchlist } from './libraryStore'
 import { createMockMoodPicks, getMockMoodPicks, refineMockMood } from './moodStore'
 import { apiPath, problem, type RequestOf, type ResponseOf } from './http'
@@ -88,6 +88,16 @@ function credentialErrors(email: string, password: string): Record<string, strin
   return errors
 }
 
+/**
+ * Signs `user` in. When the previous session was anonymous, its data becomes the account's (ADR-0039): the mock stores
+ * are single-owner, so only room memberships need moving (authStore.ts → MOCK_ANONYMOUS).
+ */
+function signInMock(user: CurrentUser) {
+  const previous = getMockSession()
+  if (previous?.kind === 'anonymous' && previous.id !== user.id) moveMockRoomMembers(previous.id, user)
+  setMockSession(user)
+}
+
 const authHandlers = [
   http.get(apiPath('/api/auth/me'), () => {
     const session = getMockSession()
@@ -101,7 +111,7 @@ const authHandlers = [
     if (Object.keys(errors).length > 0) return problem(400, 'validation', errors)
     if (isMockEmailTaken(body.email)) return problem(409, 'auth.email_taken')
     const user = addMockAccount(body.email, body.password, name)
-    setMockSession(user)
+    signInMock(user)
     return HttpResponse.json<ResponseOf<'/api/auth/register', 'post', 201>>(user, { status: 201 })
   }),
   http.post(apiPath('/api/auth/sign-in'), async ({ request }) => {
@@ -112,7 +122,7 @@ const authHandlers = [
     if (Object.keys(errors).length > 0) return problem(400, 'validation', errors)
     const user = findMockAccount(body.email.trim(), body.password)
     if (!user) return problem(401, 'auth.invalid_credentials')
-    setMockSession(user)
+    signInMock(user)
     return HttpResponse.json<ResponseOf<'/api/auth/sign-in', 'post', 200>>(user)
   }),
   // Always 204 for a well-formed email, account or not (api-contract §4). Dev: the "email" is `MOCK_RESET_TOKEN` at /reset-password?token=…
@@ -129,7 +139,7 @@ const authHandlers = [
     // The mock is single-account: its one valid token resets the default mock user, whatever email was asked for.
     const user = resetMockPassword(MOCK_USER.email ?? '', body.newPassword)
     if (!user) return problem(400, 'auth.invalid_reset_token')
-    setMockSession(user)
+    signInMock(user)
     return HttpResponse.json<ResponseOf<'/api/auth/reset-password', 'post', 200>>(user)
   }),
   http.post(apiPath('/api/auth/verify-email'), async ({ request }) => {
@@ -142,6 +152,14 @@ const authHandlers = [
   http.post(apiPath('/api/auth/resend-verification'), () => {
     if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
     return new HttpResponse(null, { status: 204 })
+  }),
+  // ADR-0039: a visitor gets an anonymous user; a user or anonymous user gets their own session; a room guest 409.
+  http.post(apiPath('/api/auth/anonymous'), () => {
+    const session = getMockSession()
+    if (session?.kind === 'guest') return problem(409, 'auth.guest_session')
+    if (session) return HttpResponse.json<ResponseOf<'/api/auth/anonymous', 'post', 200>>(session)
+    setMockSession(MOCK_ANONYMOUS)
+    return HttpResponse.json<ResponseOf<'/api/auth/anonymous', 'post', 200>>(MOCK_ANONYMOUS)
   }),
   http.post(apiPath('/api/auth/sign-out'), () => {
     setMockSession(null)
@@ -196,7 +214,7 @@ const profileHandlers = [
 
 const libraryHandlers = [
   http.get(apiPath('/api/library'), ({ request }) => {
-    if (!getMockSession()) return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const q = new URL(request.url).searchParams
     const shelf = (q.get('shelf') ?? 'liked') as 'liked' | 'watchlist' | 'seen'
     const sort = q.get('sort') ?? 'recent'
@@ -219,7 +237,7 @@ const libraryHandlers = [
     })
   }),
   http.get(apiPath('/api/library/summary'), () => {
-    if (!getMockSession()) return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const all = listMockUserFilms()
     return HttpResponse.json<ResponseOf<'/api/library/summary', 'get', 200>>({
       liked: all.filter((i) => i.liked).length,
@@ -228,12 +246,12 @@ const libraryHandlers = [
     })
   }),
   http.get(apiPath('/api/library/{tmdbId}'), ({ params }) => {
-    if (!getMockSession()) return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const item = getMockUserFilm(Number(params.tmdbId))
     return item ? HttpResponse.json<ResponseOf<'/api/library/{tmdbId}', 'get', 200>>(item) : problem(404, 'film.not_found')
   }),
   http.put(apiPath('/api/library/{tmdbId}'), async ({ params, request }) => {
-    if (!getMockSession()) return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const body = (await request.json()) as RequestOf<'/api/library/{tmdbId}', 'put'>
     // §7 Half stars: 0.5, 1, 1.5 … 5 or null; anything else (0, 5.5, 3.25) is a 400 on `rating`.
     if (body.rating !== null && !(body.rating >= 0.5 && body.rating <= 5 && Number.isInteger(body.rating * 2))) {
@@ -246,13 +264,13 @@ const libraryHandlers = [
 
 const watchlistHandlers = [
   http.put(apiPath('/api/library/{tmdbId}/watchlist'), ({ params }) => {
-    if (!getMockSession()) return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     if (!findMockFilm(Number(params.tmdbId))) return problem(404, 'film.not_found')
     setMockWatchlist(Number(params.tmdbId), true)
     return new HttpResponse(null, { status: 204 })
   }),
   http.delete(apiPath('/api/library/{tmdbId}/watchlist'), ({ params }) => {
-    if (!getMockSession()) return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     if (!findMockFilm(Number(params.tmdbId))) return problem(404, 'film.not_found')
     setMockWatchlist(Number(params.tmdbId), false)
     return new HttpResponse(null, { status: 204 })
@@ -262,7 +280,7 @@ const watchlistHandlers = [
 /** Solo decks (api-contract §5): "Just swipe" and "By mood" (scripted mood-parse outcomes, see parseMockMood). State in deckStore.ts. */
 const deckHandlers = [
   http.post(apiPath('/api/decks'), async ({ request }) => {
-    if (!getMockSession()) return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const body = (await request.json()) as RequestOf<'/api/decks', 'post'>
     if ((body.source === 'mood') !== (body.mood !== null)) return problem(400, 'validation', { mood: ['Required with source "mood" only.'] })
     let mood = null
@@ -282,17 +300,17 @@ const deckHandlers = [
     })
   }),
   http.get(apiPath('/api/decks/{deckId}'), ({ params }) => {
-    if (!getMockSession()) return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const deck = mockDeckDto(String(params.deckId))
     return deck ? HttpResponse.json<ResponseOf<'/api/decks/{deckId}', 'get', 200>>(deck) : problem(404, 'deck.not_found')
   }),
   http.post(apiPath('/api/decks/{deckId}/items'), ({ params }) => {
-    if (!getMockSession()) return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const items = nextMockBatch(String(params.deckId))
     return items ? HttpResponse.json<ResponseOf<'/api/decks/{deckId}/items', 'post', 200>>(items) : problem(404, 'deck.not_found')
   }),
   http.post(apiPath('/api/decks/{deckId}/swipes'), async ({ params, request }) => {
-    if (!getMockSession()) return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const body = (await request.json()) as RequestOf<'/api/decks/{deckId}/swipes', 'post'>
     if (body.seenVerdict !== null && body.direction !== 'up') {
       return problem(400, 'validation', { seenVerdict: ['Only with an up swipe.'] })
@@ -304,7 +322,7 @@ const deckHandlers = [
     return new HttpResponse(null, { status: 204 })
   }),
   http.get(apiPath('/api/decks/{deckId}/top'), ({ params }) => {
-    if (!getMockSession()) return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const top = mockDeckTop(String(params.deckId))
     if (top === undefined) return problem(404, 'deck.not_found')
     if (top === null) return problem(422, 'deck.no_yeses')
@@ -315,7 +333,7 @@ const deckHandlers = [
 /** Mood picks (api-contract §15, ADR-0038): scripted words, see createMockMoodPicks. State in moodStore.ts. */
 const moodHandlers = [
   http.post(apiPath('/api/moods'), async ({ request }) => {
-    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const outcome = createMockMoodPicks((await request.json()) as RequestOf<'/api/moods', 'post'>)
     if (outcome.kind === 'error') return problem(outcome.status, outcome.code, outcome.code === 'validation' ? { text: ['Check the moods and text.'] } : undefined)
     return HttpResponse.json<ResponseOf<'/api/moods', 'post', 201>>(outcome.picks, {
@@ -324,12 +342,12 @@ const moodHandlers = [
     })
   }),
   http.get(apiPath('/api/moods/{moodId}'), ({ params }) => {
-    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const picks = getMockMoodPicks(String(params.moodId))
     return picks ? HttpResponse.json<ResponseOf<'/api/moods/{moodId}', 'get', 200>>(picks) : problem(404, 'mood.not_found')
   }),
   http.post(apiPath('/api/moods/{moodId}/refine'), async ({ params, request }) => {
-    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const body = (await request.json()) as RequestOf<'/api/moods/{moodId}/refine', 'post'>
     const outcome = refineMockMood(String(params.moodId), body.nudge, body.text)
     if (outcome.kind === 'error') return problem(outcome.status, outcome.code, outcome.code === 'validation' ? { nudge: ['Pick a nudge or write a few words.'] } : undefined)
@@ -340,7 +358,7 @@ const moodHandlers = [
 /** Letterboxd import (api-contract §13). File names script the error codes, see importStore.ts. */
 const importHandlers = [
   http.post(apiPath('/api/imports'), async ({ request }) => {
-    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     // The mock reads the raw multipart text for the file part's name (request.formData() needs a Node-compatible File,
     // which jsdom tests don't have). Mocks never look at the file's contents.
     const fileName = /name="file"; filename="([^"]*)"/.exec(await request.text())?.[1]
@@ -352,7 +370,7 @@ const importHandlers = [
     return HttpResponse.json<ResponseOf<'/api/imports', 'post', 201>>(job, { status: 201, headers: { Location: `/api/imports/${job.id}` } })
   }),
   http.get(apiPath('/api/imports'), ({ request }) => {
-    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const q = new URL(request.url).searchParams
     const page = Number(q.get('page') ?? 1)
     const pageSize = Number(q.get('pageSize') ?? 20)
@@ -366,7 +384,7 @@ const importHandlers = [
     })
   }),
   http.get(apiPath('/api/imports/{importId}/not-found'), ({ params, request }) => {
-    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const all = mockNotFound(String(params.importId))
     if (!all) return problem(404, 'import.not_found')
     const q = new URL(request.url).searchParams
@@ -381,7 +399,7 @@ const importHandlers = [
     })
   }),
   http.get(apiPath('/api/imports/{importId}'), ({ params }) => {
-    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const job = readMockImport(String(params.importId))
     return job ? HttpResponse.json<ResponseOf<'/api/imports/{importId}', 'get', 200>>(job) : problem(404, 'import.not_found')
   }),
@@ -389,11 +407,11 @@ const importHandlers = [
 
 const tasteHandlers = [
   http.get(apiPath('/api/taste'), () => {
-    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     return HttpResponse.json<ResponseOf<'/api/taste', 'get', 200>>(getMockTaste())
   }),
   http.get(apiPath('/api/taste/recommendations'), ({ request }) => {
-    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const search = new URL(request.url).searchParams
     const raw = search.get('limit')
     const limit = raw === null ? 20 : Number(raw)
@@ -405,14 +423,14 @@ const tasteHandlers = [
     return HttpResponse.json<ResponseOf<'/api/taste/recommendations', 'get', 200>>(getMockRecommendations(limit, exclude))
   }),
   http.post(apiPath('/api/taste/dismissals'), async ({ request }) => {
-    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const body = (await request.json()) as RequestOf<'/api/taste/dismissals', 'post'>
     if (!findMockFilm(body.tmdbId)) return problem(404, 'film.not_found')
     dismissMockRecommendation(body.tmdbId)
     return new HttpResponse(null, { status: 204 })
   }),
   http.post(apiPath('/api/taste/picks'), async ({ request }) => {
-    if (getMockSession()?.kind !== 'user') return problem(401, 'auth.unauthenticated')
+    if (!isMockUser(getMockSession())) return problem(401, 'auth.unauthenticated')
     const body = (await request.json()) as RequestOf<'/api/taste/picks', 'post'>
     const check = checkMockPicks(body.tmdbIds)
     if (check === 'invalid') return problem(400, 'validation', MOCK_PICKS_INVALID)
@@ -460,18 +478,21 @@ const roomHandlers = [
     if (room.status === 'closed') return problem(409, 'room.closed')
     if (room.members.length >= MOCK_MAX_MEMBERS) return problem(409, 'room.full')
     const name = body.displayName?.trim() ?? ''
-    if (!session && (name.length < 1 || name.length > 30)) {
+    const isAccount = session?.kind === 'user'
+    const isAnonymous = session?.kind === 'anonymous'
+    if ((!session || isAnonymous) && (name.length < 1 || name.length > 30)) {
       return problem(400, 'validation', { displayName: ['Use 1 to 30 characters.'] })
     }
-    // A signed-in user joins under their own name and id; an anonymous visitor becomes a guest (cookie → session).
-    const isUser = session?.kind === 'user'
-    const member = addMockRoomMember(room.code, isUser ? session.displayName : name, {
-      kind: isUser ? 'user' : 'guest',
-      ...(isUser ? { id: session.id } : {}),
+    // An account joins under its own name and id; an anonymous user (ADR-0039) under its id and the typed name, shown
+    // as a guest, keeping its session; a visitor becomes a guest (cookie → session).
+    const member = addMockRoomMember(room.code, isAccount ? session.displayName : name, {
+      kind: isAccount ? 'user' : 'guest',
+      ...(isAccount || isAnonymous ? { id: session.id } : {}),
       // Taste rooms (ADR-0029): a user who meets A16 is ready on joining; a guest after picking films.
-      ...(room.mode === 'taste' ? { isReady: isUser && getMockTaste().ready } : {}),
+      ...(room.mode === 'taste' ? { isReady: (isAccount || isAnonymous) && getMockTaste().ready } : {}),
     })
-    if (member && !isUser) {
+    if (member && isAnonymous) setMockSession({ ...session, displayName: name })
+    if (member && !isAccount && !isAnonymous) {
       setMockSession({ kind: 'guest', id: member.id, displayName: member.displayName, email: null, roomCode: room.code, emailVerified: false })
     }
     const joined = mockRoomFor(room.code)

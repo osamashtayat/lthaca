@@ -10,7 +10,7 @@ import { NewPasswordFields } from '../components/NewPasswordFields'
 import { RoomCodeForm } from '../components/RoomCodeForm'
 import { safeNextPath } from '../nextPath'
 import { evaluatePassword, passwordsMatch } from '../passwordRules'
-import { isUser } from '../types'
+import { isAccount } from '../types'
 
 type Mode = 'sign-in' | 'register'
 const MODES = [
@@ -25,7 +25,8 @@ export function SignInPage() {
   const navigate = useNavigate()
   const session = useCurrentUser()
 
-  const [mode, setMode] = useState<Mode>('sign-in')
+  // `?mode=register` opens on "Create account" (the anonymous user's nudge, ADR-0039).
+  const [mode, setMode] = useState<Mode>(params.get('mode') === 'register' ? 'register' : 'sign-in')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -37,7 +38,8 @@ export function SignInPage() {
 
   if (session.isPending) return <LoadingState label="Loading…" />
   if (session.isError) return <ErrorState error={session.error} onRetry={() => void session.refetch()} />
-  if (isUser(session.data)) return <Navigate to={next} replace />
+  // An anonymous user (ADR-0039) stays here to sign in or register; the server moves their picks to the account.
+  if (isAccount(session.data)) return <Navigate to={next} replace />
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()

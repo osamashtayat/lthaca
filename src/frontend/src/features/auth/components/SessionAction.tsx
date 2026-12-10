@@ -1,18 +1,23 @@
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { notify } from '@/shared/notify'
 import { Button } from '@/shared/ui'
 import { useCurrentUser } from '../api/useCurrentUser'
 import { useSignOut } from '../api/useSignOut'
-import { isUser } from '../types'
+import { isAccount } from '../types'
 
-/** "Sign in" for visitors, "Sign out" (with the name) for signed-in users. Used in the ☰ menu and the desktop header. */
+/**
+ * "Sign in" for visitors, guests and anonymous users (ADR-0039); "Sign out" (with the name) for accounts. Signing out
+ * goes home: on a solo screen the session guard would otherwise start a new anonymous user at once.
+ * Used in the ☰ menu, the desktop header and Profile.
+ */
 export function SessionAction({ onNavigate, className = '' }: { onNavigate?: () => void; className?: string }) {
   const session = useCurrentUser()
   const signOut = useSignOut()
+  const navigate = useNavigate()
 
   if (session.isPending || session.isError) return null
 
-  if (!isUser(session.data)) {
+  if (!isAccount(session.data)) {
     return (
       <Link
         to="/sign-in"
@@ -31,7 +36,10 @@ export function SessionAction({ onNavigate, className = '' }: { onNavigate?: () 
       disabled={signOut.isPending}
       onClick={() => {
         signOut.mutate(undefined, {
-          onSuccess: onNavigate,
+          onSuccess: () => {
+            onNavigate?.()
+            void navigate('/')
+          },
           onError: (error) => notify.apiError(error),
         })
       }}
