@@ -15,5 +15,8 @@ public static class AuthErrors
 
     public static readonly Error Forbidden = new(ErrorCodes.AuthForbidden, "You are not allowed to do this.");
 
+    /// <summary>A room guest can't also be an anonymous user (ADR-0039): they sign in or leave the room first.</summary>
+    public static readonly Error GuestSession = Error.Conflict(ErrorCodes.AuthGuestSession, "Sign in, or leave the room, to use Ithaca on your own.");
+
     public static readonly Error EmailTaken = Error.Conflict(ErrorCodes.AuthEmailTaken, "That email already has an account.");
 }
