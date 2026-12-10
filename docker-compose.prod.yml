@@ -79,6 +79,7 @@ services:
       Wikidata__Client: ${Wikidata__Client:?Set Wikidata__Client in .env}
       Email__Provider: ${Email__Provider:?Set Email__Provider in .env}
       Email__ApiKey: ${Email__ApiKey:-}
+      Email__From: ${Email__From:-Ithaca <no-reply@mail.ithacamovies.com>}
       Email__SiteUrl: ${Email__SiteUrl:-https://ithacamovies.com}
       CatalogSync__Enabled: ${CatalogSync__Enabled:-false}
       CatalogSync__Pages: ${CatalogSync__Pages:-250}
