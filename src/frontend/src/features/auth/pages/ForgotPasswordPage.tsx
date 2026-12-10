@@ -2,19 +2,25 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router'
 import { serverFieldError, toUserMessage } from '@/shared/api'
-import { Button, TextField, TicketCard } from '@/shared/ui'
+import { Button, ErrorState, LoadingState, TextField, TicketCard } from '@/shared/ui'
+import { useCurrentUser } from '../api/useCurrentUser'
 import { useForgotPassword } from '../api/useForgotPassword'
 
 /** Asks for an email and always answers the same way: we never say whether it has an account. */
 export function ForgotPasswordPage() {
+  const session = useCurrentUser()
   const [email, setEmail] = useState('')
   const forgot = useForgotPassword()
   const error = forgot.error
   const emailError = serverFieldError(error, 'email')
 
+  // Wait for `/api/auth/me` so the XSRF cookie is set before the user can submit.
+  if (session.isPending) return <LoadingState label="Loading…" />
+  if (session.isError) return <ErrorState error={session.error} onRetry={() => void session.refetch()} />
+
   function onSubmit(e: FormEvent) {
     e.preventDefault()
-    forgot.mutate({ email })
+    forgot.mutate({ email: email.trim() })
   }
 
   return (

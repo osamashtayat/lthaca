@@ -9,11 +9,14 @@ public sealed record ForgotPasswordRequest(
 
 /// <summary>
 /// <c>POST /api/auth/reset-password</c> (api-contract.md §4): the opaque token from the emailed link and the new password,
-/// which follows registration's rule (8–128, length only).
+/// which follows <see cref="PasswordPolicy"/>.
 /// </summary>
 public sealed record ResetPasswordRequest(
     [Required, MaxLength(ResetPasswordRequest.TokenMaxLength)] string Token,
-    [Required, StringLength(RegisterRequest.PasswordMaxLength, MinimumLength = RegisterRequest.PasswordMinLength)] string NewPassword)
+    [Required, MaxLength(RegisterRequest.PasswordMaxLength)] string NewPassword) : IValidatableObject
 {
     public const int TokenMaxLength = 1024;
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext) =>
+        PasswordPolicy.Validate(NewPassword, "newPassword");
 }

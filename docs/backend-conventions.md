@@ -9,11 +9,19 @@ Rules are in AGENTS.md §2; this page explains how to follow them. Copy the film
   `this.ToActionResult(result)` for a non-generic `Result` (204). Nothing else: no `if`, no mapping, no try/catch.
 - **Contract stubs** (BE-01 to BE-16, ADR-0021): endpoints whose task hadn't landed answered 501
   `server.not_implemented` through `ContractStub` and documented it with `[ContractStub]`. BE-17 deleted all three once
-  every endpoint was live; a later contract-first task that needs stubs re-adds them (api-contract.md §2, §10).
+  every endpoint was live; a later contract-first task that needs stubs re-adds them (api-contract.md §2, §10). BE-25a
+  re-added them for the taste recommendation rows (stub methods carried the CA1822 suppression with
+  `ContractStub.Justification`) and BE-25 deleted them again once it built both. BE-28a re-added them for the refresh
+  rows and `exclude` (ADR-0036), and BE-14b uses them for the film picker rows (`TasteService.PickAsync`,
+  `RoomService.SetTasteAsync`); BE-28 built its rows, so BE-14c deleted them again. BE-29a
+  re-added them for mood picks (ADR-0038); BE-29 deleted them again.
 - **Rate limits** (BE-19): an action that signs in, joins, creates a deck or an import, or calls the AI carries
   `[EnableRateLimiting(RateLimitPolicies.X)]` and `[ProducesResponseType<ProblemDetails>(429)]`. The policies, their
   per-person / per-IP partitioning and the 429 `rate.limited` + `Retry-After` answer live in `Api/RateLimiting/`; the limits
   in the `RateLimits` config section (api-contract.md §2). Tests turn them off (`OfflineProviders`) except `RateLimitTests`.
+  Per-IP counts use the client address: locally `X-Forwarded-For` from `RateLimits:TrustedProxyNetworks` (nginx); in
+  production only the `X-Ithaca-Client-IP` our Worker sends with the `RateLimits:EdgeProxyKey` secret (`EdgeClientAddress`,
+  BE-24), and `X-Forwarded-For` is ignored. A Cloudflare address alone proves nothing: any Cloudflare customer can reach us.
 - List queries derive from `PageRequest` and bind camelCase names (`CamelCaseBindingMetadataProvider`).
 - Declare `[ProducesResponseType]` for every status; they feed `contracts/openapi.json` and the frontend types.
 - Route constraints (`{tmdbId:int:min(1)}`) and DataAnnotations on `…Request` records do input-shape validation

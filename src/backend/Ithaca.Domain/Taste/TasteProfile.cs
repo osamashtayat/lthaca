@@ -18,6 +18,9 @@ public sealed record TasteProfile(float[] Vector, string EmbeddingModel)
     /// <summary>A rating of at most 2 stars (4 half stars) says "not for me" (the receipt's <c>notForYou</c>).</summary>
     public const short LowRatingHalfStars = 4;
 
+    /// <summary>A "Not for me" on a recommendation (<see cref="TasteDismissal"/>, ADR-0033): a mild "less like this".</summary>
+    public const double DismissalWeight = -0.5;
+
     /// <summary>The rating that says nothing either way: 3 stars (6 half stars).</summary>
     private const double NeutralHalfStars = 6;
 
@@ -74,25 +77,6 @@ public sealed record TasteProfile(float[] Vector, string EmbeddingModel)
         }
 
         return sum is not null && Normalised(sum) is { } vector ? new TasteProfile(vector, embeddingModel) : null;
-    }
-
-    /// <summary>
-    /// A room's taste ("Blend your histories"): every member's profile counts the same (the mean of their unit vectors, scaled
-    /// to unit length). Only profiles of the model most of them use; null when there are none.
-    /// </summary>
-    public static TasteProfile? Blend(IReadOnlyList<TasteProfile> profiles)
-    {
-        ArgumentNullException.ThrowIfNull(profiles);
-        var model = profiles.GroupBy(p => p.EmbeddingModel, StringComparer.Ordinal)
-            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
-            .FirstOrDefault();
-        if (model is null)
-        {
-            return null;
-        }
-
-        var length = model.First().Vector.Length;
-        return Build(model.Where(p => p.Vector.Length == length).Select(p => new TasteFilm(p.Vector, 1)), model.Key);
     }
 
     /// <summary>Cosine similarity with a film's vector (−1…1); 0 when the lengths differ or a vector is zero.</summary>

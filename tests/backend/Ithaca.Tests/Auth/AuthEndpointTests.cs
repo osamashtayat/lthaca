@@ -18,7 +18,7 @@ namespace Ithaca.Tests.Auth;
 [Collection(DatabaseCollectionDefinition.Name)]
 public sealed class AuthEndpointTests(PostgresFixture postgres) : IAsyncLifetime
 {
-    private const string Password = "correct horse";
+    private const string Password = "CorrectHorse1!";
     private static readonly Uri Me = new("/api/auth/me", UriKind.Relative);
     private static readonly Uri Register = new("/api/auth/register", UriKind.Relative);
     private static readonly Uri SignIn = new("/api/auth/sign-in", UriKind.Relative);
@@ -85,14 +85,18 @@ public sealed class AuthEndpointTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Register_ShortPassword_IsValidationOnPassword()
+    public async Task Register_WeakPassword_IsValidationOnPasswordWithAllUnmetRules()
     {
         var client = await BrowserClient.StartAsync(_factory, Ct);
 
         using var response = await client.PostAsJsonAsync(Register, new { email = BrowserClient.UniqueEmail(), password = "short", displayName = "Ada" }, Ct);
 
         var problem = await ShouldBeProblemAsync(response, HttpStatusCode.BadRequest, "validation");
-        problem.GetProperty("errors").TryGetProperty("password", out _).ShouldBeTrue(problem.ToString());
+        var messages = problem.GetProperty("errors").GetProperty("password").EnumerateArray().Select(e => e.GetString()).ToArray();
+        messages.ShouldContain("Use 8 to 128 characters.");
+        messages.ShouldContain("Include at least one uppercase letter.");
+        messages.ShouldContain("Include at least one number.");
+        messages.ShouldContain("Include at least one special character.");
     }
 
     [Fact]

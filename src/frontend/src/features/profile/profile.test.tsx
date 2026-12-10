@@ -95,7 +95,13 @@ describe('ProfilePage', () => {
     await user.click(await screen.findByRole('button', { name: 'Change password' }))
     const sheet = screen.getByRole('dialog', { name: 'Change password' })
     await user.type(within(sheet).getByLabelText('Current password'), 'nope-nope')
-    await user.type(within(sheet).getByLabelText('New password'), 'brand-new-pass')
+    await user.type(within(sheet).getByLabelText('New password'), 'BrandNew1!')
+    await user.type(within(sheet).getByLabelText('Confirm new password'), 'Mismatch1!')
+    await user.click(within(sheet).getByRole('button', { name: 'Change password' }))
+    expect(within(sheet).getByText("Passwords don't match.")).toBeTruthy()
+
+    await user.clear(within(sheet).getByLabelText('Confirm new password'))
+    await user.type(within(sheet).getByLabelText('Confirm new password'), 'BrandNew1!')
     await user.click(within(sheet).getByRole('button', { name: 'Change password' }))
     expect(await within(sheet).findByRole('alert')).toBeTruthy()
     expect(within(sheet).getByRole('alert').textContent).toContain("password isn't right")
@@ -106,18 +112,26 @@ describe('ProfilePage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change password' })).toBeNull())
   })
 
-  it('deletes the account with the password and leaves for Tonight signed out', async () => {
+  it('deletes the account with a confirmed password and leaves for Tonight signed out', async () => {
     const user = userEvent.setup()
     renderProfile()
     await user.click(await screen.findByRole('button', { name: 'Delete account' }))
     const sheet = screen.getByRole('dialog', { name: 'Delete account' })
     await user.type(within(sheet).getByLabelText('Your password'), 'wrong-pass')
+    await user.type(within(sheet).getByLabelText('Confirm password'), 'different-pass')
+    await user.click(within(sheet).getByRole('button', { name: 'Delete my account' }))
+    expect(within(sheet).getByText("Passwords don't match.")).toBeTruthy()
+
+    await user.clear(within(sheet).getByLabelText('Confirm password'))
+    await user.type(within(sheet).getByLabelText('Confirm password'), 'wrong-pass')
     await user.click(within(sheet).getByRole('button', { name: 'Delete my account' }))
     expect((await within(sheet).findByRole('alert')).textContent).toContain("password isn't right")
     expect(getMockSession()).not.toBeNull()
 
     await user.clear(within(sheet).getByLabelText('Your password'))
+    await user.clear(within(sheet).getByLabelText('Confirm password'))
     await user.type(within(sheet).getByLabelText('Your password'), MOCK_PASSWORD)
+    await user.type(within(sheet).getByLabelText('Confirm password'), MOCK_PASSWORD)
     await user.click(within(sheet).getByRole('button', { name: 'Delete my account' }))
     expect(await screen.findByText('Tonight')).toBeTruthy()
     expect(getMockSession()).toBeNull()

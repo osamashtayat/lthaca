@@ -25,13 +25,15 @@ internal static class BrowserClient
         return client;
     }
 
+    public const string DefaultPassword = "CorrectHorse1!";
+
     /// <summary>A browser client signed in as a freshly registered user (unique email).</summary>
     public static async Task<HttpClient> RegisteredAsync(WebApplicationFactory<Program> factory, CancellationToken ct, string displayName = "Ada")
     {
         var client = await StartAsync(factory, ct);
         using var response = await client.PostAsJsonAsync(
             new Uri("/api/auth/register", UriKind.Relative),
-            new { email = UniqueEmail(), password = "correct horse", displayName },
+            new { email = UniqueEmail(), password = DefaultPassword, displayName },
             ct);
         response.EnsureSuccessStatusCode();
         return client;

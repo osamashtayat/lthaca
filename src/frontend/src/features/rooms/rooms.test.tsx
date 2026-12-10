@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setMockSession } from '@/mocks/authStore'
 import { server } from '@/mocks/server'
 import { notHostStart } from '@/mocks/overrides'
-import { addMockRoomMember, MOCK_ROOM_CODE, mockRoomFor, setMockMemberReady, setMockRoomStatus } from '@/mocks/roomStore'
+import { addMockRoomMember, MOCK_ROOM_CODE, MOCK_TASTE_ROOM_CODE, mockRoomFor, setMockMemberReady, setMockRoomStatus } from '@/mocks/roomStore'
+import { setMockTaste } from '@/mocks/tasteStore'
+import { MODE_OPTIONS } from './roomCode'
 import { RoomPage, RoomsPage } from '@/features/rooms'
 
 vi.mock('@/shared/notify', () => ({
@@ -29,6 +31,7 @@ function renderAt(path: string, client = new QueryClient({ defaultOptions: { que
           <Route path="/rooms" element={<RoomsPage />} />
           <Route path="/rooms/:code" element={<RoomPage />} />
           <Route path="/rooms/:code/swipe" element={<p>swipe screen</p>} />
+          <Route path="/rooms/:code/result" element={<p>result screen</p>} />
         </Routes>
         <Where />
       </MemoryRouter>
@@ -45,6 +48,29 @@ describe('Movie nights', () => {
     expect(await screen.findByRole('heading', { name: 'Friday Film Club' })).toBeTruthy()
     expect(screen.getByTestId('where').textContent).toMatch(/^\/rooms\/[A-Z]{3}-\d{3}$/)
     expect(screen.getByRole('button', { name: /Start swiping · \d OF 1 READY/ })).toBeTruthy()
+  })
+
+  it('pre-selects the room mode from the query string', async () => {
+    renderAt('/rooms?mode=mood')
+    expect(((await screen.findByRole('radio', { name: 'By mood' })) as HTMLInputElement).checked).toBe(true)
+    cleanup()
+    renderAt('/rooms?mode=taste')
+    expect(((await screen.findByRole('radio', { name: 'By taste' })) as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('copies the invite link and confirms when the host clicks Invite friends', async () => {
+    const user = userEvent.setup()
+    Object.defineProperty(navigator, 'share', { configurable: true, writable: true, value: undefined })
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    renderAt('/rooms')
+    await user.type(await screen.findByLabelText('Room name'), 'Friday Film Club')
+    await user.click(screen.getByRole('button', { name: 'Create room' }))
+    await screen.findByRole('heading', { name: 'Friday Film Club' })
+    const roomPath = screen.getByTestId('where').textContent ?? ''
+
+    await user.click(screen.getByRole('button', { name: 'Invite friends' }))
+    expect(await screen.findByRole('button', { name: 'Link copied' })).toBeTruthy()
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}${roomPath}`)
   })
 
   it('shows the server\'s field error for a blank room name', async () => {
@@ -261,3 +287,85 @@ describe('Room mood step', () => {
   })
 })
 
+
+const READY_TASTE = { ready: true, signalCount: 12, signalsNeeded: 10, loggedCount: 30, topGenres: [], notForYou: [] }
+
+describe('Taste rooms (ADR-0029)', () => {
+  it('offers taste among the room modes', async () => {
+    expect(MODE_OPTIONS.map((o) => o.value)).toEqual(['justSwipe', 'mood', 'taste'])
+    renderAt('/rooms')
+    expect(await screen.findByRole('radio', { name: 'By taste' })).toBeTruthy()
+  })
+
+  it('creates a taste room when the host is ready, straight into the lobby', async () => {
+    setMockTaste(READY_TASTE)
+    const user = userEvent.setup()
+    renderAt('/rooms')
+    await user.type(await screen.findByLabelText('Room name'), 'Blend')
+    await user.click(screen.getByRole('radio', { name: 'By taste' }))
+    await user.click(screen.getByRole('button', { name: 'Create room' }))
+    expect(await screen.findByRole('heading', { name: 'Blend' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /1 OF 1 READY/ })).toBeTruthy()
+  })
+
+  it("says why a host who isn't ready can't create one", async () => {
+    const user = userEvent.setup()
+    renderAt('/rooms')
+    await user.type(await screen.findByLabelText('Room name'), 'Blend')
+    await user.click(screen.getByRole('radio', { name: 'By taste' }))
+    await user.click(screen.getByRole('button', { name: 'Create room' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/few films you love/)
+  })
+
+  it('a guest who is not ready gets the picker, and is ready once the API says so', async () => {
+    setMockSession(null)
+    const user = userEvent.setup()
+    renderAt(`/rooms/${MOCK_TASTE_ROOM_CODE}`)
+    await user.type(await screen.findByLabelText('Your name'), 'Sam')
+    await user.click(screen.getByRole('button', { name: 'Join as a guest' }))
+    expect(await screen.findByRole('heading', { name: 'Add your taste' })).toBeTruthy()
+    expect(screen.getByText(/Your taste isn.t in the blend yet/)).toBeTruthy()
+    const submit = screen.getByRole('button', { name: 'Add my taste' })
+    const list = await screen.findByRole('list', { name: 'Popular films' })
+    for (let i = 0; i < 10; i++) {
+      const [next] = within(list).getAllByRole('button', { pressed: false })
+      if (!next) throw new Error('no film left')
+      await user.click(next)
+    }
+    await user.click(submit)
+    expect(await screen.findByRole('heading', { name: 'Blend Night' })).toBeTruthy() // the lobby
+    const me = screen.getByText('(you)').closest('li')
+    expect(me && within(me).getByText('Ready')).toBeTruthy()
+    expect(mockRoomFor(MOCK_TASTE_ROOM_CODE)?.me.isReady).toBe(true)
+  })
+
+  it('a member can skip to the lobby, where the note and the picker stay on offer', async () => {
+    setMockSession(null)
+    const user = userEvent.setup()
+    renderAt(`/rooms/${MOCK_TASTE_ROOM_CODE}`)
+    await user.type(await screen.findByLabelText('Your name'), 'Sam')
+    await user.click(screen.getByRole('button', { name: 'Join as a guest' }))
+    await user.click(await screen.findByRole('button', { name: 'Skip for now' }))
+    expect(await screen.findByText("Your taste isn't in the blend yet.")).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Pick films you love' }))
+    expect(await screen.findByRole('heading', { name: 'Add your taste' })).toBeTruthy()
+  })
+
+  it('the host sees who is not ready, and starting goes straight to the result', async () => {
+    setMockTaste(READY_TASTE)
+    const user = userEvent.setup()
+    renderAt('/rooms')
+    await user.type(await screen.findByLabelText('Room name'), 'Blend')
+    await user.click(screen.getByRole('radio', { name: 'By taste' }))
+    await user.click(screen.getByRole('button', { name: 'Create room' }))
+    await screen.findByRole('heading', { name: 'Blend' })
+    const code = screen.getByTestId('where').textContent?.split('/').pop() ?? ''
+    addMockRoomMember(code, 'Noor', { kind: 'guest' })
+    cleanup()
+    renderAt(`/rooms/${code}`)
+    expect(await screen.findByText(/Not in the blend yet:/)).toBeTruthy()
+    expect(screen.getByText(/Noor\. You can start without them/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /1 OF 2 READY/ }))
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe(`/rooms/${code}/result`))
+  })
+})

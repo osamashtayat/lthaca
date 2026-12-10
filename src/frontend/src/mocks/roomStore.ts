@@ -2,6 +2,7 @@ import type { components } from '@/shared/api'
 import { getMockSession } from './authStore'
 import { mockFilms } from './fixtures'
 
+type FilmDto = components['schemas']['FilmDto']
 type RoomDto = components['schemas']['RoomDto']
 type RoomMemberDto = components['schemas']['RoomMemberDto']
 type RoomMode = components['schemas']['RoomMode']
@@ -16,9 +17,12 @@ type RoomProgressDto = components['schemas']['RoomProgressDto']
 type StoredVote = { voteId: string; direction: SwipeDirection }
 
 export const MOCK_MAX_MEMBERS = 8
-export const MOCK_DECK_SIZE = 12
+export const MOCK_DECK_SIZE = 15
+export const MOCK_MAX_DECK_SIZE = 30
 /** A lobby the dev server and tests can join without creating one first (hosted by a mock friend). */
 export const MOCK_ROOM_CODE = 'POP-428'
+/** A taste room (ADR-0029) to try the lobby's picker step: Omar hosts and is ready, the guest Noor isn't. */
+export const MOCK_TASTE_ROOM_CODE = 'BLD-731'
 
 type StoredRoom = Omit<RoomDto, 'me'> & {
   /** itemId → memberId → vote. */
@@ -50,6 +54,29 @@ function seedRoom(): StoredRoom {
   }
 }
 
+function seedTasteRoom(): StoredRoom {
+  const host = mockMember('Omar', { isHost: true, isReady: true, id: '0190c4a2-0000-7000-8000-0000000000c1' })
+  const guest = mockMember('Noor', { kind: 'guest', isReady: false, id: '0190c4a2-0000-7000-8000-0000000000c2' })
+  return {
+    id: '0190c4a2-0000-7000-8000-0000000000d1',
+    code: MOCK_TASTE_ROOM_CODE,
+    name: 'Blend Night',
+    mode: 'taste',
+    status: 'lobby',
+    startsAt: null,
+    createdAt: '2026-01-01T18:00:00Z',
+    deckSize: 0,
+    maxMembers: MOCK_MAX_MEMBERS,
+    members: [host, guest],
+    votes: {},
+    result: null,
+  }
+}
+
+function seedRooms(): Map<string, StoredRoom> {
+  return new Map([[MOCK_ROOM_CODE, seedRoom()], [MOCK_TASTE_ROOM_CODE, seedTasteRoom()]])
+}
+
 function load(): Map<string, StoredRoom> {
   try {
     const raw = globalThis.sessionStorage?.getItem(KEY)
@@ -57,7 +84,7 @@ function load(): Map<string, StoredRoom> {
   } catch {
     // fall through to the seed
   }
-  return new Map([[MOCK_ROOM_CODE, seedRoom()]])
+  return seedRooms()
 }
 
 function persist() {
@@ -98,7 +125,10 @@ export function mockRoomFor(code: string): RoomDto | undefined {
   return { ...dto, me }
 }
 
-/** In a justSwipe room everyone is ready; in a mood room a member is ready after their mood answer (FE-10). */
+/**
+ * In a justSwipe room everyone is ready; in a mood room a member is ready after their mood answer (FE-10); in a taste
+ * room after their picks, or on joining for a user with enough taste (the join handler passes that, ADR-0029).
+ */
 const readyFor = (mode: RoomMode) => mode === 'justSwipe'
 
 export function createMockRoom(name: string, mode: RoomMode, host: { id: string; displayName: string }): RoomDto {
@@ -106,7 +136,8 @@ export function createMockRoom(name: string, mode: RoomMode, host: { id: string;
   let code = ''
   do code = `${letters}-${String(100 + ((rooms.size * 137 + counter++ * 53) % 900))}`
   while (rooms.has(code))
-  const member: RoomMemberDto = mockMember(host.displayName, { id: host.id, isHost: true, isReady: readyFor(mode) })
+  // A taste room's host is ready by construction: creating one needs a ready taste (422 `taste.not_ready`).
+  const member: RoomMemberDto = mockMember(host.displayName, { id: host.id, isHost: true, isReady: readyFor(mode) || mode === 'taste' })
   const room: StoredRoom = {
     id: `0190c4a2-0000-7000-8000-${String(5000 + rooms.size).padStart(12, '0')}`,
     code,
@@ -151,8 +182,8 @@ export function setMockRoomStatus(code: string, status: RoomStatus) {
   const room = findMockRoom(code)
   if (room) {
     room.status = status
-    // The mock deck is the first films of the catalog; it exists once swiping starts.
-    if (status === 'swiping' && room.deckSize === 0) room.deckSize = Math.min(MOCK_DECK_SIZE, mockFilms.length)
+    // The mock deck is 15 films at start (ADR-0034); it exists once swiping starts.
+    if (status === 'swiping' && room.deckSize === 0) room.deckSize = MOCK_DECK_SIZE
     persist()
   }
 }
@@ -168,7 +199,7 @@ export function setMockMemberReady(code: string, memberId: string, isReady: bool
 /** Called from src/test/setup.ts after every test. */
 export function resetMockRooms() {
   counter = 0
-  rooms = new Map([[MOCK_ROOM_CODE, seedRoom()]])
+  rooms = seedRooms()
   try {
     globalThis.sessionStorage?.removeItem(KEY)
   } catch {
@@ -178,16 +209,37 @@ export function resetMockRooms() {
 
 const itemId = (room: StoredRoom, position: number) => `${room.id.slice(0, 24)}${String(position).padStart(12, '0')}`
 
+/**
+ * Room-only film lookup: positions 1..12 use `mockFilms` (so existing ids stay stable), while 13..32 are synthesized
+ * locally so a 30-card extended deck plus outside-the-deck recommendations work without changing `mockFilms.length`.
+ */
+function roomFilmAt(position: number): FilmDto {
+  const fromCatalog = mockFilms[position - 1]
+  if (fromCatalog) return fromCatalog
+  return {
+    tmdbId: 910000 + position,
+    title: `Late Night Feature #${position}`,
+    releaseYear: 2010 + (position % 15),
+    overview: 'A crowd-pleasing film picked for group night.',
+    posterPath: null,
+    runtimeMinutes: 108,
+    genres: ['Drama', 'Thriller'],
+    backdropPath: null,
+    voteAverage: 7.8,
+    voteCount: 4200,
+    originalLanguage: null,
+  }
+}
+
 /** The room deck as the current member sees it: `swipe` is their own vote. */
 export function mockRoomDeck(code: string, fromPosition = 0): DeckItemDto[] | undefined {
   const room = findMockRoom(code)
   const me = getMockSession()?.id
   if (!room) return undefined
   return Array.from({ length: room.deckSize }, (_, i) => i + 1)
-    .filter((position) => position > fromPosition)
+    .filter((position) => position >= fromPosition)
     .map((position) => {
-      const film = mockFilms[position - 1]
-      if (!film) throw new Error(`no mock film at position ${position}`)
+      const film = roomFilmAt(position)
       const id = itemId(room, position)
       const mine = me ? room.votes[id]?.[me] : undefined
       return { id, position, film, swipe: mine ? { direction: mine.direction, seenVerdict: null } : null, onWatchlist: false }
@@ -208,8 +260,8 @@ export function castMockVote(code: string, memberId: string, vote: { voteId: str
   byMember[memberId] = { voteId: vote.voteId, direction: vote.direction }
   const everyoneSaidYes = room.members.every((m) => byMember[m.id]?.direction === 'right')
   if (everyoneSaidYes && !room.result) {
-    const film = mockFilms[known.indexOf(vote.deckItemId)]
-    if (film) matchMockRoom(code, film.tmdbId)
+    const film = roomFilmAt(known.indexOf(vote.deckItemId) + 1)
+    matchMockRoom(code, film.tmdbId)
   }
   persist()
   return 'ok'
@@ -234,12 +286,38 @@ export function mockRoomProgress(code: string): RoomProgressDto | undefined {
   }
 }
 
-function pickFor(room: StoredRoom, position: number, rank: number): RoomPickDto | undefined {
-  const film = mockFilms[position - 1]
+function pickFor(room: StoredRoom, position: number, rank: number): RoomPickDto {
+  const film = roomFilmAt(position)
   const votes = room.votes[itemId(room, position)] ?? {}
-  if (!film) return undefined
   const ids = (direction: SwipeDirection) => room.members.filter((m) => votes[m.id]?.direction === direction).map((m) => m.id)
-  return { rank, film, yesCount: ids('right').length, noCount: ids('left').length, yes: ids('right'), seen: ids('up'), reason: null }
+  return { rank, film, yesCount: ids('right').length, noCount: ids('left').length, yes: ids('right'), seen: ids('up'), reason: null, source: 'deck', match: null, because: [] }
+}
+
+/**
+ * A taste room's start (ADR-0035): straight to a `blend` result, no swiping. Kept dumb: the first catalog films with a
+ * falling `match`, each "because" one or two of the last catalog films (standing in for the pooled films, never whose);
+ * the real pooling is the server's.
+ */
+export function blendMockRoom(code: string) {
+  const room = findMockRoom(code)
+  if (!room) return
+  const pooled = mockFilms.slice(-2)
+  room.result = {
+    kind: 'blend',
+    picks: mockFilms.slice(0, 3).map((film, i) => ({
+      rank: i + 1, film, yesCount: 0, noCount: 0, yes: [], seen: [], reason: null, source: 'recommended', match: 96 - i * 5,
+      because: pooled.slice(0, 1 + (i % 2)),
+    })),
+    memberCount: room.members.length,
+    decidedAt: new Date().toISOString(),
+    canExtend: false,
+    round: 1,
+    rejectCount: 0,
+    canRefresh: false,
+    meRejected: false,
+  }
+  room.status = 'result'
+  persist()
 }
 
 /** Scripts the match (every member said yes). The `roomMatched` event is the test's to fire. */
@@ -252,31 +330,93 @@ export function matchMockRoom(code: string, tmdbId: number) {
   const everyone = room.members.map((m) => m.id)
   room.result = {
     kind: 'match',
-    picks: [{ rank: 1, film, yesCount: everyone.length, noCount: 0, yes: everyone, seen: [], reason: null }],
+    picks: [{ rank: 1, film, yesCount: everyone.length, noCount: 0, yes: everyone, seen: [], reason: null, source: 'deck', match: null, because: [] }],
     memberCount: room.members.length,
     decidedAt: new Date().toISOString(),
+    canExtend: false,
+    round: 1,
+    rejectCount: 0,
+    canRefresh: false,
+    meRejected: false,
   }
   room.status = 'result'
   persist()
 }
 
-/** The host's "finish": a compromise of up to three films by yes votes (ties: fewer noes), or a match if one exists already. */
+/** The host's "finish": best compromise deck card + 2 recommended films outside the deck (ADR-0034), or empty if no yeses. */
 export function finishMockRoom(code: string): RoomResultDto | undefined {
   const room = findMockRoom(code)
   if (!room) return undefined
   if (!room.result) {
-    const picks = Array.from({ length: room.deckSize }, (_, i) => pickFor(room, i + 1, 0))
-      .filter((p): p is RoomPickDto => p !== undefined && p.yesCount > 0)
+    const deckPicks = Array.from({ length: room.deckSize }, (_, i) => pickFor(room, i + 1, 0))
+      .filter((p) => p.yesCount > 0)
       .sort((a, b) => b.yesCount - a.yesCount || a.noCount - b.noCount)
-      .slice(0, 3)
-      .map((p, i) => ({ ...p, rank: i + 1 }))
-    room.result = { kind: 'compromise', picks, memberCount: room.members.length, decidedAt: new Date().toISOString() }
+    const best = deckPicks[0]
+    const picks: RoomPickDto[] = !best
+      ? []
+      : [
+          { ...best, rank: 1 },
+          ...[1, 2].map((offset) => ({
+            rank: offset + 1,
+            film: roomFilmAt(MOCK_MAX_DECK_SIZE + offset),
+            yesCount: 0,
+            noCount: 0,
+            yes: [],
+            seen: [],
+            reason: null,
+            source: 'recommended' as const,
+            match: null,
+            because: [],
+          })),
+        ]
+    room.result = {
+      kind: 'compromise',
+      picks,
+      memberCount: room.members.length,
+      decidedAt: new Date().toISOString(),
+      canExtend: room.status !== 'closed' && room.deckSize < MOCK_MAX_DECK_SIZE,
+      round: 1,
+      rejectCount: 0,
+      canRefresh: false,
+      meRejected: false,
+    }
     room.status = 'result'
     persist()
   }
   return room.result
 }
 
+export type ExtendOutcome = 'ok' | 'closed' | 'deck_full' | 'invalid_state'
+
+/** The host's "extend" (ADR-0034): returns a compromise result to swiping with 15 more cards (up to 30). */
+export function extendMockRoom(code: string): ExtendOutcome {
+  const room = findMockRoom(code)
+  if (!room) return 'invalid_state'
+  if (room.status === 'closed') return 'closed'
+  if (room.status === 'result' && room.result?.kind === 'compromise' && room.deckSize >= MOCK_MAX_DECK_SIZE) {
+    return 'deck_full'
+  }
+  if (room.status !== 'result' || room.result?.kind !== 'compromise') return 'invalid_state'
+  room.status = 'swiping'
+  room.result = null
+  room.deckSize = Math.min(room.deckSize + MOCK_DECK_SIZE, MOCK_MAX_DECK_SIZE)
+  persist()
+  return 'ok'
+}
+
+const mockPickReason = (pick: RoomPickDto) => `${pick.film.title} is a strong fit for the group tonight.`
+
+/** Mirrors GET /api/rooms/{code}/result: populates and stores pick reasons on first read (BE-13). */
 export function mockRoomResult(code: string): RoomResultDto | null | undefined {
-  return findMockRoom(code)?.result
+  const room = findMockRoom(code)
+  if (!room) return undefined
+  // Blend results have no AI reason (ADR-0035).
+  if (room.result && room.result.kind !== 'blend' && room.result.picks.some((p) => p.reason == null)) {
+    room.result = {
+      ...room.result,
+      picks: room.result.picks.map((p) => (p.reason == null ? { ...p, reason: mockPickReason(p) } : p)),
+    }
+    persist()
+  }
+  return room.result
 }

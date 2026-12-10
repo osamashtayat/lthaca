@@ -1,0 +1,42 @@
+{
+  "id": "mood-pick.v1.two-candidates",
+  "kind": "edge",
+  "description": "with only two candidates it returns those two, never a third it made up",
+  "prompt": "mood-pick.v1",
+  "variables": {
+    "limit": "3"
+  },
+  "input": "{\"mood\": {\"words\": \"something short and sweet\", \"chips\": [\"cozy\"], \"maxRuntimeMinutes\": 100}, \"taste\": {\"likedGenres\": [\"comedy film\", \"animated film\"], \"dislikedGenres\": [\"horror film\"]}, \"turns\": [], \"candidates\": [{\"tmdbId\": 14160, \"genres\": [\"animated film\", \"comedy film\", \"adventure film\"], \"subjects\": [\"old age\", \"balloon\", \"grief\"], \"directors\": [\"Pete Docter\"], \"cast\": [\"Ed Asner\", \"Jordan Nagai\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 2009, \"runtimeMinutes\": 96, \"awards\": [\"Academy Award for Best Animated Feature\"]}, {\"tmdbId\": 10625, \"genres\": [\"teen film\", \"comedy film\"], \"subjects\": [\"high school\", \"clique\"], \"directors\": [\"Mark Waters\"], \"cast\": [\"Lindsay Lohan\", \"Rachel McAdams\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 2004, \"runtimeMinutes\": 97, \"awards\": []}]}",
+  "candidates": [
+    14160,
+    10625
+  ],
+  "recordedResponse": {
+    "picks": [
+      {
+        "tmdbId": 14160,
+        "reason": "Pete Docter's balloon trip is short, sweet and tender."
+      },
+      {
+        "tmdbId": 10625,
+        "reason": "A quick, sharp comedy with Rachel McAdams at her best."
+      }
+    ]
+  },
+  "checks": [
+    {
+      "type": "validJson"
+    },
+    {
+      "type": "idsFromCandidates"
+    },
+    {
+      "type": "maxReasonLength",
+      "value": 140
+    },
+    {
+      "type": "pickCount",
+      "value": 2
+    }
+  ]
+}

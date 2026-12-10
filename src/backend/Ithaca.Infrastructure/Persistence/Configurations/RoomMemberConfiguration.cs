@@ -33,5 +33,6 @@ internal sealed class RoomMemberConfiguration : IEntityTypeConfiguration<RoomMem
         builder.HasIndex(m => m.GuestId).HasDatabaseName("ix_room_members_guest_id");
         builder.Ignore(m => m.IsPresent);
         builder.PrimitiveCollection(m => m.HardNos).ElementType(e => e.HasConversion<string>()).IsRequired();
+        builder.PrimitiveCollection(m => m.TastePickFilmIds).IsRequired();
     }
 }

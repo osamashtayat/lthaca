@@ -1,35 +1,54 @@
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toUserMessage } from '@/shared/api'
 import { notify } from '@/shared/notify'
-import { Button, MonoLabel, ShareIcon, TicketCard } from '@/shared/ui'
+import { Button, CheckIcon, MonoLabel, ShareIcon, shareOrCopy, TicketCard } from '@/shared/ui'
 import { useLeaveRoom } from '../api/useLeaveRoom'
 import { useStartRoom } from '../api/useStartRoom'
-import { MODE_LABEL, readyCount } from '../roomCode'
+import { MODE_LABEL, notReadyNames, readyCount } from '../roomCode'
 import type { Room } from '../types'
 
-/** Copies the invite link, or opens the phone's share sheet where there is one. Failure to share is not an error worth a toast. */
-async function shareInvite(room: Room) {
-  const url = `${window.location.origin}/rooms/${encodeURIComponent(room.code)}`
-  try {
-    if (typeof navigator.share === 'function') {
-      await navigator.share({ title: room.name, text: `Join "${room.name}" on Ithaca`, url })
-      return
-    }
-    await navigator.clipboard.writeText(url)
-    notify.success('Link copied')
-  } catch (error) {
-    // Closing the share sheet rejects with AbortError: nothing to report.
-    if (error instanceof DOMException && error.name === 'AbortError') return
-    notify.error("Couldn't copy the link. Share the room code instead.")
-  }
-}
+const COPIED_RESET_MS = 2000
 
 /** "Group — lobby": the ticket with the code, who is here and ready, and the host's start button. The server enforces host-only actions. */
-export function Lobby({ room, textIgnored = false }: { room: Room; textIgnored?: boolean }) {
+export function Lobby({
+  room,
+  textIgnored = false,
+  onAddTaste,
+}: {
+  room: Room
+  textIgnored?: boolean
+  /** Taste rooms (ADR-0029): reopens the film picker for a member who isn't ready yet. */
+  onAddTaste?: (() => void) | undefined
+}) {
   const navigate = useNavigate()
+  const missing = room.mode === 'taste' ? notReadyNames(room.members) : []
   const start = useStartRoom(room.code)
   const leave = useLeaveRoom(room.code)
   const host = room.members.find((m) => m.isHost)
+  const [copied, setCopied] = useState(false)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current)
+    },
+    [],
+  )
+
+  async function onInvite() {
+    const url = `${window.location.origin}/rooms/${encodeURIComponent(room.code)}`
+    // Pass only `title` and `url` (no `text`): OS share sheets concatenate `url + " " + text` on Copy, breaking the link.
+    const outcome = await shareOrCopy({ title: room.name, url })
+    if (outcome === 'copied') {
+      notify.success('Link copied')
+      setCopied(true)
+      if (copiedTimer.current) clearTimeout(copiedTimer.current)
+      copiedTimer.current = setTimeout(() => setCopied(false), COPIED_RESET_MS)
+    } else if (outcome === 'failed') {
+      notify.error("Couldn't copy the link. Share the room code instead.")
+    }
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-6 pb-6">
@@ -48,8 +67,26 @@ export function Lobby({ room, textIgnored = false }: { room: Room; textIgnored?:
         </p>
       )}
 
-      <Button variant="yellow" onClick={() => void shareInvite(room)} className="w-full">
-        <ShareIcon /> Invite friends
+      {onAddTaste && !room.me.isReady && (
+        <div className="flex flex-col gap-3 rounded-tile border-2 border-ink bg-beige p-4">
+          <p className="font-bold">Your taste isn&apos;t in the blend yet.</p>
+          <p className="text-sm text-ink-muted">Pick a few films you love and the group&apos;s picks will count you in.</p>
+          <Button variant="ink" onClick={onAddTaste} className="w-full">
+            Pick films you love
+          </Button>
+        </div>
+      )}
+
+      <Button variant="yellow" onClick={() => void onInvite()} className="w-full">
+        {copied ? (
+          <>
+            <CheckIcon /> Link copied
+          </>
+        ) : (
+          <>
+            <ShareIcon /> Invite friends
+          </>
+        )}
       </Button>
 
       <section aria-labelledby="members-heading" className="flex flex-col gap-3">
@@ -82,6 +119,14 @@ export function Lobby({ room, textIgnored = false }: { room: Room; textIgnored?:
         </ul>
       </section>
 
+      {room.me.isHost && missing.length > 0 && (
+        // ADR-0029: the host sees who the blend leaves out before starting; counted from `isReady` only.
+        <p className="text-sm text-ink-muted">
+          <span className="font-bold text-ink">Not in the blend yet:</span> {missing.join(', ')}. You can start without
+          them, or wait while they pick films.
+        </p>
+      )}
+
       {start.isError && (
         <p role="alert" className="font-bold text-pink-text">
           {toUserMessage(start.error)}
@@ -90,7 +135,7 @@ export function Lobby({ room, textIgnored = false }: { room: Room; textIgnored?:
 
       {room.me.isHost ? (
         <Button size="lg" disabled={start.isPending} onClick={() => start.mutate()} className="w-full">
-          {start.isPending ? 'Starting…' : `Start swiping · ${readyCount(room.members)}`}
+          {start.isPending ? 'Starting…' : `${room.mode === 'taste' ? 'Find our film' : 'Start swiping'} · ${readyCount(room.members)}`}
         </Button>
       ) : (
         <p className="text-center text-ink-muted">

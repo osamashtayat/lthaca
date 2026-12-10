@@ -133,6 +133,32 @@ public sealed class MoodQuery
     }
 
     /// <summary>
+    /// Narrows the filters after a refine (ADR-0038): more excluded genres (never one the mood includes), and the stricter
+    /// runtime and years win. A range that ends up inverted is dropped, as in <see cref="SetFilters"/>.
+    /// </summary>
+    public void Narrow(IEnumerable<string> excludeGenres, int? maxRuntimeMinutes, int? minReleaseYear, int? maxReleaseYear)
+    {
+        ArgumentNullException.ThrowIfNull(excludeGenres);
+        SetFilters(
+            IncludeGenres,
+            ExcludeGenres.Concat(excludeGenres),
+            Stricter(MaxRuntimeMinutes, maxRuntimeMinutes, Math.Min),
+            Stricter(MinReleaseYear, minReleaseYear, Math.Max),
+            Stricter(MaxReleaseYear, maxReleaseYear, Math.Min),
+            Keywords,
+            TextIgnored,
+            TextUnavailable);
+    }
+
+    private static int? Stricter(int? current, int? next, Func<int, int, int> pick) =>
+        (current, next) switch
+        {
+            (null, _) => next,
+            (_, null) => current,
+            _ => pick(current.Value, next.Value),
+        };
+
+    /// <summary>
     /// Makes this a room member's mood step answer, after interpretation: it belongs to the member (and goes with them) and
     /// drops the text, since only the derived filters are ever used again (owner, issue #51).
     /// </summary>

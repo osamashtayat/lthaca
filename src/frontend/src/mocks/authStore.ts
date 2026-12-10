@@ -9,14 +9,16 @@ export const MOCK_USER: CurrentUserDto = {
   displayName: 'Lina',
   email: 'lina@example.com',
   roomCode: null,
+  emailVerified: true,
 }
-export const MOCK_PASSWORD = 'password123'
+export const MOCK_PASSWORD = 'Password1!'
 export const MOCK_GUEST: CurrentUserDto = {
   kind: 'guest',
   id: '0190c4a2-0000-7000-8000-000000000002',
   displayName: 'Guest',
   email: null,
   roomCode: 'ABCD',
+  emailVerified: false,
 }
 
 const SESSION_KEY = 'ithaca.mock.session'
@@ -103,6 +105,7 @@ export function addMockAccount(email: string, password: string, displayName: str
     displayName,
     email: email.trim().toLowerCase(),
     roomCode: null,
+    emailVerified: false,
   }
   accounts.set(user.email ?? '', { user, password })
   return user
@@ -110,6 +113,17 @@ export function addMockAccount(email: string, password: string, displayName: str
 
 /** The one reset link the mock accepts (the "emailed" token); any other token is expired or used (api-contract §4). */
 export const MOCK_RESET_TOKEN = 'mock-reset-token'
+
+/** The one verification link the mock accepts (api-contract §4). */
+export const MOCK_VERIFICATION_TOKEN = 'mock-verify-token'
+
+/** Marks the signed-in mock user (or default mock user) verified. */
+export function verifyMockEmail() {
+  const account = sessionAccount() ?? accounts.get(MOCK_USER.email ?? '')
+  if (!account) return
+  account.user = { ...account.user, emailVerified: true }
+  if (session?.id === account.user.id) writeSession(account.user)
+}
 
 /** Sets that account's password and returns the user, or undefined when there is no such account. */
 export function resetMockPassword(email: string, password: string): CurrentUserDto | undefined {

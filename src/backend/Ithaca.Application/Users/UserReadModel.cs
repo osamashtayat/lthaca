@@ -14,4 +14,6 @@ public sealed record UserReadModel
     public required string DisplayName { get; init; }
 
     public required DateTimeOffset CreatedAt { get; init; }
+
+    public required bool EmailConfirmed { get; init; }
 }

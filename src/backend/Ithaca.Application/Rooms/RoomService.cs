@@ -23,6 +23,8 @@ public sealed class RoomService(
     ISessionManager sessions,
     RoomReferee referee,
     TasteProfileReader tastes,
+    TastePickApplier picks,
+    RoomRejections rejections,
     IRoomEventPublisher events,
     TimeProvider time)
 {
@@ -182,9 +184,67 @@ public sealed class RoomService(
     }
 
     /// <summary>
+    /// The film picker in a taste room (api-contract.md §12, ADR-0029): any member, while <c>lobby</c> or <c>swiping</c>.
+    /// A user's picks become likes; a guest's are kept on their membership for this room (replacing earlier ones).
+    /// Publishes <c>memberReady</c> once when this makes the member ready, and answers the caller's updated
+    /// <see cref="RoomMemberDto"/>.
+    /// </summary>
+    public async Task<Result<RoomMemberDto>> SetTasteAsync(string code, TastePicksRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var membership = await access.MemberAsync(code, ct);
+        if (!membership.IsSuccess)
+        {
+            return membership.Error;
+        }
+
+        var (roomId, memberId, actor) = membership.Value;
+        var room = await db.Rooms.AsNoTracking().Where(r => r.Id == roomId).Select(r => new { r.Mode, r.Status }).SingleAsync(ct);
+        if (room.Mode != RoomMode.Taste)
+        {
+            return RoomErrors.InvalidState;
+        }
+
+        if (!Room.AcceptsJoinsIn(room.Status))
+        {
+            return RoomErrors.Closed;
+        }
+
+        var resolved = await picks.ResolveAsync(request.TmdbIds, ct);
+        if (!resolved.IsSuccess)
+        {
+            return resolved.Error;
+        }
+
+        bool wasReady;
+        if (actor.IsUser)
+        {
+            wasReady = await tastes.IsReadyAsync(actor.Id, ct);
+            await picks.StageLikesAsync(actor.Id, resolved.Value, time.GetUtcNow(), ct);
+        }
+        else
+        {
+            var member = await db.RoomMembers.SingleAsync(m => m.Id == memberId, ct);
+            wasReady = member.TastePickFilmIds.Length > 0;
+            member.SetTastePicks(resolved.Value);
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        var isReadyNow = !actor.IsUser || await tastes.IsReadyAsync(actor.Id, ct);
+        if (!wasReady && isReadyNow)
+        {
+            await events.PublishAsync(roomId, RoomEvents.MemberReady, new RoomMemberEvent(roomId, memberId), ct);
+        }
+
+        return (await reader.MembersAsync(roomId, room.Mode, ct)).Single(m => m.Id == memberId);
+    }
+
+    /// <summary>
     /// The caller leaves (the host too: the next longest-present member hosts). The last one out closes the room; otherwise
     /// <see cref="RoomReferee"/> checks whether the members left now have a result. A guest's
-    /// session ends with it (owner's rule, BE-10): coming back means joining as a new guest.
+    /// session ends with it (owner's rule, BE-10): coming back means joining as a new guest. The leaver's "None of these"
+    /// goes with them (ADR-0036).
     /// </summary>
     public async Task<Result> LeaveAsync(string code, CancellationToken ct)
     {
@@ -219,6 +279,8 @@ public sealed class RoomService(
             await sessions.SignOutAsync();
         }
 
+        // A leaver stops counting as a "None of these" (ADR-0036); the others' count and the host's refresh follow.
+        var dropped = await rejections.DropAsync(memberId, ct);
         await events.RemoveMemberAsync(roomId, memberId, ct);
         var newHostMemberId = closes ? null : await access.FindHostIdAsync(roomId, ct);
         await events.PublishAsync(roomId, RoomEvents.MemberLeft, new MemberLeftEvent(roomId, memberId, newHostMemberId), ct);
@@ -229,6 +291,11 @@ public sealed class RoomService(
         }
         else
         {
+            if (dropped)
+            {
+                await rejections.PublishAsync(roomId, ct);
+            }
+
             // Without the one who left, the rest may now agree or be done (owner, 2026-11-15; BE-12).
             await referee.DecideIfDueAsync(roomId, ct);
         }

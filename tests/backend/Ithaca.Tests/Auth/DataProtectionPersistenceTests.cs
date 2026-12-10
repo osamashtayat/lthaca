@@ -22,8 +22,8 @@ namespace Ithaca.Tests.Auth;
 [Collection(DatabaseCollectionDefinition.Name)]
 public sealed partial class DataProtectionPersistenceTests(PostgresFixture postgres)
 {
-    private const string Password = "correct horse";
-    private const string NewPassword = "battery staple";
+    private const string Password = "CorrectHorse1!";
+    private const string NewPassword = "BatteryStaple2@";
     private static readonly Uri Me = new("/api/auth/me", UriKind.Relative);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -135,7 +135,7 @@ public sealed partial class DataProtectionPersistenceTests(PostgresFixture postg
                 .StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
             var outbox = first.Services.GetRequiredService<FakeEmailSender>();
-            var message = outbox.Sent.Single(m => m.To == email);
+            var message = outbox.Sent.Single(m => m.To == email && m.Subject == "Reset your Ithaca password");
             token = Uri.UnescapeDataString(TokenInLink().Match(message.Text).Groups[1].Value);
         }
 

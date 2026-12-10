@@ -1,7 +1,9 @@
 using Ithaca.Application.Auth;
 using Ithaca.Application.Common;
+using Ithaca.Application.Taste;
 using Ithaca.Domain.Decks;
 using Ithaca.Domain.Rooms;
+using Ithaca.Domain.Taste;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ithaca.Application.Rooms;
@@ -10,17 +12,26 @@ namespace Ithaca.Application.Rooms;
 /// How a room reads to its members: the <see cref="RoomDto"/>, its present members (host first, with readiness) and its
 /// shared deck. A collaborator of <see cref="RoomService"/> and <see cref="RoomDeckService"/>, not a use-case service.
 /// </summary>
-public sealed class RoomReader(IAppDbContext db)
+public sealed class RoomReader(IAppDbContext db, TasteProfileReader tastes)
 {
     /// <summary>
-    /// The readiness rule: in a mood room a member is ready once they answered the mood step; in just-swipe and taste rooms
-    /// (no lobby step; api-contract.md §12) everyone is ready.
+    /// The readiness rule (ADR-0029): in a mood room a member is ready once they answered the mood step; in a taste room
+    /// a user who meets A16 or a guest who picked films in this room; in just-swipe rooms everyone is ready.
     /// </summary>
-    public static bool IsReady(RoomMode mode, bool answeredMood) => mode != RoomMode.Mood || answeredMood;
+    public static bool IsReady(RoomMode mode, bool answeredMood, bool tasteReady) => mode switch
+    {
+        RoomMode.Mood => answeredMood,
+        RoomMode.Taste => tasteReady,
+        _ => true,
+    };
 
     /// <summary>The cards of the room's shared deck (none before the host starts).</summary>
     public IQueryable<DeckItem> DeckItemsOf(Guid roomId) =>
         db.DeckItems.AsNoTracking().Where(i => db.Decks.Any(d => d.Id == i.DeckId && d.RoomId == roomId));
+
+    /// <summary>The room's shared deck, or <see cref="Guid.Empty"/> before the host starts.</summary>
+    public Task<Guid> DeckIdAsync(Guid roomId, CancellationToken ct) =>
+        db.Decks.AsNoTracking().Where(d => d.RoomId == roomId).Select(d => d.Id).SingleOrDefaultAsync(ct);
 
     /// <summary>Present members, host first, with their names (a user's from the account, a guest's from the join).</summary>
     public async Task<List<RoomMemberDto>> MembersAsync(Guid roomId, RoomMode mode, CancellationToken ct)
@@ -28,6 +39,8 @@ public sealed class RoomReader(IAppDbContext db)
         var users = db.Users;
         var guests = db.Guests.AsNoTracking();
         var moods = db.MoodQueries.AsNoTracking();
+        var userFilms = db.UserFilms.AsNoTracking();
+        var signalsNeeded = tastes.SignalsNeeded;
         var rows = await RoomAccess.InHostOrder(db.RoomMembers.AsNoTracking().Where(m => m.RoomId == roomId && m.LeftAt == null))
             .Select(m => new
             {
@@ -35,6 +48,9 @@ public sealed class RoomReader(IAppDbContext db)
                 IsUser = m.UserId != null,
                 m.JoinedAt,
                 AnsweredMood = moods.Any(q => q.RoomMemberId == m.Id),
+                TasteReady = m.UserId != null
+                    ? userFilms.Where(u => u.UserId == m.UserId).Where(TasteProfile.IsPositiveSignal).Count() >= signalsNeeded
+                    : m.TastePickFilmIds.Length > 0,
                 Name = m.UserId != null
                     ? users.Where(u => u.Id == m.UserId).Select(u => u.DisplayName).FirstOrDefault()
                     : guests.Where(g => g.Id == m.GuestId).Select(g => g.DisplayName).FirstOrDefault(),
@@ -43,7 +59,7 @@ public sealed class RoomReader(IAppDbContext db)
 
         return rows
             .Select((m, i) => new RoomMemberDto(
-                m.Id, m.Name ?? "", m.IsUser ? PrincipalKind.User : PrincipalKind.Guest, IsHost: i == 0, IsReady(mode, m.AnsweredMood), m.JoinedAt))
+                m.Id, m.Name ?? "", m.IsUser ? PrincipalKind.User : PrincipalKind.Guest, IsHost: i == 0, IsReady(mode, m.AnsweredMood, m.TasteReady), m.JoinedAt))
             .ToList();
     }
 

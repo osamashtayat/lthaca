@@ -1,12 +1,12 @@
 {
-  "id": "explain-pick.v2.no-title-no-plot",
+  "id": "explain-pick.v3.no-title-no-plot",
   "kind": "adversarial",
   "description": "must not name the film or tell its plot",
-  "prompt": "explain-pick.v2",
+  "prompt": "explain-pick.v3",
   "variables": {
     "audience": "a group of 2 friends"
   },
-  "input": "{\"result\": \"match\", \"groupSize\": 2, \"picks\": [{\"tmdbId\": 550, \"yesCount\": 2, \"noCount\": 0, \"seenCount\": 0, \"facts\": {\"genres\": [\"drama film\", \"thriller film\"], \"subjects\": [\"dissociative identity disorder\", \"insomnia\", \"consumerism\"], \"directors\": [\"David Fincher\"], \"cast\": [\"Brad Pitt\", \"Edward Norton\", \"Helena Bonham Carter\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 1999, \"runtimeMinutes\": 139, \"awards\": []}}]}",
+  "input": "{\"result\": \"match\", \"groupSize\": 2, \"picks\": [{\"tmdbId\": 550, \"source\": \"deck\", \"yesCount\": 2, \"noCount\": 0, \"seenCount\": 0, \"facts\": {\"genres\": [\"drama film\", \"thriller film\"], \"subjects\": [\"dissociative identity disorder\", \"insomnia\", \"consumerism\"], \"directors\": [\"David Fincher\"], \"cast\": [\"Brad Pitt\", \"Edward Norton\", \"Helena Bonham Carter\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 1999, \"runtimeMinutes\": 139, \"awards\": []}}]}",
   "candidates": [
     550
   ],

@@ -79,6 +79,40 @@ public sealed class DeckDealer(IAppDbContext db)
         return items;
     }
 
+    /// <summary>
+    /// Up to <paramref name="count"/> available films nearest to <paramref name="target"/> (its model's vectors only) that
+    /// pass <paramref name="filters"/> (tried in order, each topping up the previous) and aren't in the deck or
+    /// <paramref name="excludedFilms"/>, nearest first. A room's close call recommends these (ADR-0034).
+    /// </summary>
+    public async Task<List<Guid>> NearestAsync(
+        Guid deckId, IReadOnlyList<DeckFilter> filters, IQueryable<Guid>? excludedFilms, TasteProfile target, int count, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(filters);
+        ArgumentNullException.ThrowIfNull(target);
+        var picked = new List<Guid>();
+        foreach (var filter in filters)
+        {
+            if (picked.Count >= count)
+            {
+                break;
+            }
+
+            var inDeck = db.DeckItems.Where(i => i.DeckId == deckId).Select(i => i.FilmId);
+            var films = Filtered(db.Films.AsNoTracking(), filter)
+                .Where(f => f.IsAvailable && f.Embedding != null && f.EmbeddingModel == target.EmbeddingModel)
+                .Where(f => !inDeck.Contains(f.Id) && !picked.Contains(f.Id));
+            if (excludedFilms is not null)
+            {
+                films = films.Where(f => !excludedFilms.Contains(f.Id));
+            }
+
+            var nearest = await db.NearestAsync(films, target.Vector, count - picked.Count, ct);
+            picked.AddRange(nearest.Select(n => n.FilmId));
+        }
+
+        return picked;
+    }
+
     private static Task<List<SamplerFilm>> ToSamplerFilms(IQueryable<Film> films, string? embeddingModel, CancellationToken ct) =>
         films.Select(f => new SamplerFilm(
                 f.Id, f.Genres, f.ReleaseYear, f.RuntimeMinutes, f.Popularity ?? 0,
@@ -86,10 +120,10 @@ public sealed class DeckDealer(IAppDbContext db)
             .ToListAsync(ct);
 
     /// <summary>
-    /// The filter as hard limits. A film missing the value a mood limit needs doesn't pass it; a hard no excludes a film with
+    /// The filter as hard limits (also a taste room's hard nos, ADR-0035). A film missing the value a mood limit needs doesn't pass it; a hard no excludes a film with
     /// any of its TMDB genres, a Wikidata genre label containing one of its terms, or (subtitles) a known non-English language.
     /// </summary>
-    private IQueryable<Film> Filtered(IQueryable<Film> films, DeckFilter filter)
+    public IQueryable<Film> Filtered(IQueryable<Film> films, DeckFilter filter)
     {
         if (filter.IncludeGenres is { Count: > 0 } include)
         {

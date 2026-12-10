@@ -20,6 +20,7 @@ export type RoomEventPayloads = {
   voteCast: { roomId: string; deckItemId: string; memberId: string; votedCount: number; deckSize: number }
   deckExtended: { roomId: string; fromPosition: number; deckSize: number }
   roomMatched: { roomId: string; tmdbId: number | null }
+  resultRejected: { roomId: string; rejectCount: number; memberCount: number }
   roomClosed: { roomId: string }
 }
 

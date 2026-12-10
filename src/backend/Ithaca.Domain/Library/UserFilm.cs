@@ -151,4 +151,19 @@ public sealed class UserFilm
         Liked = Liked || loved;
         UpdatedAt = now;
     }
+
+    /// <summary>
+    /// A film-picker pick (ADR-0029): sets <see cref="Liked"/> only, leaving <see cref="Seen"/>,
+    /// <see cref="OnWatchlist"/> and any rating alone. <see cref="UpdatedAt"/> moves only when it wasn't already liked.
+    /// </summary>
+    public void MarkLiked(DateTimeOffset now)
+    {
+        if (Liked)
+        {
+            return;
+        }
+
+        Liked = true;
+        UpdatedAt = now;
+    }
 }

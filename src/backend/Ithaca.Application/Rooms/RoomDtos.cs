@@ -44,9 +44,24 @@ public sealed record MemberProgressDto(Guid MemberId, int VotedCount);
 /// <summary><c>GET /api/rooms/{code}/progress</c>.</summary>
 public sealed record RoomProgressDto(RoomStatus Status, int DeckSize, IReadOnlyList<MemberProgressDto> Members);
 
+/// <summary>Where a pick comes from (ADR-0034).</summary>
+public enum RoomPickSource
+{
+    /// <summary>A card of the deck the group voted on.</summary>
+    Deck,
+
+    /// <summary>
+    /// A film outside the deck, like the ones the group said yes to (ADR-0034), or a taste room's blend pick (ADR-0035);
+    /// nobody voted on it.
+    /// </summary>
+    Recommended,
+}
+
 /// <summary>
-/// A picked film. Names who said yes and who has seen it; only counts the noes (A7). <see cref="Reason"/> is the AI's
-/// one-liner from Wikidata facts and the vote counts (BE-13), null when there is none.
+/// A picked film. Names who said yes and who has seen it; only counts the noes (A7); a recommended pick has no votes.
+/// <see cref="Reason"/> is the AI's one-liner from Wikidata facts and the vote counts (BE-13), null when there is none.
+/// A taste room's blend pick (ADR-0035) has <see cref="Match"/> (1–99, closeness to the pooled taste) and
+/// <see cref="Because"/> (1–2 pooled films nearest to it, never whose they are); other picks: null and empty.
 /// </summary>
 public sealed record RoomPickDto(
     int Rank,
@@ -55,7 +70,30 @@ public sealed record RoomPickDto(
     int NoCount,
     IReadOnlyList<Guid> Yes,
     IReadOnlyList<Guid> Seen,
-    string? Reason);
+    string? Reason,
+    RoomPickSource Source,
+    int? Match,
+    IReadOnlyList<FilmSummaryDto> Because);
 
-/// <summary>Match: exactly one pick. Compromise: up to three, best first.</summary>
-public sealed record RoomResultDto(RoomResultKind Kind, IReadOnlyList<RoomPickDto> Picks, int MemberCount, DateTimeOffset DecidedAt);
+/// <summary>
+/// Match: exactly one pick. Compromise: up to three deck picks, best first, or the best one and up to two recommended
+/// (ADR-0034). Blend (a taste room, ADR-0035): up to three recommended films with <c>match</c> and <c>because</c>. <see cref="CanExtend"/>: the host may deal another round (a compromise, the room not closed, the deck
+/// under its cap).
+/// </summary>
+/// <param name="Round">Blend: 1, plus one per host refresh (ADR-0036). Other kinds: 1.</param>
+/// <param name="RejectCount">Blend: present members who said "None of these" this round. Other kinds: 0.</param>
+/// <param name="CanRefresh">
+/// Blend: the host may ask for other films now (at least half the present members said "None of these", the room not
+/// closed; <c>RoomResultRules.CanRefresh</c>). The server's answer; the client shows the button to the host only. Other kinds: false.
+/// </param>
+/// <param name="MeRejected">Blend: the caller said "None of these" this round. Other kinds: false.</param>
+public sealed record RoomResultDto(
+    RoomResultKind Kind,
+    IReadOnlyList<RoomPickDto> Picks,
+    int MemberCount,
+    DateTimeOffset DecidedAt,
+    bool CanExtend,
+    int Round,
+    int RejectCount,
+    bool CanRefresh,
+    bool MeRejected);

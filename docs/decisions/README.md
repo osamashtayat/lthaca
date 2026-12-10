@@ -38,3 +38,9 @@ ADRs marked *deviation* record where Ithaca differs from the FlowOps reference p
 | [0030](0030-hosting-pages-worker-vps.md) | Hosting: the site on Cloudflare Pages, a same-domain Worker forwarding `/api` and `/hubs` to one VPS (provider superseded by 0032) running db, migrate and api; TLS Full (strict) (L1, L2) |
 | [0031](0031-state-bearing-room-events.md) | State-bearing room-public event payloads on `RoomHub` to avoid $O(N^2)$ refetch storms while keeping private/per-user data HTTP-only |
 | [0032](0032-vps-hostinger-kvm2.md) | VPS provider: Hostinger KVM 2 in a European data centre, because OVH had no VPS-2 in Europe; supersedes ADR-0030 §2 |
+| [0033](0033-taste-recommends-rooms-blend.md) | By taste is a ranked list of films nearest the user's Voyage taste vector ("Because you loved …", "Not for me"), not a deck; taste rooms blend members' tastes straight to a result |
+| [0034](0034-room-deck-15-recommend-extend.md) | Room decks are 15 cards dealt at start; a close call adds up to two films nearest the group's yeses; the host may extend once to 30 |
+| [0035](0035-taste-rooms-pool-films.md) | Taste rooms pool every ready member's films into one `TasteProfile` and get the top 3 like solo By taste; supersedes ADR-0033 decision 4 |
+| [0036](0036-taste-refresh.md) | Refresh By taste: solo "Show me others" skips the shown films for one request (`exclude`, nothing stored); in taste rooms any member says "None of these" and at half the room the host gets 3 new films; amends ADR-0035 |
+| [0037](0037-password-complexity-rules.md) | New passwords require 8–128 chars, uppercase, lowercase, digit and special char with live UI checklist and confirm-password; amends ADR-0023 |
+| [0038](0038-mood-picks-not-a-deck.md) | Solo By mood ends in 3 picks Claude chooses from candidates we retrieve by the embedded mood text, refined by nudges or words for up to 4 turns; rooms keep the mood deck; amends ADR-0022 |

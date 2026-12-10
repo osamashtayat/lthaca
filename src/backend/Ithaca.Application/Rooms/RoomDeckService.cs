@@ -2,7 +2,6 @@ using Ithaca.Application.Common;
 using Ithaca.Application.Decks;
 using Ithaca.Application.Moods;
 using Ithaca.Application.Realtime;
-using Ithaca.Application.Taste;
 using Ithaca.Domain.Decks;
 using Ithaca.Domain.Moods;
 using Ithaca.Domain.Rooms;
@@ -16,13 +15,14 @@ namespace Ithaca.Application.Rooms;
 /// <item>Mood step (mood rooms, lobby only): the member's mood goes through <see cref="MoodInterpreter"/> with the same rules
 /// as solo (<c>mood.unclear</c>, <c>textIgnored</c>), but the text isn't kept (issue #51); their hard nos stay private.
 /// Answering makes them ready.</item>
-/// <item>Start (host, lobby only): one shared <see cref="Deck"/> for the room, the first batch dealt from the members'
-/// combined moods (<see cref="DeckFilter.ForRoom"/>), topped up by the sampler, every present member's hard nos excluded.
-/// Taste rooms (BE-14) lean every batch towards the blend of the present users' taste profiles and skip any film a present
-/// user has seen (guests have no library, so they add neither; A11).</item>
+/// <item>Start (host, lobby only): one shared <see cref="Deck"/> for the room and its whole first round of
+/// <see cref="Deck.RoomBatchSize"/> cards (ADR-0034), dealt by <see cref="RoomDealer"/> from the members' combined moods,
+/// every present member's hard nos excluded; taste rooms lean towards the present users' blended taste and skip films
+/// they have seen (guests have no library, so they add neither; A11).</item>
 /// <item>Votes: one per card and member, never changed; the same <c>voteId</c> again is a no-op; they never touch the
-/// library (A5). When the voter is <see cref="ExtendWhenLeft"/> cards from the end, the next batch is dealt, up to
-/// <see cref="Deck.RoomMaxItems"/>.</item>
+/// library (A5). Votes never deal cards.</item>
+/// <item>Extend (host, after a close call): back to swiping with another round, up to <see cref="Deck.RoomMaxItems"/>
+/// (ADR-0034).</item>
 /// </list>
 /// Events after the commit: <c>memberReady</c>, <c>roomStarted</c>, <c>voteCast</c> (no values), <c>deckExtended</c>. After a
 /// vote's commit <see cref="RoomReferee"/> decides the room when a match or the end of the deck is reached (BE-12).
@@ -32,21 +32,14 @@ public sealed class RoomDeckService(
     RoomAccess access,
     RoomReader reader,
     MoodInterpreter moods,
-    TasteProfileReader tastes,
-    DeckDealer dealer,
+    RoomDealer dealer,
     DeckItemReader cards,
     RoomReferee referee,
     IRoomEventPublisher events,
     TimeProvider time)
 {
-    /// <summary>Cards left for a voter at which the next batch is dealt.</summary>
-    public const int ExtendWhenLeft = 3;
-
     /// <summary>Tries at saving a mood step answer when the same member answered at the same moment.</summary>
     private const int MoodAttempts = 3;
-
-    /// <summary>Tries at saving a vote when a concurrent vote dealt the same extension.</summary>
-    private const int VoteAttempts = 3;
 
     /// <summary>The caller's mood and private hard nos for a mood room's lobby; replaces an earlier answer.</summary>
     public async Task<Result<RoomMoodDto>> SetMoodAsync(string code, SetRoomMoodRequest request, CancellationToken ct)
@@ -106,7 +99,10 @@ public sealed class RoomDeckService(
         return new RoomMoodDto(me, mood.TextIgnored, mood.TextUnavailable);
     }
 
-    /// <summary>Host only, from the lobby: deals the shared deck and starts swiping. Members need not be ready.</summary>
+    /// <summary>
+    /// Host only, from the lobby: deals the shared deck and starts swiping. Members need not be ready. A taste room doesn't
+    /// swipe: it goes straight to its result (<see cref="BlendAsync"/>, ADR-0035).
+    /// </summary>
     public async Task<Result<RoomDto>> StartAsync(string code, CancellationToken ct)
     {
         var host = await access.HostAsync(code, ct);
@@ -117,6 +113,11 @@ public sealed class RoomDeckService(
 
         var (roomId, memberId, _) = host.Value;
         var room = await db.Rooms.SingleAsync(r => r.Id == roomId, ct);
+        if (room.Mode == RoomMode.Taste)
+        {
+            return await BlendAsync(room, memberId, ct);
+        }
+
         if (!room.Start())
         {
             return RoomErrors.InvalidState;
@@ -125,7 +126,7 @@ public sealed class RoomDeckService(
         var now = time.GetUtcNow();
         var deck = Deck.ForRoom(roomId, SourceOf(room.Mode), now);
         db.Decks.Add(deck);
-        var dealt = await DealAsync(deck.Id, roomId, room.Mode, dealt: 0, Deck.BatchSize, now, ct);
+        var dealt = await dealer.DealAsync(deck.Id, roomId, room.Mode, dealt: 0, Deck.RoomBatchSize, now, ct);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -137,6 +138,41 @@ public sealed class RoomDeckService(
 
         await events.PublishAsync(roomId, RoomEvents.RoomStarted, new RoomStartedEvent(roomId, dealt.Count), ct);
         return await reader.RoomDtoAsync(roomId, memberId, ct);
+    }
+
+    /// <summary>
+    /// A taste room's start (ADR-0035): the present ready users' films pooled into one taste, its best films stored as the
+    /// room's result (<see cref="RoomResultKind.Blend"/>) and <c>roomMatched</c> published after the commit, like any result
+    /// (ADR-0026). No deck, no <c>roomStarted</c>. A start racing another start or a close loses on the room's concurrency
+    /// token: <c>room.invalid_state</c>.
+    /// </summary>
+    private async Task<Result<RoomDto>> BlendAsync(Room room, Guid memberId, CancellationToken ct)
+    {
+        if (room.Status != RoomStatus.Lobby)
+        {
+            return RoomErrors.InvalidState;
+        }
+
+        var picks = await dealer.BlendAsync(room.Id, excludedFilms: null, ct);
+        var members = await db.RoomMembers.AsNoTracking().Where(m => m.RoomId == room.Id && m.LeftAt == null).Select(m => m.Id).ToListAsync(ct);
+        if (!room.Blend(picks, members, time.GetUtcNow()))
+        {
+            return RoomErrors.InvalidState;
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception e) when (WriteConflicts.IsWriteConflict(e))
+        {
+            return RoomErrors.InvalidState;
+        }
+
+        var first = picks.Count > 0 ? picks[0].FilmId : (Guid?)null;
+        var tmdbId = first is null ? null : await db.Films.Where(f => f.Id == first).Select(f => (int?)f.TmdbId).SingleAsync(ct);
+        await events.PublishAsync(room.Id, RoomEvents.RoomMatched, new RoomMatchedEvent(room.Id, tmdbId), ct);
+        return await reader.RoomDtoAsync(room.Id, memberId, ct);
     }
 
     /// <summary>The shared deck from <paramref name="fromPosition"/> on (0 = all); each item's <c>swipe</c> is the caller's vote.</summary>
@@ -192,10 +228,10 @@ public sealed class RoomDeckService(
             return retried;
         }
 
-        var room = await db.Rooms.AsNoTracking().Where(r => r.Id == roomId).Select(r => new { r.Mode, r.Status }).SingleAsync(ct);
-        if (room.Status != RoomStatus.Swiping)
+        var status = await StatusAsync(roomId, ct);
+        if (status != RoomStatus.Swiping)
         {
-            return room.Status == RoomStatus.Closed ? RoomErrors.Closed : RoomErrors.InvalidState;
+            return status == RoomStatus.Closed ? RoomErrors.Closed : RoomErrors.InvalidState;
         }
 
         var item = await reader.DeckItemsOf(roomId).Where(i => i.Id == request.DeckItemId).Select(i => new { i.Id, i.DeckId }).SingleOrDefaultAsync(ct);
@@ -211,46 +247,86 @@ public sealed class RoomDeckService(
 
         var now = time.GetUtcNow();
         db.Votes.Add(Vote.Create(request.VoteId, item.Id, memberId, request.Direction, request.SeenVerdict, now));
-        List<DeckItem> extension;
-        int votedCount;
-        int deckSize;
-        for (var attempt = 1; ; attempt++)
+        var votedCount = await db.Votes.CountAsync(v => v.RoomMemberId == memberId, ct) + 1;
+        var deckSize = await db.DeckItems.CountAsync(i => i.DeckId == item.DeckId, ct);
+        try
         {
-            (extension, votedCount, deckSize) = await ExtendIfNearEndAsync(item.DeckId, roomId, room.Mode, memberId, now, ct);
-            try
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception e) when (WriteConflicts.IsWriteConflict(e))
+        {
+            // A concurrent request recorded this vote (a retry or a second vote on the card).
+            if (await RetriedAsync(request, memberId, ct) is { } raced)
             {
-                await db.SaveChangesAsync(ct);
-                break;
+                return raced;
             }
-            catch (Exception e) when (WriteConflicts.IsWriteConflict(e))
+
+            if (await db.Votes.AnyAsync(v => v.DeckItemId == item.Id && v.RoomMemberId == memberId, ct))
             {
-                // A concurrent request recorded this vote (a retry or a second vote on the card), or dealt the same extension.
-                db.DeckItems.RemoveRange(extension);
-                if (await RetriedAsync(request, memberId, ct) is { } raced)
-                {
-                    return raced;
-                }
-
-                if (await db.Votes.AnyAsync(v => v.DeckItemId == item.Id && v.RoomMemberId == memberId, ct))
-                {
-                    return RoomErrors.AlreadyVoted;
-                }
-
-                if (extension.Count == 0 || attempt >= VoteAttempts)
-                {
-                    throw;
-                }
+                return RoomErrors.AlreadyVoted;
             }
+
+            throw;
         }
 
         await events.PublishAsync(roomId, RoomEvents.VoteCast, new VoteCastEvent(roomId, item.Id, memberId, votedCount, deckSize), ct);
-        if (extension.Count > 0)
-        {
-            await events.PublishAsync(roomId, RoomEvents.DeckExtended, new DeckExtendedEvent(roomId, extension.Min(i => i.Position), deckSize), ct);
-        }
 
         await referee.DecideIfDueAsync(roomId, ct); // after the commit, so concurrent last votes are seen (BE-12, ADR-0026)
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Host only, after a close call (ADR-0034): the room swipes again with another round of <see cref="Deck.RoomBatchSize"/>
+    /// cards, its result cleared; earlier votes still count, and the room is decided again by the same rules. A match or
+    /// a room not decided: <c>room.invalid_state</c>; a deck at <see cref="Deck.RoomMaxItems"/>, or no film left to deal
+    /// within the room's limits: <c>room.deck_full</c> (<see cref="RoomResultRules.CanExtend"/>).
+    /// </summary>
+    public async Task<Result<RoomDto>> ExtendAsync(string code, CancellationToken ct)
+    {
+        var host = await access.HostAsync(code, ct);
+        if (!host.IsSuccess)
+        {
+            return host.Error;
+        }
+
+        var (roomId, memberId, _) = host.Value;
+        var room = await db.Rooms.SingleAsync(r => r.Id == roomId, ct);
+        if (room.Status == RoomStatus.Closed)
+        {
+            return RoomErrors.Closed;
+        }
+
+        if (room.Status != RoomStatus.Result || room.ResultKind != RoomResultKind.Compromise)
+        {
+            return RoomErrors.InvalidState; // swiping, the lobby, or a match
+        }
+
+        var deck = await reader.DeckIdAsync(roomId, ct);
+        var dealt = await db.DeckItems.CountAsync(i => i.DeckId == deck, ct);
+        if (!RoomResultRules.CanExtend(room.Status, room.ResultKind, dealt))
+        {
+            return RoomErrors.DeckFull;
+        }
+
+        var extension = await dealer.DealAsync(deck, roomId, room.Mode, dealt, Math.Min(Deck.RoomBatchSize, Deck.RoomMaxItems - dealt), time.GetUtcNow(), ct);
+        if (extension.Count == 0)
+        {
+            return RoomErrors.DeckFull; // no film left within the room's limits: nothing changes
+        }
+
+        room.Reopen();
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception e) when (WriteConflicts.IsWriteConflict(e))
+        {
+            return RoomErrors.InvalidState; // a concurrent extend (or a close) changed the room first
+        }
+
+        var deckSize = dealt + extension.Count;
+        await events.PublishAsync(roomId, RoomEvents.DeckExtended, new DeckExtendedEvent(roomId, dealt + 1, deckSize), ct);
+        return await reader.RoomDtoAsync(roomId, memberId, ct);
     }
 
     /// <summary>How many cards each present member has voted on (host first); no vote values.</summary>
@@ -269,49 +345,6 @@ public sealed class RoomDeckService(
             .Select(m => new MemberProgressDto(m.Id, db.Votes.Count(v => v.RoomMemberId == m.Id)))
             .ToListAsync(ct);
         return new RoomProgressDto(status, deckSize, members);
-    }
-
-    /// <summary>
-    /// Deals the next batch when the voter (counting the vote being saved) is <see cref="ExtendWhenLeft"/> or fewer cards from
-    /// the end and the deck is under <see cref="Deck.RoomMaxItems"/>. Not saved here.
-    /// </summary>
-    private async Task<(List<DeckItem> Extension, int VotedCount, int DeckSize)> ExtendIfNearEndAsync(Guid deckId, Guid roomId, RoomMode mode, Guid memberId, DateTimeOffset now, CancellationToken ct)
-    {
-        var dealt = await db.DeckItems.CountAsync(i => i.DeckId == deckId, ct);
-        var voted = await db.Votes.CountAsync(v => v.RoomMemberId == memberId, ct) + 1;
-        if (dealt >= Deck.RoomMaxItems || dealt - voted > ExtendWhenLeft)
-        {
-            return ([], voted, dealt);
-        }
-
-        var extension = await DealAsync(deckId, roomId, mode, dealt, Math.Min(Deck.BatchSize, Deck.RoomMaxItems - dealt), now, ct);
-        return (extension, voted, dealt + extension.Count);
-    }
-
-    /// <summary>
-    /// A batch for the room from its present members' moods (mood rooms) and hard nos; topped up by the sampler, hard nos
-    /// still excluded, when the moods leave too few films. The combined mood genres also lean the picks (one strong signal).
-    /// Taste rooms: the picks lean towards the present users' blended taste, and films any present user has seen are skipped.
-    /// </summary>
-    private async Task<List<DeckItem>> DealAsync(Guid deckId, Guid roomId, RoomMode mode, int dealt, int count, DateTimeOffset now, CancellationToken ct)
-    {
-        var present = db.RoomMembers.AsNoTracking().Where(m => m.RoomId == roomId && m.LeftAt == null);
-        var hardNos = (await present.Select(m => m.HardNos).ToListAsync(ct)).SelectMany(h => h);
-        var memberMoods = mode == RoomMode.Mood
-            ? await db.MoodQueries.AsNoTracking().Where(q => present.Any(m => m.Id == q.RoomMemberId)).ToListAsync(ct)
-            : [];
-        var filter = DeckFilter.ForRoom(memberMoods, hardNos);
-        IReadOnlyList<DeckFilter> filters = filter.IsOnlyHardNos ? [filter] : [filter, filter.OnlyHardNos()];
-        IReadOnlyList<DeckSignal> signals = filter.IncludeGenres.Count > 0 ? [new DeckSignal(filter.IncludeGenres, null, null, DeckSignals.MoodWeight)] : [];
-        if (mode != RoomMode.Taste)
-        {
-            return await dealer.DealAsync(deckId, dealt, count, filters, excludedFilms: null, signals, embeddingModel: null, taste: null, now, ct);
-        }
-
-        var userIds = present.Where(m => m.UserId != null).Select(m => m.UserId!.Value);
-        var taste = await tastes.BlendAsync(await userIds.ToListAsync(ct), ct);
-        var seen = db.UserFilms.Where(u => u.Seen && userIds.Contains(u.UserId)).Select(u => u.FilmId);
-        return await dealer.DealAsync(deckId, dealt, count, filters, seen, signals, taste?.EmbeddingModel, taste, now, ct);
     }
 
     private static DeckSource SourceOf(RoomMode mode) => mode switch

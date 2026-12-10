@@ -4,11 +4,12 @@
   "serverToClient": {
     "memberJoined": "A member (user or guest) joined the room. Payload: { roomId, memberId, member } (member: RoomMemberDto)",
     "memberLeft": "A member left or was disconnected. Payload: { roomId, memberId, newHostMemberId } (newHostMemberId: current host's memberId after the leave, or null when no members remain)",
-    "memberReady": "A member became ready (submitted their mood in a mood room). Payload: { roomId, memberId }",
+    "memberReady": "A member became ready (submitted their mood in a mood room, or picked films in a taste room, ADR-0029). Payload: { roomId, memberId }",
     "roomStarted": "The host started the room: swiping begins. Payload: { roomId, deckSize }",
     "voteCast": "Someone voted on a deck item. Payload: { roomId, deckItemId, memberId, votedCount, deckSize } (no vote values: results come from the API)",
     "deckExtended": "A new batch of deck items was added (group Just swipe). Payload: { roomId, fromPosition, deckSize }",
-    "roomMatched": "The room reached a match or best compromise. Payload: { roomId, tmdbId } (tmdbId: the match or the compromise's #1; null when no film got a yes)",
+    "roomMatched": "The room reached a match, best compromise or taste blend (a taste room straight from start, or the host's refresh, ADR-0036). Payload: { roomId, tmdbId } (tmdbId: the match or the result's #1; null when there is no pick)",
+    "resultRejected": "A member said \"None of these\" to a taste room's blend result, or took it back (ADR-0036). Payload: { roomId, rejectCount, memberCount } (present members who said it this round, of present members; never who)",
     "roomClosed": "The host closed the room. Payload: { roomId }"
   }
 }

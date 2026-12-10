@@ -16,6 +16,8 @@ public static class ErrorStatusCodes
         [ErrorCodes.Conflict] = StatusCodes.Status409Conflict,
         [ErrorCodes.MoodUnclear] = StatusCodes.Status422UnprocessableEntity,
         [ErrorCodes.MoodTextUnavailable] = StatusCodes.Status422UnprocessableEntity,
+        [ErrorCodes.MoodNotFound] = StatusCodes.Status404NotFound,
+        [ErrorCodes.MoodRefineLimit] = StatusCodes.Status409Conflict,
         [ErrorCodes.RateLimited] = StatusCodes.Status429TooManyRequests,
         [ErrorCodes.AiInvalidOutput] = StatusCodes.Status502BadGateway,
         [ErrorCodes.AiUnavailable] = StatusCodes.Status503ServiceUnavailable,
@@ -30,11 +32,13 @@ public static class ErrorStatusCodes
         [ErrorCodes.AuthForbidden] = StatusCodes.Status403Forbidden,
         [ErrorCodes.AuthEmailTaken] = StatusCodes.Status409Conflict,
         [ErrorCodes.AuthInvalidResetToken] = StatusCodes.Status400BadRequest,
+        [ErrorCodes.AuthInvalidVerificationToken] = StatusCodes.Status400BadRequest,
         [ErrorCodes.DeckNotFound] = StatusCodes.Status404NotFound,
         [ErrorCodes.DeckItemNotFound] = StatusCodes.Status404NotFound,
         [ErrorCodes.DeckAlreadySwiped] = StatusCodes.Status409Conflict,
         [ErrorCodes.DeckNoYeses] = StatusCodes.Status422UnprocessableEntity,
         [ErrorCodes.TasteNotReady] = StatusCodes.Status422UnprocessableEntity,
+        [ErrorCodes.TasteTooManyExcluded] = StatusCodes.Status400BadRequest,
         [ErrorCodes.RequestTooLarge] = StatusCodes.Status413PayloadTooLarge,
         [ErrorCodes.ProfileWrongPassword] = StatusCodes.Status400BadRequest,
         [ErrorCodes.ImportNotFound] = StatusCodes.Status404NotFound,
@@ -51,6 +55,9 @@ public static class ErrorStatusCodes
         [ErrorCodes.RoomFull] = StatusCodes.Status409Conflict,
         [ErrorCodes.RoomInvalidState] = StatusCodes.Status409Conflict,
         [ErrorCodes.RoomNoResult] = StatusCodes.Status409Conflict,
+        [ErrorCodes.RoomDeckFull] = StatusCodes.Status409Conflict,
+        [ErrorCodes.RoomRefreshNotAllowed] = StatusCodes.Status409Conflict,
+        [ErrorCodes.RoomNoMoreFilms] = StatusCodes.Status409Conflict,
     };
 
     public static IReadOnlyCollection<string> MappedCodes => StatusByCode.Keys;

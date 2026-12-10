@@ -4,6 +4,7 @@ using Ithaca.Api.Errors;
 using Ithaca.Api.RateLimiting;
 using Ithaca.Application.Decks;
 using Ithaca.Application.Rooms;
+using Ithaca.Application.Taste;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -66,6 +67,16 @@ public sealed class RoomsController(RoomService rooms, RoomDeckService swiping, 
     public async Task<ActionResult<RoomMoodDto>> SetMood(string code, SetRoomMoodRequest request, CancellationToken ct) =>
         this.ToActionResult(await swiping.SetMoodAsync(code, request, ct));
 
+    [HttpPut("{code}/taste")]
+    [ProducesResponseType<RoomMemberDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RoomMemberDto>> SetTaste(string code, TastePicksRequest request, CancellationToken ct) =>
+        this.ToActionResult(await rooms.SetTasteAsync(code, request, ct));
+
     [HttpPost("{code}/start")]
     [ProducesResponseType<RoomDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
@@ -113,6 +124,15 @@ public sealed class RoomsController(RoomService rooms, RoomDeckService swiping, 
     public async Task<ActionResult<RoomResultDto>> Finish(string code, CancellationToken ct) =>
         this.ToActionResult(await results.FinishAsync(code, ct));
 
+    [HttpPost("{code}/extend")]
+    [ProducesResponseType<RoomDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RoomDto>> Extend(string code, CancellationToken ct) =>
+        this.ToActionResult(await swiping.ExtendAsync(code, ct));
+
     [HttpGet("{code}/result")]
     [EnableRateLimiting(RateLimitPolicies.Ai)]
     [ProducesResponseType<RoomResultDto>(StatusCodes.Status200OK)]
@@ -123,6 +143,33 @@ public sealed class RoomsController(RoomService rooms, RoomDeckService swiping, 
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<RoomResultDto>> Result(string code, CancellationToken ct) =>
         this.ToActionResult(await results.GetResultAsync(code, ct));
+
+    [HttpPut("{code}/result/rejection")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult> Reject(string code, CancellationToken ct) =>
+        this.ToActionResult(await results.RejectAsync(code, ct));
+
+    [HttpDelete("{code}/result/rejection")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult> WithdrawRejection(string code, CancellationToken ct) =>
+        this.ToActionResult(await results.WithdrawRejectionAsync(code, ct));
+
+    [HttpPost("{code}/result/refresh")]
+    [ProducesResponseType<RoomResultDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RoomResultDto>> Refresh(string code, CancellationToken ct) =>
+        this.ToActionResult(await results.RefreshAsync(code, ct));
 
     [HttpPost("{code}/leave")]
     [IssueXsrfToken]

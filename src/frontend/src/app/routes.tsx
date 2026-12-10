@@ -4,15 +4,15 @@ import { NotFoundPage } from '@/app/pages/NotFoundPage'
 import { PrivacyPage } from '@/app/pages/PrivacyPage'
 import { TermsPage } from '@/app/pages/TermsPage'
 import { RouteErrorPage } from '@/app/pages/RouteErrorPage'
-import { ForgotPasswordPage, RequireUser, ResetPasswordPage, SignInPage } from '@/features/auth'
+import { ForgotPasswordPage, RequireUser, ResetPasswordPage, SignInPage, VerifyEmailPage } from '@/features/auth'
 import { DeckPage, DeckStartPage, DeckTopPage } from '@/features/deck'
-import { MoodPage } from '@/features/mood'
+import { MoodPage, MoodPicksPage } from '@/features/mood'
 import { BrowsePage } from '@/features/browse'
 import { CinemaPage } from '@/features/library'
 import { FilmPage } from '@/features/films'
 import { ImportPage } from '@/features/import'
 import { ProfilePage } from '@/features/profile'
-import { TastePage } from '@/features/taste'
+import { PickFilmsPage, TastePage } from '@/features/taste'
 import { TonightPage } from '@/features/tonight'
 import { RoomLayout, RoomPage, RoomResultPage, RoomsPage, RoomSwipePage } from '@/features/rooms'
 
@@ -35,7 +35,9 @@ export const routes: RouteObject[] = [
           { path: '/deck/:deckId', element: <DeckPage /> },
           { path: '/deck/:deckId/top', element: <DeckTopPage /> },
           { path: '/mood', element: <MoodPage /> },
+          { path: '/mood/:moodId', element: <MoodPicksPage /> },
           { path: '/taste', element: <TastePage /> },
+          { path: '/taste/pick', element: <PickFilmsPage /> },
           { path: '/cinema', element: <CinemaPage /> },
           { path: '/import', element: <ImportPage /> },
           { path: '/profile', element: <ProfilePage /> },
@@ -57,6 +59,7 @@ export const routes: RouteObject[] = [
       { path: '/sign-in', element: <SignInPage /> },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
       { path: '/reset-password', element: <ResetPasswordPage /> },
+      { path: '/verify-email', element: <VerifyEmailPage /> },
       // Reference slice: the one real page.
       { path: '/films/:tmdbId', element: <FilmPage /> },
       // Dev builds only: the import is dynamic, so production bundles don't contain the page at all.

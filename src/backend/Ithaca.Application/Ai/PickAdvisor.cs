@@ -8,9 +8,10 @@ using Microsoft.Extensions.Logging;
 namespace Ithaca.Application.Ai;
 
 /// <summary>
-/// The AI's advice on picks (BE-13): <c>rank-candidates</c> orders a solo deck's yeses with a reason each, and
-/// <c>explain-pick</c> gives a reason for each of a room's picks. A collaborator of <c>DeckService</c> and
-/// <c>RoomPickExplainer</c>, not a use-case service. Rules (docs/ai.md → AI picks):
+/// The AI's advice on picks (BE-13): <c>rank-candidates</c> orders a solo deck's yeses with a reason each,
+/// <c>explain-pick</c> gives a reason for each of a room's picks, and <c>mood-pick</c> chooses by-mood picks from the
+/// candidates we retrieved (ADR-0038). A collaborator of <c>DeckService</c>,
+/// <c>MoodPickService</c> and <c>RoomPickExplainer</c>, not a use-case service. Rules (docs/ai.md → AI picks):
 /// <list type="bullet">
 /// <item>The model sees Wikidata facts (<see cref="PickFacts"/>) and our own data only; films without facts aren't sent.</item>
 /// <item>Every returned <c>tmdbId</c> must be one we sent; others and repeats are dropped. Reasons are cleaned by
@@ -57,6 +58,23 @@ public sealed partial class PickAdvisor(IAppDbContext db, AiBudget llm, IPromptL
         };
         var output = await AskAsync<RankCandidatesOutput>(Prompts.RankCandidates, variables, input, ct);
         return output is null ? null : Validated(output.Ranked, input.Candidates.Select(c => c.TmdbId)).Take(limit).ToList();
+    }
+
+    /// <summary>
+    /// Up to <paramref name="limit"/> of the candidates that fit the person's mood, best first, each with its reason
+    /// (<c>mood-pick</c>, ADR-0038); null when the AI can't help.
+    /// </summary>
+    public async Task<IReadOnlyList<AdvisedPick>?> PickForMoodAsync(int limit, MoodPickInput input, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (input.Candidates.Count == 0)
+        {
+            return null;
+        }
+
+        var variables = new Dictionary<string, string>(StringComparer.Ordinal) { ["limit"] = limit.ToString(CultureInfo.InvariantCulture) };
+        var output = await AskAsync<MoodPickOutput>(Prompts.MoodPick, variables, input, ct);
+        return output is null ? null : Validated(output.Picks, input.Candidates.Select(c => c.TmdbId)).Take(limit).ToList();
     }
 
     /// <summary>A reason for each pick the model explained, by TMDB id; null when the AI can't help.</summary>

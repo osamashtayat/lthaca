@@ -61,12 +61,16 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 | 404 | `room.not_found` | no open or recent room with that code |
 | 409 | `auth.email_taken` | register with an email that has an account |
 | 400 | `auth.invalid_reset_token` | password reset with a token that is malformed, unknown, expired or already used, never saying which (§4) — BE-18a |
+| 400 | `auth.invalid_verification_token` | email verification with a token that is malformed, unknown, expired or mismatched, never saying which (§4) |
 | 409 | `deck.already_swiped` | a different `swipeId` for an item already swiped |
 | 409 | `room.already_voted` | a different `voteId` for an item this member already voted on |
 | 409 | `room.closed` | the room is closed (or finished) and takes no joins, votes or changes |
 | 409 | `room.full` | the room already has 8 members |
 | 409 | `room.invalid_state` | action not allowed in the room's current `status` (e.g. vote in the lobby, start twice) |
-| 409 | `room.no_result` | result requested before there is one |
+| 409 | `room.no_result` | result requested before there is one; "None of these" or a refresh on a room whose result isn't a taste blend (ADR-0036) |
+| 409 | `room.refresh_not_allowed` | the host asked for other films before at least half the present members said "None of these" (ADR-0036) — BE-28a |
+| 409 | `room.no_more_films` | a taste room's refresh found no film the room hasn't been shown (ADR-0036) — BE-28a |
+| 400 | `taste.too_many_excluded` | "Show me others" sent more than 200 distinct film ids in `exclude` (§12, ADR-0036) — BE-28a |
 | 413 | `request.too_large` | the request body is over the server's limit for that endpoint (the pipeline refuses it before any service runs; mapped in `ProblemDetailsExceptionHandler`) — BE-15a |
 | 400 | `profile.wrong_password` | password change or account deletion with a wrong current password, also while locked out (§14) — BE-16a |
 | 404 | `import.not_found` | no such import **for this user** (another user's import is also 404) — BE-15a |
@@ -78,6 +82,8 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 | 422 | `deck.no_yeses` | top 3 requested before any right swipe |
 | 422 | `taste.not_ready` | a deck (or, for its host, a room) by taste without enough history (§12) — BE-14a |
 | 422 | `mood.unclear` | mood text isn't a mood (unclear or off-topic) and no chips were tapped; nothing created (ADR-0022) |
+| 404 | `mood.not_found` | no mood-picks session with that id belongs to the caller (§15) — BE-29a |
+| 409 | `mood.refine_limit` | the mood-picks session already has its last turn (§15, ADR-0038) — BE-29a |
 | 422 | `mood.text_unavailable` | we couldn't read the mood text right now (the AI failed or the daily AI budget is spent) and no chips were tapped; nothing created. The screens say "mood text isn't available right now, pick a few moods instead" — BE-19 |
 | 429 | `rate.limited` | too many requests of this kind from one person (or, without a session, one IP address); the response has a `Retry-After` header in whole seconds — BE-19 (§2 as built below) |
 | 422 / 502 / 503 | `ai.refused` / `ai.invalid_output` / `ai.unavailable` | an AI call failed — exist (docs/ai.md); since BE-19 no endpoint returns them (mood text falls back, picks lose their reasons), only the catalog sync |
@@ -89,21 +95,37 @@ ProblemDetails as usual plus `Retry-After: <seconds>` (time left in the window, 
 by client IP always (a guest cookie is cheap to drop or renew, so it buys no new count); the other policies count per
 signed-in user or guest (their session's id), or by IP without a session. Since accounts and guests are only made
 through those IP-limited calls, both per-person and per-IP limits hold. `X-Forwarded-For` is read only from a trusted
-proxy (`RateLimits:TrustedProxyNetworks`, private ranges by default; behind Cloudflare: issue #74, OPS-07). A window opens with a person's first request and holds the
+proxy (`RateLimits:TrustedProxyNetworks`, private ranges by default); in production, behind Cloudflare, only from our
+Worker, which proves itself with a shared secret (`RateLimits:EdgeProxyKey`, BE-24). A window opens with a person's first request and holds the
 limit until it ends; refused requests don't count, every other answer does (also a 4xx). Defaults (`RateLimits` in
 `appsettings.json`):
 
 | Policy | Endpoints | Default |
 |---|---|---|
-| `auth` | `POST /api/auth/register`, `sign-in`, `forgot-password`, `reset-password` | 20 per 15 min |
+| `auth` | `POST /api/auth/register`, `sign-in`, `forgot-password`, `reset-password`, `PUT /api/profile/password`, `DELETE /api/profile` | 20 per 15 min |
 | `room-join` | `POST /api/rooms/{code}/join` | 20 per 10 min |
 | `deck-create` | `POST /api/decks` (any source; its mood AI call included) | 30 per hour |
 | `import-create` | `POST /api/imports` (ADR-0024) | 5 per day |
-| `ai` | `PUT /api/rooms/{code}/mood`, `GET /api/decks/{deckId}/top`, `GET /api/rooms/{code}/result` | 60 per 10 min |
+| `ai` | `PUT /api/rooms/{code}/mood`, `GET /api/decks/{deckId}/top`, `GET /api/rooms/{code}/result`, `POST /api/moods`, `POST /api/moods/{moodId}/refine` (§15) | 60 per 10 min |
 
 **As built (BE-17):** every endpoint is live, so the stub code (501 `server.not_implemented`), `ContractStub` and
 `[ContractStub]` are deleted. A later contract-first task that needs stubs again (ADR-0021) re-adds them with its first
 stub and lists the code here.
+
+**As built (BE-25a, BE-25):** BE-25a brought the stubs back for `GET /api/taste/recommendations` and
+`POST /api/taste/dismissals` (§12); BE-25 built both and deleted the plumbing again as BE-17 did, so no endpoint answers
+501. A later contract-first task that needs stubs re-adds them.
+
+**As built (BE-28a):** the stub plumbing is back for the refresh (ADR-0036): `PUT` / `DELETE …/result/rejection`,
+`POST …/result/refresh` (§6) and `GET /api/taste/recommendations` with a non-empty `exclude` (§12) answer 501
+`server.not_implemented`.
+
+**As built (BE-28):** all three rows and `exclude` are live. BE-14b's film picker rows (§12) were the last stubs; **BE-14c** built them and deleted the 501 stub plumbing again, so no endpoint answers 501.
+
+**As built (BE-29a):** the stub plumbing is back for mood picks (ADR-0038): `POST /api/moods`, `GET /api/moods/{moodId}`
+and `POST /api/moods/{moodId}/refine` (§15) answer 501 `server.not_implemented`; the refine body is validated already.
+
+**As built (BE-29):** all three rows are live and the stub plumbing is deleted again, so no endpoint answers 501.
 
 ## 3. Shared shapes
 
@@ -153,12 +175,14 @@ sign-in, sign-out, room join, and a guest's room leave) re-issues it.
 | `POST /api/auth/sign-out` | user or guest | — | 204 (cookie cleared) | — |
 | `POST /api/auth/forgot-password` | anon | `ForgotPasswordRequest` | 204, always | 400 `validation` |
 | `POST /api/auth/reset-password` | anon | `ResetPasswordRequest` | 200 `CurrentUserDto`, signed in, new `XSRF-TOKEN` | 400 `validation` / `auth.invalid_reset_token` |
+| `POST /api/auth/verify-email` | anon | `VerifyEmailRequest` | 204 (email marked verified; idempotent) | 400 `validation` / `auth.invalid_verification_token` |
+| `POST /api/auth/resend-verification` | user | — | 204 (sends link if unverified; idempotent) | 401 `auth.unauthenticated` |
 
 ```ts
-type RegisterRequest = { email: string; password: string; displayName: string }  // password 8–128; name 1–40
+type RegisterRequest = { email: string; password: string; displayName: string }  // password: 8–128, upper, lower, digit, special (ADR-0037); name 1–40
 type SignInRequest   = { email: string; password: string }
 type ForgotPasswordRequest = { email: string }                     // a valid email, ≤ 256
-type ResetPasswordRequest  = { token: string; newPassword: string } // token ≤ 1024, opaque; new password 8–128
+type ResetPasswordRequest  = { token: string; newPassword: string } // token ≤ 1024, opaque; new password: 8–128, upper, lower, digit, special (ADR-0037)
 type CurrentUserDto  = {
   kind: "user" | "guest"; id: string; displayName: string;
   email: string | null;      // users only
@@ -196,7 +220,7 @@ code and 501 stubs; BE-18 the logic (`PasswordResetService` in `Application/User
 - **The token** is opaque to the client: send it back exactly as it came in the link (URL-decoded). It is valid for
   **1 hour** and **one use**. Any password change (a reset, or §14's change) also invalidates every outstanding link.
 - **Reset:** input validation first (400 `validation`), then the token; a bad token is 400 `auth.invalid_reset_token`
-  with nothing changed. On success the new password is set (length is the only rule, as at registration), a sign-in
+  with nothing changed. On success the new password is set (complexity rules as at registration, ADR-0037), a sign-in
   **lockout is lifted** and the failure count cleared, every other session of the user ends (security stamp, ADR-0027),
   and the caller is **signed in** as that user: 200 `CurrentUserDto`, a session cookie and a new `XSRF-TOKEN`, as after
   sign-in. A guest caller is upgraded exactly as at sign-in (ADR-0012).
@@ -217,8 +241,9 @@ re-issues `XSRF-TOKEN` on every answer it gives; forgot-password changes nobody 
 
 ## 5. Solo deck and swipes (incl. by mood)
 
-A solo deck belongs to one user. "Just swipe" starts with a varied **sampler** and adapts; "By mood" starts from a
-`MoodQuery`. Cards are `DeckItem`s at increasing positions; the client asks for more as it nears the end.
+A solo deck belongs to one user. "Just swipe" starts with a varied **sampler** and adapts; a deck by mood starts from a
+`MoodQuery`. **Since ADR-0038 the solo By mood screen uses §15 (3 picks) instead**; `source: "mood"` stays for existing
+links and is removed in a later task. Cards are `DeckItem`s at increasing positions; the client asks for more as it nears the end.
 
 | Method & path | Access | Body | Success | Errors |
 |---|---|---|---|---|
@@ -306,7 +331,7 @@ Rules (server-side; the UI never decides them):
 
 A host (signed-in user) creates a room; friends open the link (`/rooms/{code}`), see a preview, and join as guests or
 users. Mood rooms have a mood step in the lobby. The host starts; everyone swipes the shared deck; the server decides
-match or best compromise. Codes look like `POP-428` (3 letters, dash, 3 digits), case-insensitive.
+match or best compromise. A taste room doesn't swipe: its start decides at once (`kind: "blend"`, ADR-0035, §12). Codes look like `POP-428` (3 letters, dash, 3 digits), case-insensitive.
 
 | Method & path | Access | Body | Success | Errors |
 |---|---|---|---|---|
@@ -315,12 +340,16 @@ match or best compromise. Codes look like `POP-428` (3 letters, dash, 3 digits),
 | `POST /api/rooms/{code}/join` | anon | `JoinRoomRequest` | 200 `RoomDto` (+ guest cookie when anonymous) | 400, 404, 409 `room.closed` / `room.full`, 429 `rate.limited` |
 | `GET /api/rooms/{code}` | member | — | 200 `RoomDto` | 401, 403 `room.not_member`, 404 |
 | `PUT /api/rooms/{code}/mood` | member | `SetRoomMoodRequest` | 200 `RoomMoodDto` (now ready) | 400, 401, 403, 404, 409 `room.invalid_state`, 422 `mood.unclear` / `mood.text_unavailable`, 429 `rate.limited` |
-| `POST /api/rooms/{code}/start` | host | — | 200 `RoomDto` (`status: "swiping"`) | 401, 403 `room.not_host`, 404, 409 `room.invalid_state` |
+| `POST /api/rooms/{code}/start` | host | — | 200 `RoomDto` (`status: "swiping"`; a taste room: `"result"`) | 401, 403 `room.not_host`, 404, 409 `room.invalid_state` |
 | `GET /api/rooms/{code}/deck?fromPosition=0` | member | — | 200 `DeckItemDto[]` (`swipe` = my vote) | 401, 403, 404, 409 `room.invalid_state` (lobby) |
 | `POST /api/rooms/{code}/votes` | member | `CastVoteRequest` | 204 | 400, 401, 403, 404 / `deck.item_not_found`, 409 `room.already_voted` / `room.invalid_state` / `room.closed` |
 | `GET /api/rooms/{code}/progress` | member | — | 200 `RoomProgressDto` | 401, 403, 404 |
 | `POST /api/rooms/{code}/finish` | host | — | 200 `RoomResultDto` (compromise if no match yet) | 401, 403 `room.not_host`, 404, 409 `room.invalid_state` |
+| `POST /api/rooms/{code}/extend` | host | — | 200 `RoomDto` (`status: "swiping"`, 15 more cards; ADR-0034) | 401, 403 `room.not_host`, 404, 409 `room.invalid_state` / `room.deck_full` / `room.closed` |
 | `GET /api/rooms/{code}/result` | member | — | 200 `RoomResultDto` | 401, 403, 404, 409 `room.no_result`, 429 `rate.limited` |
+| `PUT /api/rooms/{code}/result/rejection` | member | — | 204 ("None of these", idempotent; ADR-0036) | 401, 403, 404, 409 `room.closed` / `room.no_result` |
+| `DELETE /api/rooms/{code}/result/rejection` | member | — | 204 (taken back, idempotent) | 401, 403, 404, 409 `room.closed` / `room.no_result` |
+| `POST /api/rooms/{code}/result/refresh` | host | — | 200 `RoomResultDto` (the new round) | 401, 403 `room.not_host`, 404, 409 `room.closed` / `room.no_result` / `room.refresh_not_allowed` / `room.no_more_films` |
 | `POST /api/rooms/{code}/leave` | member | — | 204 | 401, 403, 404 |
 | `POST /api/rooms/{code}/close` | host | — | 204 | 401, 403 `room.not_host`, 404 |
 
@@ -336,16 +365,23 @@ type CastVoteRequest   = { voteId: string; deckItemId: string; direction: SwipeD
 type RoomMemberDto = { id: string; displayName: string; kind: "user" | "guest"; isHost: boolean; isReady: boolean; joinedAt: string }
 type RoomDto = {
   id: string; code: string; name: string; mode: RoomMode; status: RoomStatus; startsAt: string | null; createdAt: string;
-  deckSize: number;                 // "12 films to swipe"; grows when the deck is extended
+  deckSize: number;                 // "15 films to swipe"; 30 after the host extends (ADR-0034)
   maxMembers: number;               // 8 ("ADMIT 2–8")
   me: RoomMemberDto; members: RoomMemberDto[];
 }
 type RoomPreviewDto = { code: string; name: string; hostDisplayName: string; mode: RoomMode; status: RoomStatus; memberCount: number; maxMembers: number }
 type RoomProgressDto = { status: RoomStatus; deckSize: number; members: { memberId: string; votedCount: number }[] }
 type RoomResultDto = {
-  kind: "match" | "compromise";
-  picks: RoomPickDto[];             // match: exactly 1; compromise: up to 3, best first
+  kind: "match" | "compromise" | "blend";
+  picks: RoomPickDto[];             // match: exactly 1; compromise: up to 3 deck picks, or the best one + up to 2 recommended;
+                                    // blend (a taste room, ADR-0035): up to 3 recommended
   memberCount: number; decidedAt: string;
+  canExtend: boolean;               // the host may deal 15 more (a compromise, not closed, deck under 30; ADR-0034); blend: false
+  // Refresh (ADR-0036), blend only; every other kind: round 1, rejectCount 0, canRefresh false, meRejected false.
+  round: number;                    // 1, plus one per host refresh
+  rejectCount: number;              // present members who said "None of these" this round (never who)
+  canRefresh: boolean;              // the host may ask for other films now (rejectCount * 2 >= present members, not closed)
+  meRejected: boolean;              // the caller said "None of these" this round
 }
 type RoomPickDto = {
   rank: number; film: FilmSummaryDto;
@@ -353,12 +389,16 @@ type RoomPickDto = {
   yes: string[];    // memberIds who swiped right
   seen: string[];   // memberIds who swiped up ("Omar passed — he's seen it")
   reason: string | null;   // the AI's one-liner about this pick (BE-13), null when none; never names who said no
+  source: "deck" | "recommended";   // recommended: outside the deck, like the films said yes to; no votes (0, [], []) (ADR-0034)
+  match: number | null;      // blend only: 1–99, closeness to the room's pooled taste (as solo §12); else null
+  because: FilmSummaryDto[]; // blend only: 1–2 pooled films nearest to it ("Because the group loved …"), never whose; else []
 }                   // who said no is never revealed, only how many (A7)
 ```
 Rules (all in services; see docs/realtime.md for when each event is published):
 - **Join** is idempotent (already a member → 200). Late arrivals may join while `swiping` ("Late arrivals can still hop in").
   Joining publishes `memberJoined`; leave publishes `memberLeft`; close publishes `roomClosed`.
-  `PUT …/mood` publishes `memberReady`; `POST …/start` publishes `roomStarted` (both land with BE-11).
+  `PUT …/mood` publishes `memberReady`; `POST …/start` publishes `roomStarted` (both land with BE-11); in a taste room
+  it publishes `roomMatched` instead (BE-26).
 - **Ready:** in `mood` rooms a member is ready after `PUT …/mood`; in `justSwipe` rooms every member is ready. The host
   may start with members not ready ("2 OF 3 READY"). In `taste` rooms: §12 (ADR-0029).
 - **Hard nos** are private to the member ("the group never sees these") and a film matching any member's hard no never
@@ -368,9 +408,9 @@ Rules (all in services; see docs/realtime.md for when each event is published):
 - **Match:** every current member voted `right` on the same item → `status: "result"`, `kind: "match"`, `roomMatched`.
 - **Best compromise:** when every member has voted on every item without a match, or the host calls `finish`: rank by
   `right` votes (ties: fewer `left`, then TMDB popularity) → `kind: "compromise"`, `roomMatched` with the #1 film.
-- **Deck extension** ("Just swipe together", "Swipe 6 more"): the server adds a batch when members near the end and
-  publishes `deckExtended`. ⚠ Open (A6): the "Swipe 6 more" and "Tiebreak" buttons on the close-call board are not in
-  the first wave.
+- **Deck extension** (ADR-0034, BE-27): a round is 15 cards dealt at start; after a close call the host may extend
+  once to 30 (`POST …/extend`, `deckExtended`). "Tiebreak" (A6) is still not built.
+- **Refresh** (ADR-0036, BE-28): taste rooms only, below.
 - **Result visibility (A7, decided):** for the picked films only, the result names who said yes
   and who has seen it, and gives just the **number** of noes, never who said no. Hard nos and mood answers are never
   shown. Nobody's "no" can be singled out, while the reason a film lost ("one of you has seen it") stays visible.
@@ -413,7 +453,7 @@ Rules (all in services; see docs/realtime.md for when each event is published):
   `sadEndings` = TMDB War or Wikidata "tragedy"; `subtitles` = a recorded original language other than `en` (films with
   none pass). Every present member's hard nos apply to every batch.
 - **Start** (host, `lobby` only; a second or concurrent start is 409 `room.invalid_state`): one shared deck per room,
-  first batch of 10. Moods combine (owner: "union, strictest runtime"): any genre a ready member asked for, minus genres a
+  its whole first round of 15 (BE-27; was a first batch of 10). Moods combine (owner: "union, strictest runtime"): any genre a ready member asked for, minus genres a
   member ruled out unless another asked for them; the shortest runtime limit; years/language only when every mood set
   one. Members who skipped the mood step don't count; no moods → the sampler. When the moods leave too few films the
   batch is topped up by the sampler, hard nos still excluded. Members need not be ready.
@@ -423,11 +463,10 @@ Rules (all in services; see docs/realtime.md for when each event is published):
   member and card → 204 even after swiping ended; otherwise 409 `room.already_voted`), then 409 `room.closed` /
   `room.invalid_state` unless `swiping`, then 404 `deck.item_not_found`, then 409 `room.already_voted`. A vote never
   touches the library (A5: no).
-- **Extension** (owner: cap 30): when a voter has 3 or fewer cards left, the next batch of 10 is dealt (same filters),
-  up to 30 cards; `deckExtended` carries the first new position. A room deck at 30 doesn't grow; ending a room is BE-12.
+- **Extension:** superseded by BE-27 (below): votes no longer deal cards.
 - **Progress:** present members, host first, with how many cards each voted on; `deckSize` 0 in the lobby.
 - **Races:** rooms carry an optimistic concurrency token (Postgres `xmin`), so a start racing a close or the last member
-  leaving can't reopen the room: the close wins and the start answers 409 `room.invalid_state`. Taste rooms: §12 (BE-14).
+  leaving can't reopen the room: the close wins and the start answers 409 `room.invalid_state`. Taste rooms: §12 (BE-26).
 - **Mood retention** (owner, issue #51): a room mood keeps no free text (only chips, runtime and the filters derived
   from it, plus `textIgnored`) and belongs to its member: deleting the member, guest or room deletes it.
 
@@ -449,13 +488,68 @@ Rules (all in services; see docs/realtime.md for when each event is published):
 - `yes` lists members in the order they voted. Hard nos can't reach the result because they never reach the deck (they
   are set in the lobby, before the deck is dealt), so the result doesn't filter them again.
 
+**As built (BE-27, ADR-0034):** rounds of 15, recommendations on a close call, extend to 30.
+- **Round:** `start` deals all 15 cards (`roomStarted` carries 15); votes never deal more, so `deckSize` is fixed per round.
+- **Close call:** when the compromise has at least one pick, the server looks for films **outside the deck** nearest to
+  the yes-weighted centroid of the cards said yes to (stored Voyage vectors of the model most of them use; pgvector
+  cosine). Same limits as the deck (moods, runtime, every present member's hard nos), never a film a present user has
+  seen. With any found, the result is the best compromise card (`source: "deck"`, rank 1) then up to 2 of them
+  (`source: "recommended"`, ranks 2–3, `yesCount`/`noCount` 0, `yes`/`seen` empty); with none, the compromise as before.
+  Nobody said yes → no picks. A match never gets recommendations. Stored on the room with the result.
+- **Extend** (host): only a `result` room whose result is a compromise; it goes back to `swiping`, the result (and its
+  reasons) cleared, and 15 more cards are dealt (positions 16–30; same limits); `deckExtended { fromPosition: 16,
+  deckSize: 30 }`. Earlier votes still count; the room is decided again by the same rules (a second `roomMatched`).
+  Check order after the host check: 409 `room.closed`, then `room.deck_full` (a compromise with 30 cards), then
+  `room.invalid_state` (swiping, lobby or a match). `GET …/result` is 409 `room.no_result` until decided again.
+- `RoomResultDto.canExtend` is the server's answer (a compromise, the room not closed, fewer than 30 cards); the client
+  shows the button to the host only (`me.isHost`).
+
+**As built (BE-26, ADR-0035):** taste rooms start straight to a blend result.
+- **Start** (host, `lobby` only, else 409 `room.invalid_state`): no deck is dealt and there is no `roomStarted`. The
+  room becomes `result` with `kind: "blend"` and `roomMatched` (the #1 film, `tmdbId: null` when there are no picks) is
+  published after the commit, exactly once (the room's concurrency token: a racing start or close → 409
+  `room.invalid_state`). The 200 answers the `RoomDto` (`status: "result"`, `deckSize: 0`).
+- **Picks:** up to 3, best first, all `source: "recommended"` with `yesCount`/`noCount` 0, `yes`/`seen` empty, `reason`
+  null (no AI call), `match` and `because` set (§12 as built: BE-26). `memberCount` and the members are frozen at the
+  start. Nobody's taste counts (no ready user present, or their films have no vectors yet) → no picks. A film gone from
+  the catalog is skipped on read (ADR-0019), never a 500.
+- `finish` on a blend room returns the stored result again (200); `extend` answers 409 `room.invalid_state`
+  (`canExtend` is false); `deck` answers `[]`; `votes` answer 409 `room.invalid_state`.
+- Mood and Just swipe rooms, other picks: `match: null`, `because: []`.
+
+**Contract (BE-28a, ADR-0036; built by BE-28):** "None of these" and the host's refresh, taste rooms only.
+- **Who counts:** the members present now (not the frozen `memberCount`), guests included; a member who leaves stops
+  counting, both as a rejecter and in the room's size. The client shows "N of M" with `rejectCount` and the room's
+  present members (`RoomDto.members`).
+- **Rejection** (`PUT` / `DELETE …/result/rejection`, any member): adds or takes back the caller's "None of these" for
+  the current round; both idempotent (204 again). Check order after membership: 409 `room.closed` once closed, then
+  409 `room.no_result` unless the result is `kind: "blend"` (also a mood or Just swipe room's result). A change publishes
+  `resultRejected { roomId, rejectCount, memberCount }` after its commit; a repeat publishes nothing. A member who had
+  said it and leaves publishes it too (after `memberLeft`).
+- **Threshold:** `canRefresh` is true when the result is a blend, the room isn't closed and `rejectCount * 2 >=
+  present members` (one home: `RoomResultRules.CanRefresh`). The server enforces it; the button only mirrors it, for
+  the host only (`me.isHost`).
+- **Refresh** (`POST …/result/refresh`, host): 3 new films from the same pooled taste (as start, §12 as built: BE-26),
+  never a film the room has been shown in any round. The result is replaced: `round` + 1, rejections cleared,
+  `memberCount` and `decidedAt` taken anew; `roomMatched` (the new #1) after the commit. Check order after the host
+  check: 409 `room.closed`, `room.no_result` (not a blend), `room.refresh_not_allowed` (below the threshold),
+  `room.no_more_films` (nothing left; the result stays). Answers the new `RoomResultDto`.
+- Just swipe and mood rooms don't refresh: a close call has extend (ADR-0034).
+
+**As built (BE-28):** a rejection is a `room_result_rejections` row (room, member, round), deleted with the member or
+the room, removed when the member leaves and when a refresh starts the next round. `rooms.result_round` and
+`rooms.result_shown_films` (every blend film of every round) hold the rest. The refresh is BE-26's blend again with the
+shown films excluded; it carries the room's concurrency token, so a refresh racing another refresh or a close answers
+409 with what the winner left (`room.refresh_not_allowed` or `room.closed`). Known gap (ADR-0036): a rejection sent as
+the host refreshes counts towards the new round.
+
 **As built (BE-13):** AI reasons on picks (owner's decisions of 2026-11-16; docs/ai.md → AI picks).
 - **Solo top 3:** our own order of the right swipes as before; the best 20 that have Wikidata facts go to
   `rank-candidates.v2` with the user's own signals (the deck's mood genres, keywords and runtime; Wikidata genres of films
   they loved or swiped away). Its top 3 come first with their reasons; ids we didn't send and repeats are dropped; the
   rest fill up in our order with `reason: null`. Ranked on every `GET …/top` (nothing stored), so a new swipe can change it.
 - **Room result:** the picks and their order stay exactly as §6 decides (votes, then popularity); the AI only adds
-  `reason` (`explain-pick.v2`, given each pick's Wikidata facts and its yes / no / seen **counts**, never who voted what,
+  `reason` (`explain-pick.v3` since BE-27, given each pick's source, Wikidata facts and its yes / no / seen **counts**, never who voted what,
   anyone's mood or hard nos). Written on the first read of `GET …/result` and stored on the room, so every member sees
   the same reasons; `finish` returns the stored reasons, or `null` before that first read; picks without facts get `null`.
 - **Failures:** provider down, refusal, invalid reply or a 20 s timeout → the same picks with `reason: null` and a 200,
@@ -569,7 +663,7 @@ The stubs follow this file exactly. Names the shapes above leave implicit, now f
 | A3 | Can anonymous visitors use solo "Just swipe"? | **Decided: no.** Solo needs a signed-in user |
 | A4 | Routes for deck and top 3 | **Decided:** `/deck/:deckId` and `/deck/:deckId/top`; `/mood` is the picker |
 | A5 | Can a room vote be changed? Does `seenVerdict` in a room update the library? | No and no |
-| A6 | "Swipe 6 more" / "Tiebreak" on the close-call board | Not first wave |
+| A6 | "Swipe 6 more" / "Tiebreak" on the close-call board | "Swipe 15 more": built as the host's extend (ADR-0034, BE-27); tiebreak not first wave |
 | A7 | Reveal each member's votes on the result screen? | **Decided:** name yes and seen, count noes only; picks only |
 | A8 | Rating implies seen? Liked vs rating? | **Decided:** rating ⇒ seen; liked is a separate flag |
 | A9 | "Watching" shelf and "Keep watching · 42 min left" | **Decided: dropped.** No Watching state, shelf or Tonight row |
@@ -596,6 +690,8 @@ screen; ready → the board). People without enough history can also **pick 10�
 | `POST /api/decks` with `source: "taste"` (§5) | user | `CreateDeckRequest`, `mood: null` | 201 `DeckDto` | 400, 401, 422 `taste.not_ready` |
 | `POST /api/rooms` with `mode: "taste"` (§6) | user (the host) | `CreateRoomRequest` | 201 `RoomDto` | 400, 401, 422 `taste.not_ready` |
 | `POST /api/taste/picks` | user | `TastePicksRequest` | 200 `TasteDto` (updated) | 400, 401, 404 `film.not_found` |
+| `GET /api/taste/recommendations?limit=20&exclude=550,680` | user | — | 200 `TasteRecommendationsDto` | 400 `validation` / `taste.too_many_excluded`, 401, 422 `taste.not_ready` |
+| `POST /api/taste/dismissals` | user | `DismissRecommendationRequest` | 204 (idempotent) | 400, 401, 404 `film.not_found` |
 | `PUT /api/rooms/{code}/taste` | member | `TastePicksRequest` | 200 `RoomMemberDto` (the caller, now ready) | 400, 401, 403 `room.not_member`, 404 `room.not_found` / `film.not_found`, 409 `room.invalid_state` / `room.closed` |
 
 ```ts
@@ -609,6 +705,16 @@ type TasteDto = {
 }
 type TasteGenreDto = { genre: string; percent: number }   // a catalog genre (as in FilmDto.genres); 1–100
 type TastePicksRequest = { tmdbIds: number[] }   // 10–20 distinct films from our catalog (ADR-0029)
+
+// ADR-0033: By taste recommends instead of dealing a deck.
+type TasteRecommendationsDto = { items: TasteRecommendationDto[] }   // best first; [] when no loved film has a vector yet
+type TasteRecommendationDto = {
+  film: FilmDto;
+  match: number;              // 1–99: closeness to the caller's taste, scaled across the films considered
+  because: FilmSummaryDto[];  // 1–2 films the caller loved or rated high nearest to this one ("Because you loved …")
+  onWatchlist: boolean;       // for the card's watchlist button
+}
+type DismissRecommendationRequest = { tmdbId: number }   // "Not for me"
 ```
 Rules (BE-14 built the first three rows; until then they answered 501, a code BE-17 removed, §2. The picker rows and
 the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stubs, BE-14c builds them):
@@ -621,8 +727,8 @@ the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stu
   the user has seen. Not ready → 422 `taste.not_ready`, nothing created. `mood` must be null (400 `errors.mood`).
 - **Group taste** ("Blend your histories", ADR-0029): the host must be ready (else 422 `taste.not_ready`, no room). In
   a taste room `RoomMemberDto.isReady` means "the server has enough taste for this member": a user who meets A16, or a
-  guest who picked films in this room. The host may start with members not ready; their taste isn't in the blend. The
-  shared deck blends present members' taste; a film any member has seen is skipped (users' libraries; guests: unknown).
+  guest who picked films in this room. The host may start with members not ready; their taste isn't in the blend.
+  Taste rooms don't swipe (ADR-0035, below).
 - **Film picker** (ADR-0029): the screen searches and browses our catalog with `GET /api/films?search=…` (§9, open to
   guests) and submits 10–20 `tmdbIds`.
   - `POST /api/taste/picks` (solo, users): marks each film `liked` in My Cinema, creating the row if needed; it only
@@ -634,9 +740,41 @@ the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stu
   - Fewer than 10, more than 20 or repeated ids → 400 `validation` (`errors.tmdbIds`); an id not in our catalog → 404
     `film.not_found`, nothing saved.
   - **Guest upgrade:** a guest's picks become likes in the user's library when they register or sign in (§4).
+- **Recommendations** (ADR-0033): the `limit` (1–50, default 20; else 400 `errors.limit`) films nearest to the caller's
+  `TasteProfile`, best first, never one they have seen, liked, rated or dismissed. `because` is 1–2 of the films behind
+  the profile with a positive weight, nearest to the recommended film. Only stored film vectors are compared: no AI call,
+  no rate limit beyond the global one. Not ready → 422 `taste.not_ready`. Actions on a card: watchlist and seen / loved
+  through §7, "Not for me" through `POST /api/taste/dismissals`.
+- **Show me others** (ADR-0036): `exclude` is optional, TMDB ids separated by commas, skipped for **this request only**
+  (nothing stored, the profile untouched). At most 200 distinct ids (repeats count once), else 400
+  `taste.too_many_excluded`; anything but positive whole numbers → 400 `validation` (`errors.exclude`). The screen keeps
+  the ids it showed during the visit. When the exclusions leave nothing: 200 with `items: []`. "Not for me" (below) stays
+  the permanent action. As built (BE-28): the ids are an extra filter on the films the finder searches (the same nearest-200
+pool and ranking), so the next films simply move up.
+- **Dismissals:** the film is never recommended again and counts as a mild "less like this" in the profile; repeating it
+  is a 204; an id not in our catalog → 404 `film.not_found`. Deleted with the account.
+- **The solo taste deck** (`POST /api/decks` with `source: "taste"`) is **deprecated** (ADR-0033): it still works, the UI
+  no longer starts it; a later task removes it once nothing uses it (§10.3).
+- **Taste rooms** (ADR-0035) go straight to a result when the host starts: every present ready member's films pooled
+  into one taste and recommended like solo, the top 3 as a `kind: "blend"` result (§6) with `match` and `because`;
+  never a film a present user has seen, liked, rated or dismissed, nor one any present member's hard nos rule out;
+  `because` never says whose film it is.
 - Check order once built: input validation (400: `mood` with a taste deck, a blank room name) before readiness (422).
 - The board's "Because you loved …" lines under the first cards are not in this contract (no field yet); the first
   cards are simply the deck's first items.
+
+**As built (BE-25):** both recommendation rows are live (BE-25a added them as stubs). The pool is the 200 nearest
+available films of the profile's model with at least `Taste:MinVoteCount` TMDB votes (default 200), minus the exclusions
+above; they are ranked by closeness plus a small rating prior, then diversified (MMR) so the list isn't one franchise.
+`match` scales that score across the 200 (the best is 99); `items` is `[]` when no film behind the profile has a vector.
+A dismissal is one `taste_dismissals` row per user and film (a repeat, even at the same moment, is a 204), weighs −0.5
+in the profile (a 5-star rating or a like weighs +1, docs/ai.md) and is deleted with the account.
+
+**As built (BE-14c, ADR-0029):** both film-picker rows are live and the 501 stub plumbing is removed.
+- `POST /api/taste/picks` (user-only): validates 10–20 distinct positive catalog `tmdbIds` (else 400 `errors.tmdbIds`; any unknown id → 404 `film.not_found`, nothing saved), marks each film `liked` in My Cinema without touching `seen`, `onWatchlist` or ratings, and returns the updated `TasteDto`.
+- `PUT /api/rooms/{code}/taste` (any present member of a taste room while `lobby` or `swiping`; non-taste → 409 `room.invalid_state`, finished/closed → 409 `room.closed`): same validation and catalog check; routes a user's picks to My Cinema likes and stores a guest's on `room_members.taste_pick_film_ids` (replacing earlier picks); publishes `memberReady` once when the member transitions from not ready to ready; returns the caller's updated `RoomMemberDto`.
+- **Taste-room readiness:** `RoomMemberDto.isReady` in taste rooms is `true` for users meeting A16 and for guests with picks in that room.
+- **Guest picks in blend & upgrade:** `RoomDealer.BlendAsync` pools present guests' picks (+1 each, same weight as liked films) into `TasteProfileReader.PooledTasteAsync` and excludes guest-picked films from the blend candidates. `GuestUpgrade` turns a guest's picks into My Cinema likes in both branches (transferred or ended membership) and clears them from the membership row.
 
 **As built (BE-14):** the first three rows are live (the picker rows are BE-14b and BE-14c).
 - **Signals and counts:** `signalCount` = library rows liked (a seen + "loved it" swipe sets liked) or rated ≥ 3.5;
@@ -654,10 +792,18 @@ the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stu
   candidate's closeness to the profile (cosine, scaled 0–1 across the candidates; ×1.5) to its fit. Films without a vector
   of the profile's model get no closeness. A ready user whose films have no vectors yet gets a plain "Just swipe" order.
 - **Group taste:** everyone is ready in the lobby (as in `justSwipe` rooms; BE-14c changes this to the readiness above).
-  At start and at each extension the deck leans towards the blend of the present users' profiles (each member counts
-  the same; members without a profile, guests included, add nothing) and skips every film a present user has seen.
-  Hard nos still apply (there is no lobby step to set them in a taste room). The host's readiness is checked only at
-  creation.
+  The host's readiness is checked only at creation. The taste-room deck BE-14 built is gone (BE-26 below).
+
+**As built (BE-26, ADR-0035):** a taste room's start (§6 as built: BE-26).
+- **Pool:** the present members who are users and meet A16 (`TasteProfileReader.IsReady`); guests and users not ready
+  add nothing until BE-14c stores guests' picks. Each user's films are read as solo (BE-25 as built: liked and rated
+  library rows, at most 200, plus dismissals, same weights); all of them build **one** `TasteProfile` as if one user's, a film
+  two members share counting with both weights. One model: the one most of the pooled films use.
+- **Films:** the solo path (BE-25 as built: the 200 nearest available films with ≥ `Taste:MinVoteCount` votes, rating
+  prior, MMR), restricted by every present member's hard nos and minus every film a present user has seen, liked,
+  rated or dismissed; the best 3. `match` is scaled across that pool as solo; `because` is 1–2 pooled films with a
+  positive weight nearest to the pick.
+- No ready user, or no pooled film with a vector → `picks: []` (still a result, `roomMatched` with `tmdbId: null`).
 
 ## 13. Import (Letterboxd)
 
@@ -796,7 +942,7 @@ changing the password, and deleting the account. BE-16a adds the DTOs, the code 
 ```ts
 type ProfileDto           = { id: string; displayName: string; email: string; createdAt: string }  // "since Nov 2026"
 type UpdateProfileRequest = { displayName: string }                           // trimmed, 1–40, as at registration
-type ChangePasswordRequest = { currentPassword: string; newPassword: string } // new: 8–128, length only (ADR-0023)
+type ChangePasswordRequest = { currentPassword: string; newPassword: string } // new: 8–128, upper, lower, digit, special (ADR-0037)
 type DeleteAccountRequest  = { password: string }                             // the current password
 ```
 
@@ -810,7 +956,7 @@ type DeleteAccountRequest  = { password: string }                             //
   A wrong password counts toward the sign-in lockout (5 failures, 15 minutes, §4), and while locked out the answer is
   the same `profile.wrong_password` (it never reveals the lockout). Check order: input validation (400 `validation`)
   first, then the password.
-- **Password change:** the new password may equal the old one (length is the only rule). The security stamp changes:
+- **Password change:** the new password may equal the old one (must meet complexity rules, ADR-0037). The security stamp changes:
   the caller's session stays signed in (re-issued cookie), every other session of that user ends. Use the new
   `XSRF-TOKEN` from the response.
 - **Account deletion (owner, 2026-11-14)** removes, in one use case:
@@ -838,3 +984,54 @@ BE-16; guests and visitors get 401 `auth.unauthenticated`. `DELETE /api/profile`
 sends it; keep the `Content-Type: application/json`). Password change and deletion re-issue `XSRF-TOKEN` like the §4 actions
 (checked on the stub answer). A body missing a required property is a 400 `validation` on `$` (deserialisation),
 an empty one a 400 on the field. `profile.wrong_password` is in all three code lists with its user text.
+
+## 15. Mood picks (BE-29a, ADR-0038)
+
+Solo By mood ends in **3 picks with a reason each**, not a deck. The person steers with a nudge or a few words; each
+answer is a **turn**. A session is a `MoodQuery` with its `MoodTurn`s. Rooms keep the mood step of §6.
+
+| Method & path | Access | Body | Success | Errors |
+|---|---|---|---|---|
+| `POST /api/moods` | user | `MoodInput` (§5) | 201 `MoodPicksDto` (turn 1), `Location: /api/moods/{id}` | 400, 401, 422 `mood.unclear` / `mood.text_unavailable`, 429 `rate.limited` |
+| `GET /api/moods/{moodId}` | user | — | 200 `MoodPicksDto` | 401, 404 `mood.not_found` |
+| `POST /api/moods/{moodId}/refine` | user | `RefineMoodRequest` | 200 `MoodPicksDto` (one more turn) | 400 `errors.nudge`, 401, 404 `mood.not_found`, 409 `mood.refine_limit` or `conflict` (two refines at once: the later one loses — BE-29), 429 `rate.limited` |
+
+```ts
+type MoodNudge = "lighter" | "darker" | "shorter" | "older" | "newer" | "different" | "seenThese"
+type RefineMoodRequest = { nudge: MoodNudge | null; text: string | null }   // at least one (400 errors.nudge); text ≤ 280
+type MoodPickDto = { film: FilmDto; reason: string | null }                 // reason: one warm line, null when we have none
+type MoodTurnDto = {
+  index: number;                 // 1 = the first picks, then one per refine
+  nudge: MoodNudge | null;       // what steered this turn (null on turn 1)
+  feedbackIgnored: boolean;      // the refine text wasn't used (not a mood, or we couldn't read it); never echoed back
+  reasonsUnavailable: boolean;   // picks in our own order without reasons (AI down or budget spent)
+  picks: MoodPickDto[];          // 3, fewer only when the catalog runs out; [] = nothing left for this mood
+}
+type MoodPicksDto = {
+  id: string; mood: MoodQueryDto;   // §5, incl. textIgnored / textUnavailable for the first text
+  turns: MoodTurnDto[];             // oldest first; the last is current
+  maxTurns: number;                 // 4
+  canRefine: boolean;               // false once turns.length = maxTurns
+}
+```
+Rules (server-side; the UI never decides them):
+- **Turn 1:** the mood text goes through `mood-parse.v2` exactly as §5 (ADR-0022 rows, BE-19 fallback, the same 422s).
+  We retrieve about 40 candidates from our catalog: the hard filters (excluded genres, runtime, years, language), nearest
+  first to the embedded mood text (blended with the caller's taste when they have one), topped up by popularity. Films
+  the caller has `seen` are never picked. The AI picks 3 from those candidates only and writes a reason from Wikidata
+  facts (ADR-0017); every id is checked. AI down or budget spent → our top 3 by retrieval order, `reasonsUnavailable`.
+- **Refine:** `text` goes through the same guard; a mood in it narrows the filters (the stricter runtime and years win),
+  anything else sets `feedbackIgnored` and the turn uses the nudge alone (or, with no nudge, just "different"). Never a
+  422 on refine. Every film shown in an earlier turn is excluded. `seenThese` also marks the current turn's 3 films
+  `seen` in the caller's library (§7 effects). `different` asks for a clear change of direction.
+- At most 4 turns (`maxTurns`); a fifth → 409 `mood.refine_limit`. Someone else's or an unknown id → 404 `mood.not_found`.
+- The user's text (mood or refine) is never logged or sent back, except `mood.text` in their own session as in §5.
+- Routes: `/mood` (picker), `/mood/:moodId` (picks).
+- As built (BE-29; the full flow is in docs/ai.md → Mood picks):
+  - Turns are `mood_turns` rows under the `MoodQuery` (deleted with it). A deck's `MoodQuery` has no turns: its id is
+    404 `mood.not_found` here.
+  - Nudges: `shorter` lowers the runtime limit by 20 minutes (from 120 without one, never under 80); `older` / `newer`
+    move the years 5 away from the middle year of the films just shown (`newer` never past last year); `lighter` /
+    `darker` steer the search; `different` asks the AI for a change of direction. Narrowing can leave an inverted year
+    range, which is dropped (as in §5).
+  - A turn has fewer than 3 picks only when fewer candidates are left; `[]` when none are.

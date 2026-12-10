@@ -6,8 +6,8 @@ namespace Ithaca.Domain.Decks;
 /// <summary>
 /// A deck (glossary: <c>Deck</c>): a user's solo deck, or a room's shared deck (BE-11); exactly one of <see cref="UserId"/>
 /// and <see cref="RoomId"/> is set. How it was started and the <see cref="DeckItem"/>s dealt so far. Cards are dealt in
-/// batches of <see cref="BatchSize"/>, up to <see cref="MaxItems"/> (a room's up to <see cref="RoomMaxItems"/>); a film
-/// appears at most once per deck.
+/// batches of <see cref="BatchSize"/>, up to <see cref="MaxItems"/>; a room's in rounds of <see cref="RoomBatchSize"/>, up to
+/// <see cref="RoomMaxItems"/> (ADR-0034). A film appears at most once per deck.
 /// </summary>
 public sealed class Deck
 {
@@ -17,7 +17,10 @@ public sealed class Deck
     /// <summary>A deck stops growing here: the next batch is empty.</summary>
     public const int MaxItems = 300;
 
-    /// <summary>A room's shared deck stops growing here (owner, BE-11): the group runs out and the compromise follows (BE-12).</summary>
+    /// <summary>A room's round: dealt all at once at start, and again when the host extends a close call (ADR-0034).</summary>
+    public const int RoomBatchSize = 15;
+
+    /// <summary>A room's shared deck never grows past this: one extension at most (ADR-0034).</summary>
     public const int RoomMaxItems = 30;
 
     private Deck(Guid? userId, Guid? roomId, DeckSource source, Guid? moodQueryId, DateTimeOffset now)

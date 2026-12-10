@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll } from 'vitest'
 import { resetMockAuth } from '@/mocks/authStore'
 import { resetMockDecks } from '@/mocks/deckStore'
+import { resetMockMoods } from '@/mocks/moodStore'
 import { resetMockLibrary } from '@/mocks/libraryStore'
 import { resetMockImports } from '@/mocks/importStore'
 import { resetMockTaste } from '@/mocks/tasteStore'
@@ -30,6 +31,7 @@ afterEach(() => {
   resetMockAuth()
   resetMockLibrary()
   resetMockDecks()
+  resetMockMoods()
   resetMockRooms()
   resetMockTaste()
   resetMockImports()

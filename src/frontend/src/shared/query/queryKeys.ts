@@ -16,6 +16,12 @@ export const queryKeys = {
     detail: (tmdbId: number) => ['films', 'detail', tmdbId] as const,
     genres: ['films', 'genres'] as const,
     trailer: (tmdbId: number) => ['films', 'trailer', tmdbId] as const,
+    // The film picker's list (ADR-0029): popular films, or the title search.
+    picker: (search: string) => ['films', 'picker', search] as const,
+  },
+  moods: {
+    all: ['moods'] as const,
+    detail: (moodId: string) => ['moods', 'detail', moodId] as const,
   },
   decks: {
     all: ['decks'] as const,
@@ -39,6 +45,11 @@ export const queryKeys = {
   taste: {
     all: ['taste'] as const,
     me: ['taste', 'me'] as const,
+    // Under `taste.all`: a like or rating (useUpdateUserFilm) changes the profile, so the list refetches with it.
+    recommendationsAll: ['taste', 'recommendations'] as const,
+    // `exclude` ("Show me others", ADR-0036): the films already shown this visit, so each page is its own entry.
+    recommendations: (limit: number, exclude: readonly number[] = []) =>
+      ['taste', 'recommendations', limit, exclude.join(',')] as const,
   },
   rooms: {
     all: ['rooms'] as const,

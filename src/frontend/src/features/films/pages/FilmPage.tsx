@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { notify } from '@/shared/notify'
-import { BackIcon, Chip, ErrorState, IconButton, LoadingState, Poster, ShareIcon, tmdbImageUrl } from '@/shared/ui'
+import { BackIcon, Chip, ErrorState, IconButton, LoadingState, Poster, ShareIcon, shareOrCopy, tmdbImageUrl } from '@/shared/ui'
 import { useFilm } from '../api/useFilm'
 import { FilmActions } from '../components/FilmActions'
 import { TrailerSheet } from '../components/TrailerSheet'
@@ -22,17 +22,9 @@ export function FilmPage() {
     else void navigate('/')
   }
   const share = async () => {
-    const url = window.location.href
-    try {
-      if (navigator.share) await navigator.share({ title: f.title, url })
-      else {
-        await navigator.clipboard.writeText(url)
-        notify.success('Link copied')
-      }
-    } catch (error) {
-      // Dismissing the share sheet is not an error.
-      if (!(error instanceof DOMException && error.name === 'AbortError')) notify.error("Couldn't share this film.")
-    }
+    const outcome = await shareOrCopy({ title: f.title, url: window.location.href })
+    if (outcome === 'copied') notify.success('Link copied')
+    else if (outcome === 'failed') notify.error("Couldn't share this film.")
   }
 
   const backdrop = tmdbImageUrl(f.backdropPath, 'w780')

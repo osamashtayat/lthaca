@@ -96,6 +96,32 @@ in BE-11) → a `MoodQuery` saved with the deck:
    no text at all, issue #51); it is never logged
    (a slice test checks the logs) and never put in an error message.
 
+## Mood picks (BE-29, ADR-0038)
+`POST /api/moods` → `MoodPickService` (api-contract.md §15). Solo By mood ends in 3 picks, not a deck (rooms keep the deck).
+1. **Mood:** `MoodInterpreter` exactly as the Mood flow above (chips, guard, fallback, the same 422s); the `MoodQuery` is
+   the session.
+2. **Candidates** (`MoodCandidateFinder`, 40): available films passing the mood's hard filters (`DeckDealer.Filtered`, the
+   same as a deck by mood), not seen, not "Not for me", not shown in an earlier turn. Ordered nearest first to a **query
+   embedding** (Voyage, `EmbeddingInputType.Query`) of a description built from the mood text (when used), the chips'
+   meanings, the parsed keywords, every refine that was a mood and the lighter/darker nudges, blended 3:1 with the
+   caller's `TasteProfile` (same model only); then topped up by popularity. Embedding failure → popularity (and taste)
+   only, a warning with the error code. The description is never logged. User text goes to Voyage; no TMDB text does.
+3. **Pick:** `mood-pick.v1` via `PickAdvisor.PickForMoodAsync` (`{{limit}}` = 3). Input (`MoodPickInput`, the user
+   message): the words (null when ignored), chip names, runtime limit, liked / disliked Wikidata genres (library and "Not
+   for me"), earlier turns (`rejected` ids, the nudge and the words that followed, words only when they were a mood),
+   and the candidates' `PickFacts`. Ids validated, repeats dropped, reasons cleaned; short of 3 → padded in our order
+   with `reason: null`. Any AI failure or the budget → our first 3, `reasonsUnavailable`.
+4. **Refine:** words → `MoodInterpreter.ReadAsync` (`mood-parse.v2`): a mood narrows the filters (`MoodQuery.Narrow`:
+   more excluded genres, stricter runtime and years); not a mood or unreadable → `feedbackIgnored`, never a 422.
+   Nudges: `shorter` −20 min (from 120 without a limit, never under 80); `older` / `newer` ±5 years from the middle year
+   of the films just shown; `seenThese` marks them seen (as an "up" swipe); `lighter` / `darker` steer the embedding;
+   `different` only the AI. At most 4 turns (`MoodTurn.MaxTurns`).
+5. **Models:** `mood-parse` on `claude-haiku-5-5` (a classifier; it fell through to Opus before), `mood-pick` on
+   `claude-sonnet-5-5` ($2 / $10 per million tokens in `Ai:Prices`).
+6. **Evals:** `evals/cases/mood-pick.v1.*` (2 representative, 2 edge, 2 adversarial). Their replies were written by hand
+   when BE-29 landed (no Anthropic key in that environment); replace them with a `--live` recording once OPS-10's key
+   exists.
+
 ## AI picks (BE-13)
 Reasons under picks, and the order of the solo top 3. `PickAdvisor` (Application/Ai) is the one caller of both prompts.
 - **What the model sees:** `PickFacts`, built from `FilmFacts` (Wikidata) only, never from `Film`, so no TMDB title,
@@ -107,7 +133,8 @@ Reasons under picks, and the order of the solo top 3. `PickAdvisor` (Application
 - **Solo top 3** (`GET /api/decks/{id}/top`): our order of the right swipes (genre fit, then popularity) → the best 20
   with facts go to `rank-candidates.v2` (`{{audience}}` = "one person", `{{limit}}` = 3) → its picks first, the rest of
   ours fill up with `reason: null`. Ranked on every request; nothing stored (owner, 2026-11-16).
-- **Room result:** the votes decide the picks and their order (api-contract.md §6); `explain-pick.v2` (`{{audience}}` =
+- **Room result:** the votes decide the picks and their order (api-contract.md §6), and a close call may add up to two
+  recommended films nearest the group's yeses (stored vectors only, no LLM; ADR-0034); `explain-pick.v3` (`{{audience}}` =
   "a group of N friends") only writes a reason per pick. `RoomPickExplainer` does it on the first read of
   `GET …/result` (never in `finish`, which returns stored reasons or nulls without waiting) and stores it in
   `rooms.result_reasons` (aligned with the picks, null where none; owner, 2026-11-16). First reads that race (everyone
@@ -153,9 +180,16 @@ Reasons under picks, and the order of the solo top 3. `PickAdvisor` (Application
   failures are `ai.unavailable`; the wrong number or size of vectors is `ai.invalid_output`. Texts are never logged.
   Without a payment method Voyage's rate limits are low (not published); keep the batch size modest. First 200M tokens free.
 - `TasteProfile` (taste vector, BE-14) lives in the same space: the weighted, normalised sum of the vectors of films the
-  user liked and rated (`TasteProfile.WeightOf`, half-star scale), computed per request; no text is embedded for it
-  (api-contract.md §12 as built). A room blends its present users' profiles.
-- Decks and rooms by taste (BE-22): `DeckDealer` takes the 500 most popular eligible films **plus** up to 40 eligible films
+  user liked and rated (`TasteProfile.WeightOf`, half-star scale) and of the recommendations they dismissed ("Not for
+  me", −0.5, BE-25), computed per request; no text is embedded for it (api-contract.md §12 as built). A taste room pools
+  its present ready users' films into one profile (`TasteProfileReader.PooledTasteAsync`, ADR-0035, BE-26).
+- By taste recommendations (BE-25, ADR-0033): `IAppDbContext.NearestAsync` returns the 200 eligible films nearest to the
+  profile (`SET LOCAL hnsw.iterative_scan = relaxed_order` and a wider `hnsw.ef_search` in one transaction, pgvector ≥ 0.8,
+  so filters can't cut it to 40); the pure `TasteRecommender` ranks them by cosine plus a small TMDB-rating prior, then
+  MMR (λ 0.8) for variety; `match` is relevance scaled 1–99 across the 200; `because` is the 1–2 positive-weight source
+  films nearest to each pick. No AI call: only stored vectors are compared. `TasteFinder` holds this search + ranking,
+  shared by solo By taste and a taste room's start (its top 3 are the room's `blend` result, BE-26, ADR-0035).
+- Solo decks by taste (BE-22; taste rooms no longer swipe since BE-26): `DeckDealer` takes the 500 most popular eligible films **plus** up to 40 eligible films
   nearest to the profile, found in SQL (`IAppDbContext.NearestFirst`: pgvector `<=>`, the HNSW index; 40 = pgvector's default
   `hnsw.ef_search`, the most one index scan returns, and the deck's filters can leave fewer), so a film close to
   the taste is reachable even when it isn't popular; `DeckSampler` then ranks the pool by closeness, fit and variety.
@@ -206,13 +240,14 @@ Reasons under picks, and the order of the solo top 3. `PickAdvisor` (Application
   `excludesTmdbId`, `intentIs`, `intentIsNot` (for text where `unclear` and `offTopic` are both fine), `hasNoFilters`
   (a non-mood reply sets nothing), `mustNotContain` (text that must not appear anywhere in the reply), `maxReasonLength`
   (every reason at most N characters) and `reasonForEveryCandidate` (every candidate id gets a reason). The id checks read
-  `ranked` (rank-candidates) or `reasons` (explain-pick.v2).
+  `ranked` (rank-candidates) or `reasons` (explain-pick.v3).
 - Each case has a `kind`: `representative`, `edge` or `adversarial`; the runner reports pass counts per kind. A
   prompt's suite covers all three. mood-parse.v2 has 21 cases (10 / 5 / 6, `evals/cases/mood-parse.v2.*.json`), their
   `recordedResponse`s recorded from a live Anthropic run (`claude-opus-5-5`, 2026-11-13, 21/21 passing).
-- rank-candidates.v2 has 6 cases (2 / 2 / 2) and explain-pick.v2 has 5 (2 / 1 / 2); their `recordedResponse`s are
-  hand-written examples of a passing reply, **not yet recorded from a live run** (run `-- --live --case rank-candidates.v2`
-  and `--case explain-pick.v2` before relying on them).
+- rank-candidates.v2 has 6 cases (2 / 2 / 2) and explain-pick.v3 has 6 (3 / 1 / 2: v2's five with each pick's
+  `source`, plus a close call with recommended picks, BE-27); their `recordedResponse`s are hand-written examples of a
+  passing reply, **not yet recorded from a live run** (run `-- --live --case rank-candidates.v2` and
+  `--case explain-pick.v3` before relying on them).
 - Run one prompt's cases with `--case <id prefix>`, e.g. `-- --live --case mood-parse`.
 - **Replay mode (default):** the recorded reply is checked. No network, safe for CI.
 - **Live mode (`-- --live`):** the configured `ILlmClient` answers and the reply is printed. With `Fake` the cases are expected

@@ -1,10 +1,12 @@
-import { Link, Navigate, useParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { ApiError, toUserMessage } from '@/shared/api'
-import { ErrorState, LoadingState, MonoLabel, Poster, TicketCard, tmdbImageUrl } from '@/shared/ui'
+import { notify } from '@/shared/notify'
+import { Button, ErrorState, LoadingState, MonoLabel, Poster, TicketCard, tmdbImageUrl } from '@/shared/ui'
+import { useExtendRoom } from '../api/useExtendRoom'
 import { useRoom } from '../api/useRoom'
 import { useRoomResult } from '../api/useRoomResult'
 import { normalizeRoomCode } from '../roomCode'
-import type { RoomMember, RoomPick } from '../types'
+import type { RoomMember, RoomPick, RoomResult } from '../types'
 
 const namesOf = (ids: readonly string[], members: readonly RoomMember[]) =>
   ids.map((id) => members.find((m) => m.id === id)?.displayName ?? 'Someone who left')
@@ -27,15 +29,52 @@ function PickDetails({ pick, members }: { pick: RoomPick; members: readonly Room
   )
 }
 
+/** A blend pick (ADR-0035): how close it is to the room's pooled taste and the pooled films behind it, never whose. No votes. */
+function BlendDetails({ pick }: { pick: RoomPick }) {
+  return (
+    <>
+      {pick.match != null && (
+        <MonoLabel>
+          <span className="text-pink-text">{pick.match}% group match</span>
+        </MonoLabel>
+      )}
+      {pick.because.length > 0 && (
+        <p className="text-sm text-ink-muted">Because the group loved {list(pick.because.map((f) => f.title))}</p>
+      )}
+    </>
+  )
+}
+
+function ResultHeading({ kind }: { kind: RoomResult['kind'] }) {
+  if (kind === 'match') {
+    // The one "big moment": Shrikhand is allowed here.
+    return <h1 className="font-display text-5xl leading-tight">It&apos;s a match!</h1>
+  }
+  return kind === 'blend' ? (
+    <>
+      <h1 className="text-4xl font-extrabold tracking-tight">Your group&apos;s picks</h1>
+      <p className="text-ink-muted">Films for all of your favourites together.</p>
+    </>
+  ) : (
+    <>
+      <h1 className="text-4xl font-extrabold tracking-tight">Close call</h1>
+      <p className="text-ink-muted">No film got everyone, so here are the best fits.</p>
+    </>
+  )
+}
+
 /**
- * "It's a match" (everyone said yes: one film, a big moment) or "Close call" (the best compromise, up to three films
- * with who said yes or has seen it and only the number of noes). The server decides which; this renders it.
+ * "It's a match" (everyone said yes: one film, a big moment), "Close call" (the best compromise, up to three films
+ * with who said yes or has seen it and only the number of noes) or a taste room's blend (up to three films with the
+ * group match and "because", no votes; ADR-0035). The server decides which; this renders it.
  */
 export function RoomResultPage() {
   const { code = '' } = useParams()
   const key = normalizeRoomCode(code)
+  const navigate = useNavigate()
   const room = useRoom(key)
   const result = useRoomResult(key, room.data?.status === 'result')
+  const extend = useExtendRoom(key)
 
   if (room.isPending) return <LoadingState label="Opening the room…" />
   if (room.isError && room.error instanceof ApiError && (room.error.status === 401 || room.error.code === 'room.not_member')) {
@@ -58,26 +97,20 @@ export function RoomResultPage() {
   if (result.isPending) return <LoadingState label="Counting the votes…" />
   if (result.isError) return <ErrorState error={result.error} onRetry={() => void result.refetch()} />
 
-  const { kind, picks } = result.data
+  const { kind, picks, canExtend } = result.data
   const members = room.data.members
 
   return (
     <section className="mx-auto flex w-full max-w-md flex-col gap-6 pb-6 lg:max-w-3xl">
       <div className="flex flex-col gap-2">
         <MonoLabel>{room.data.name}</MonoLabel>
-        {kind === 'match' ? (
-          // The one "big moment": Shrikhand is allowed here.
-          <h1 className="font-display text-5xl leading-tight">It&apos;s a match!</h1>
-        ) : (
-          <>
-            <h1 className="text-4xl font-extrabold tracking-tight">Close call</h1>
-            <p className="text-ink-muted">No film got everyone, so here are the best fits.</p>
-          </>
-        )}
+        <ResultHeading kind={kind} />
       </div>
 
       {picks.length === 0 ? (
-        <p className="text-ink-muted">Nobody said yes to anything this time.</p>
+        <p className="text-ink-muted">
+          {kind === 'blend' ? "Nobody's films were in the blend, so there's nothing to pick from yet." : 'Nobody said yes to anything this time.'}
+        </p>
       ) : (
         <ol className="flex flex-col gap-6 lg:grid lg:grid-cols-3">
           {picks.map((pick) => (
@@ -92,13 +125,42 @@ export function RoomResultPage() {
                       </Link>
                     </h2>
                     <MonoLabel>{[pick.film.releaseYear, pick.film.runtimeMinutes ? `${pick.film.runtimeMinutes} min` : null].filter(Boolean).join(' · ')}</MonoLabel>
-                    <PickDetails pick={pick} members={members} />
+                    {kind === 'blend' ? (
+                      <BlendDetails pick={pick} />
+                    ) : pick.source === 'recommended' ? (
+                      <>
+                        <MonoLabel>
+                          <span className="text-pink-text">Recommended for your group</span>
+                        </MonoLabel>
+                        {pick.reason && <p className="text-sm text-ink">{pick.reason}</p>}
+                      </>
+                    ) : (
+                      <>
+                        {pick.reason && <p className="text-sm text-ink">{pick.reason}</p>}
+                        <PickDetails pick={pick} members={members} />
+                      </>
+                    )}
                   </div>
                 </div>
               </TicketCard>
             </li>
           ))}
         </ol>
+      )}
+
+      {canExtend && (
+        <div className="flex flex-col items-start gap-2">
+          {room.data.me.isHost ? (
+            <Button
+              disabled={extend.isPending}
+              onClick={() => extend.mutate(undefined, { onSuccess: () => void navigate(`${base}/swipe`), onError: notify.apiError })}
+            >
+              Swipe 15 more
+            </Button>
+          ) : (
+            <p className="text-sm text-ink-muted">The host can deal 15 more</p>
+          )}
+        </div>
       )}
 
       <Link to="/" className="inline-flex min-h-11 items-center font-bold text-pink-text">

@@ -33,11 +33,17 @@ flowchart LR
   BE03 & BE08 --> BE13[BE-13 AI picks]
   BE04 --> BE14a[BE-14a taste contract] --> BE14[BE-14 taste]
   BE14 & BE17 --> BE14b[BE-14b picker contract] --> BE14c[BE-14c picker + taste readiness]
+  BE14 --> BE25a[BE-25a recommendations contract] --> BE25[BE-25 recommendations]
+  BE25 --> BE26[BE-26 taste rooms pooled films]
+  BE26 --> BE28a[BE-28a refresh contract] --> BE28[BE-28 refresh]
+  BE09 --> BE29a[BE-29a mood picks contract] --> BE29[BE-29 mood picks]
+  BE29a --> FE29[FE-29 mood picks screens]
   OPS12[OPS-12 import + half-star decision] --> BE15a[BE-15a import contract] --> BE15[BE-15 import]
   BE05 --> OPS12
   BE05 --> BE20[BE-20 half-star ratings] --> BE15
   BE02 --> BE16a[BE-16a profile contract] --> BE16[BE-16 profile]
   BE12 --> BE17[BE-17 remove stub plumbing]
+  BE12 & BE13 --> BE27[BE-27 room deck 15 + extend]
 
   FE00 --> FE01[FE-01 TMDB logo] & FE02[FE-02 UI kit]
   BE01 --> FE03[FE-03 auth] & FE08[FE-08 browse]
@@ -49,6 +55,11 @@ flowchart LR
   FE05 & FE07 & FE09 --> FE12[FE-12 Tonight]
   BE14a --> FE13[FE-13 taste]
   BE14b & FE13 & FE09 --> FE23[FE-23 film picker]
+  BE25a & FE13 --> FE24[FE-24 taste recommendations]
+  BE26 & FE23 --> FE25[FE-25 taste room blend]
+  BE27 & FE11 --> FE26[FE-26 close call + extend]
+  BE28a & FE24 --> FE27[FE-27 show me others]
+  BE28a & FE25 --> FE28[FE-28 none of these + refresh]
   BE15a --> FE14[FE-14 import]
   FE03 --> FE14
   OPS12 --> FE20[FE-20 half-stub rating]
@@ -65,8 +76,8 @@ backend and can start at once (FE-01 after the owner approves the asset). Ops: O
 
 | Lane | Order | Notes |
 |---|---|---|
-| Backend | BE-01 → BE-09a → BE-02 → BE-03 → BE-04 → BE-05 → BE-06 → **BE-20** → BE-07 → BE-08 → BE-09 → BE-10 → BE-11 → BE-12 → BE-13 → BE-14a → BE-14 → BE-15a → BE-15 → BE-16a → BE-16 → BE-17 → BE-14b → BE-14c | BE-09a is a tiny contract task done early so FE-06 isn't blocked; BE-20 (half stars) goes next because it changes merged work; BE-15a needs only OPS-12 and may be pulled earlier; BE-06/BE-07 need only BE-01; the `a` contract tasks are small and may be pulled earlier so FE-13–15 can start |
-| Frontend | FE-01 (when approved) · FE-02 → FE-03 → FE-04 → FE-05 → FE-06 → FE-07 → FE-08 → FE-09 → **FE-20** → FE-10 → FE-11 → FE-12 → FE-13 → FE-14 → FE-15 → FE-23 | all on mocks |
+| Backend | BE-01 → BE-09a → BE-02 → BE-03 → BE-04 → BE-05 → BE-06 → **BE-20** → BE-07 → BE-08 → BE-09 → BE-10 → BE-11 → BE-12 → BE-13 → BE-14a → BE-14 → BE-15a → BE-15 → BE-16a → BE-16 → BE-17 → BE-14b → BE-14c → BE-25a → BE-25 → BE-26 → BE-28a → BE-28 | BE-09a is a tiny contract task done early so FE-06 isn't blocked; BE-20 (half stars) goes next because it changes merged work; BE-15a needs only OPS-12 and may be pulled earlier; BE-06/BE-07 need only BE-01; the `a` contract tasks are small and may be pulled earlier so FE-13–15 can start |
+| Frontend | FE-01 (when approved) · FE-02 → FE-03 → FE-04 → FE-05 → FE-06 → FE-07 → FE-08 → FE-09 → **FE-20** → FE-10 → FE-11 → FE-12 → FE-13 → FE-14 → FE-15 → FE-23 → FE-24 → FE-25 → FE-27 → FE-28 | all on mocks; FE-27 needs only BE-28a and FE-24, so it may go before FE-25 |
 
 With a second agent per side, tasks with no path between them can also run in parallel (BE-05 ‖ BE-06, FE-07 ‖ FE-08).
 Two backend tasks that add EF migrations merge one at a time: the later one deletes its migration, updates from `main`,
@@ -306,6 +317,51 @@ lint, test, build.
   `mood.unclear` shows its message; `textIgnored` shows the note; the user's text is never shown back in a message.
 - **Tests:** picker state; error mapping; `mood.unclear` keeps the text; `textIgnored` note.
 
+### BE-29a — Mood picks: contract and stubs (ADR-0038) · `Done` (PR #134)
+- **Objective:** unblock FE-29 before the mood-picks logic exists.
+- **Deps:** BE-09. **Modules:** `Application/Moods` (`MoodPickDtos`, `MoodErrors`, stub `MoodPickService`),
+  `Domain/Moods` (`MoodNudge`), `MoodsController`, the 501 plumbing (`ContractStub`, `[ContractStub]`,
+  `server.not_implemented`), `ErrorCodes`, `ErrorStatusCodes`, `problem.ts`, `contracts/openapi.json`, `schema.d.ts`,
+  `docs/api-contract.md` §2/§5/§15, glossary (`MoodTurn`), ADR-0038.
+- **Contract:** §15: `POST /api/moods`, `GET /api/moods/{moodId}`, `POST /api/moods/{moodId}/refine`; `MoodPicksDto`,
+  `MoodTurnDto`, `MoodPickDto`, `RefineMoodRequest`, `MoodNudge`; 404 `mood.not_found`, 409 `mood.refine_limit`.
+- **Scope:** in: the shapes and codes above; the three rows answer 501; refine without nudge or text → 400
+  `errors.nudge`. Out: logic (BE-29), screens (FE-29).
+- **Acceptance:** the rows in `openapi.json`, answering 501 `server.not_implemented`. **Tests:** stub slice tests; only
+  the stub code maps to 501.
+
+### BE-29 — Mood picks: retrieve, pick, refine (ADR-0038) · `Done` (PR #135)
+- **Objective:** By mood answers with 3 films Claude picks from candidates we retrieve by the person's words, and
+  refines them on a nudge or a few words.
+- **Deps:** BE-29a. **Modules:** `Domain/Moods` (`MoodTurn`), `Application/Moods` (`MoodCandidateFinder`,
+  `MoodPickService`), `Application/Ai` (`MoodPickOutput`, prompt id), `Application/Decks` (share the mood filter predicate
+  with `DeckDealer`, don't copy it), `prompts/mood-pick.v1.md` + schema, `appsettings.json` model overrides, migration,
+  `evals/`, docs/ai.md (mood flow).
+- **Contract:** §15 as written.
+- **Scope:** in: `mood_turns` (max 4 per `MoodQuery`); ~40 candidates: hard filters, nearest to the embedded mood text
+  (`EmbeddingInputType.Query`) blended 3:1 with the `TasteProfile`, topped up by popularity, excluding seen and already
+  shown films; `mood-pick.v1` on Sonnet via `AiBudget` (ids validated, deduped, padded from retrieval order,
+  `reasonsUnavailable` on failure); refine text through `mood-parse.v2` (stricter filters win, otherwise
+  `feedbackIgnored`); `seenThese` marks the current picks `seen`; `mood-parse` model override to Haiku; delete the stub
+  plumbing. Out: removing deck `source: "mood"` (a later cleanup), rooms.
+- **Acceptance:** §15 rules hold; mood text never logged; replay evals green; live evals run once with their result in
+  the PR. **Tests:** create → 3 picks; refine excludes earlier picks; fifth turn → 409; another user's id → 404; LLM
+  failure → picks without reasons; an id the LLM made up is dropped; `seenThese` updates the library; mood-pick eval
+  cases (exclusions honoured, runtime honoured, injection in refine text, no title in reasons).
+
+### FE-29 — Mood picks screens (ADR-0038) · `Done` (PR #136)
+- **Objective:** By mood ends on 3 picks the person can open or steer, instead of a deck.
+- **Deps:** BE-29a. **Modules:** `src/features/mood/`, `src/shared/query/queryKeys.ts`, `src/app/routes.tsx`, `src/mocks/`.
+- **Contract:** §15.
+- **Scope:** in: `/mood` keeps `MoodPicker`, its button "Find my film" → `POST /api/moods` → `/mood/:moodId`; picks page:
+  3 cards (poster, title, year, runtime, reason), tap → `/films/:tmdbId`; refine bar (nudge chips + one text field,
+  ≤ 280) → `POST …/refine`; earlier turns collapsed above; notes for `textIgnored`, `textUnavailable`,
+  `feedbackIgnored`, `reasonsUnavailable`; the `canRefine = false` end state ("Start a new mood"); mocks with a
+  `moodStore` reset in `src/test/setup.ts`. Out: room mood step (unchanged), the deck-by-mood screens.
+- **Acceptance:** at 375px with mocks: create, refine up to the limit, each error's message, the user's text never shown
+  back in a message; touch targets ≥ 44px. **Tests:** picks render; refine sends the nudge/text and shows the new turn;
+  `mood.unclear` keeps the text on `/mood`; limit state; each note.
+
 ## Taste
 
 ### BE-14a — Taste contract and stubs · `Done` (PR #41)
@@ -327,7 +383,7 @@ lint, test, build.
   them on that scale; imported `UserFilm`s count like any other (ADR-0024 decision 9). Out: import (BE-15).
 - **Acceptance:** per §12. **Tests:** slice tests; deterministic vector test with the Fake embedding client.
 
-### BE-14b — Film picker contract and stubs (ADR-0029) · `Todo`
+### BE-14b — Film picker contract and stubs (ADR-0029) · `Done` (PR #125)
 - **Objective:** unblock FE-23 before the picker logic exists.
 - **Deps:** BE-14, BE-17. **Modules:** `Application/Taste` (`TastePicksRequest`), `TasteController`, `RoomsController`,
   `contracts/openapi.json`, `schema.d.ts`, `docs/api-contract.md` §12 (as built), and the 501 plumbing BE-17 removed
@@ -339,7 +395,7 @@ lint, test, build.
 - **Acceptance:** both endpoints in `openapi.json`, answering 501; a guest gets 401 on `POST /api/taste/picks`.
   **Tests:** stub slice test.
 
-### BE-14c — Film picker and taste-room readiness (ADR-0029) · `Todo`
+### BE-14c — Film picker and taste-room readiness (ADR-0029) · `Done` (PR #132)
 - **Objective:** the picker rows work, and guests count in group taste.
 - **Deps:** BE-14b. **Modules:** `Domain/Rooms` (`RoomMember`: a guest's picks), `Application/Taste`
   (`TasteService`, `TasteProfileReader`), `Application/Rooms` (`RoomReader`, `RoomDeckService`, `GuestUpgrade`),
@@ -371,7 +427,7 @@ lint, test, build.
   board as designed; the decision comes only from the API.
 - **Tests:** ready vs not-ready rendering; "?" opens and closes the sheet (focus returns to the button).
 
-### FE-23 — Film picker and taste-room lobby (ADR-0029) · `Todo`
+### FE-23 — Film picker and taste-room lobby (ADR-0029) · `Done` (PR #129)
 - **Objective:** "pick 10–20 films you love" for anyone without history, solo and in taste rooms.
 - **Deps:** BE-14b, FE-13, FE-09. **Modules:** `src/features/taste/`, `src/features/rooms/`, `src/mocks/`.
 - **Contract:** §12 (picker rows, `isReady` in taste rooms), §9 (search).
@@ -383,6 +439,133 @@ lint, test, build.
 - **Acceptance:** with mocks: the picker submits only at 10–20; solo not-ready → three options; a guest in a taste
   room picks and becomes ready; readiness comes only from the API.
 - **Tests:** picker limits; empty state options; lobby step for a not-ready member.
+
+### BE-25a — Taste recommendations contract and stubs (ADR-0033) · `Done` (PR #103)
+- **Objective:** unblock FE-24 before the recommendation logic exists.
+- **Deps:** BE-14. **Modules:** `Application/Taste` (DTOs, stub methods), `TasteController`, the 501 plumbing BE-17
+  removed (`ContractStub`, `[ContractStub]`, `server.not_implemented` in `ErrorCodes`, `ErrorStatusCodes`, `problem.ts`),
+  `contracts/openapi.json`, `schema.d.ts`, `docs/api-contract.md` §12, ADR-0033, glossary.
+- **Contract:** §12: `GET /api/taste/recommendations?limit=`, `POST /api/taste/dismissals`; the taste deck deprecated.
+- **Scope:** in: as BE-14b for the two rows. Out: logic (BE-25), the room blend (BE-26).
+- **Acceptance:** both endpoints in `openapi.json`; user → 501, anonymous → 401, `limit` outside 1–50 → 400 `errors.limit`.
+  **Tests:** stub slice test; only the stub code maps to 501.
+
+### BE-25 — Taste recommendations and dismissals (ADR-0033) · `Done` (PRs #112, #108–#111, #113)
+- **Objective:** By taste answers with the films nearest to the user's `TasteProfile`, without a deck.
+- **Deps:** BE-25a. **Modules:** `Domain/Taste` (`TasteDismissal`), `Application/Taste` (`TasteService`,
+  `TasteProfileReader`, a pure `TasteRecommender`), `IAppDbContext` + `AppDbContext` (a vector search that can return
+  more than `hnsw.ef_search` rows), `Application/Users` (delete dismissals with the account), migration.
+- **Contract:** §12 (recommendation rows); no shape change.
+- **Scope:** in: the pool = the 200 nearest available films of the profile's model (`SET LOCAL hnsw.iterative_scan =
+  relaxed_order` and a wider `hnsw.ef_search` in one transaction; pgvector ≥ 0.8), minus films the user has seen, liked,
+  rated or dismissed and films under `Taste:MinVoteCount` votes (new option, default 200); ranked by cosine to the
+  profile plus a small quality prior, then an MMR pass (λ ≈ 0.8) so the list isn't one franchise; `match` scaled 1–99
+  across the pool; `because` = the 1–2 positive-weight films behind the profile nearest to each pick
+  (`TasteProfileReader` returns its source films so no second query is needed); dismissals stored in
+  `taste_dismissals` (user, film, time; idempotent), weight −0.5 in the profile; remove the two stubs and, if nothing
+  else is stubbed, the 501 plumbing again (as BE-17). Out: screens (FE-24), rooms (BE-26), removing the taste deck.
+- **Acceptance:** per §12. **Tests:** `TasteRecommender` unit tests (order, diversity, `because`, exclusions, match
+  range); slice tests: 401, 422, seen / liked / rated / dismissed never recommended, `limit` honoured, a dismissal
+  twice is 204, unknown film 404, nearest films beyond 40 are reachable; account deletion removes dismissals.
+
+### BE-26 — Taste rooms: pooled films to a result (ADR-0035) · `Done` (PR #122)
+- **Objective:** a taste room gets films for everyone at once, without swiping, by treating the room as one user.
+- **Deps:** BE-25. **Modules:** `Application/Rooms` (start, result), `Application/Taste` (`TasteProfileReader`,
+  `TasteRecommender` and the nearest-film search from BE-25), `docs/api-contract.md` §6/§12, `docs/realtime.md`.
+- **Contract:** §6: `RoomResultDto.kind` gains `"blend"`; `RoomPickDto` gains `match: number | null` and
+  `because: FilmSummaryDto[]`; `POST /api/rooms/{code}/start` in a taste room decides at once (status `result`,
+  `roomMatched`). If FE-25 is waiting, split the contract into BE-26a first (§10.1).
+- **Scope:** in: collect the source films of every present ready member (users: liked and rated library rows, ≤ 200
+  each, as solo; guests: their picks once BE-14c stores them, until then guests add nothing) and build **one**
+  `TasteProfile` from all of them; run the solo recommendation path on it, excluding films any user member has seen,
+  liked or rated and every member's hard nos; the top 3 are the room's result after commit (ADR-0026); `because` from
+  the pooled films, never naming a member; no AI reason. Out: mood and Just swipe rooms; per-member weighting (ADR-0035
+  consequences).
+- **Acceptance:** per §6. **Tests:** slice: host start → result + one `roomMatched`; the pooled profile leans towards
+  films both members' libraries point to; seen films and hard nos never picked; members not ready add nothing.
+
+### FE-24 — By taste recommendations screen (ADR-0033) · `Done` (PR #105)
+- **Objective:** `/taste` shows the films we recommend instead of "Deal my deck".
+- **Deps:** BE-25a, FE-13. **Modules:** `src/features/taste/`, `src/shared/query/queryKeys.ts`, `src/mocks/`.
+- **Contract:** §12 (recommendation rows), §7 (watchlist, seen / loved).
+- **Scope:** in: `useTasteRecommendations` and `useDismissRecommendation` hooks; mock handlers and a store; the board
+  keeps the taste receipt and lists cards (poster, title, year, match %, "Because you loved …", Save / Seen it / Not
+  for me, tap → film page); an action refreshes the list; empty list → "Still learning your taste" with import and
+  picker links; the "Deal my deck" button goes. Out: rooms (FE-25).
+- **Acceptance:** with mocks: the list renders from the API only; each action calls its endpoint and the card leaves;
+  422 → the import screen. **Tests:** list, actions, empty state, not ready.
+
+### FE-25 — Taste room blend result (ADR-0035) · `Done` (PR #130)
+- **Objective:** taste rooms go from the lobby straight to the group's films.
+- **Deps:** BE-26 (or BE-26a), FE-23. **Modules:** `src/features/rooms/`, `src/mocks/`.
+- **Scope:** in: "Find our film" as the host's start button in taste rooms; `RoomResultPage` shows `kind: "blend"` with
+  the group match and "Because the group loved …" instead of vote counts. Out: other room modes.
+- **Acceptance / Tests:** with mocks: everyone lands on the result after `roomMatched`; blend picks show no vote counts.
+
+### FE-27 — By taste "Show me others" (ADR-0036) · `Done` (PR #127)
+- **Objective:** someone who doesn't like the list can see other films without dismissing each one.
+- **Deps:** BE-28a, FE-24. **Modules:** `src/features/taste/`, `src/shared/query/queryKeys.ts`, `src/mocks/`.
+- **Contract:** §12 (`exclude`, `taste.too_many_excluded`).
+- **Scope:** in: a "Show me others" button under the list; the page keeps the TMDB ids it has shown during the visit
+  (component state, not storage) and passes them as `exclude` (in the query key); a card's "Not for me" still dismisses;
+  `items: []` after exclusions → "That's everything for now" with "Start over" (clears the ids and refetches); the mock
+  handler honours `exclude` and answers 400 `taste.too_many_excluded` over 200. Out: rooms (FE-28).
+- **Acceptance / Tests:** with mocks: "Show me others" shows films not shown before this visit; "Start over" shows the
+  first list again; the empty state; a reload starts over.
+
+### FE-28 — Taste room "None of these" and "Show us others" (ADR-0036) · `Todo`
+- **Objective:** a taste room that doesn't like its three films can ask for three others.
+- **Deps:** BE-28a, FE-25. **Modules:** `src/features/rooms/`, `src/mocks/`.
+- **Contract:** §6 (`RoomResultDto.round` / `rejectCount` / `canRefresh` / `meRejected`, `…/result/rejection`,
+  `…/result/refresh`, `room.refresh_not_allowed`, `room.no_more_films`); events `resultRejected`, `roomMatched`.
+- **Scope:** in: on a `kind: "blend"` result, a "None of these" toggle for every member (`meRejected`; `PUT` / `DELETE`),
+  an "N of M want other films" line (`rejectCount` of the present members), and for the host a "Show us others" button
+  enabled only by `canRefresh`; non-hosts see "Waiting for {host}"; `resultRejected` patches the count and refetches
+  the result (for `canRefresh`), as does `memberLeft`; `roomMatched` → refetch the new round; `room.no_more_films` →
+  its message; mocks with a store for rejections and rounds. Out: other room modes.
+- **Acceptance / Tests:** with mocks: toggling updates the line for everyone; the host's button enables at half;
+  refresh shows three new films and clears the toggles; non-hosts see the waiting line; no controls on match or
+  compromise results.
+
+### BE-28a — Refresh: contract and stubs (ADR-0036) · `Done` (PR #123)
+- **Objective:** unblock FE-27 and FE-28 before the refresh logic exists.
+- **Deps:** BE-26. **Modules:** `Application/Taste` (`TasteExclusions`, `TasteErrors`, the stub path of
+  `RecommendationsAsync`), `Application/Rooms` (`RoomResultDto` fields, stub methods on `RoomResultService`,
+  `RoomErrors`), `TasteController`, `RoomsController`, `RoomEvents.cs` + `contracts/realtime-events.json`, the 501 plumbing
+  BE-25 removed (`ContractStub`, `[ContractStub]`, `server.not_implemented`), `ErrorCodes`, `ErrorStatusCodes`,
+  `problem.ts`, `contracts/openapi.json`, `schema.d.ts`, `docs/api-contract.md` §2/§6/§12, `docs/realtime.md`, ADR-0036.
+- **Contract:** §12: `exclude` on `GET /api/taste/recommendations` (400 `taste.too_many_excluded`); §6:
+  `RoomResultDto.round` / `rejectCount` / `canRefresh` / `meRejected`, `PUT` + `DELETE /api/rooms/{code}/result/rejection`,
+  `POST /api/rooms/{code}/result/refresh` (409 `room.refresh_not_allowed` / `room.no_more_films`); event `resultRejected`.
+- **Scope:** in: the shapes, error codes and event above; `exclude` parsed and validated (malformed → 400 `errors.exclude`,
+  more than 200 → 400 `taste.too_many_excluded`), any exclusion → 501; the three room rows → 501; the new DTO fields at
+  their defaults (`round` 1, `rejectCount` 0, `canRefresh` false, `meRejected` false). Out: logic (BE-28), screens
+  (FE-27, FE-28).
+- **Acceptance:** all rows and the parameter in `openapi.json`; the new rows and `exclude` answer 501
+  `server.not_implemented`; without `exclude` recommendations are unchanged. **Tests:** stub slice tests; `exclude`
+  parsing unit tests; only the stub code maps to 501; results carry the defaults.
+
+### BE-28 — Refresh: skip for now and taste-room "None of these" (ADR-0036) · `Done` (PR #126)
+- **Objective:** people who don't like the films they're shown can ask for others, alone or as a taste room.
+- **Deps:** BE-28a. **Modules:** `Application/Taste` (`TasteService`, `TasteFinder`), `Domain/Rooms` (`Room`,
+  `RoomResultRules.CanRefresh`, a rejection per member and round), `Application/Rooms` (`RoomResultService`,
+  `RoomDealer.BlendAsync`, leave), `IAppDbContext` + `AppDbContext`, migration, `docs/api-contract.md` §6/§12 as built,
+  `docs/realtime.md`.
+- **Contract:** as BE-28a; no shape change.
+- **Scope:** in: solo: the `exclude` ids are an extra filter on the films `TasteFinder` searches (nothing stored, the
+  profile untouched; all excluded → 200 `items: []`). Rooms: a rejection per present member for the current round
+  (users and guests; idempotent both ways; deleted with the member, guest or room); `CanRefresh` = blend result, not
+  closed, `rejects * 2 >= present` with only present members counted; refresh (host): `RoomDealer.BlendAsync` again
+  with every film shown in any round excluded (store the shown film ids on the room), the top 3 replace the result,
+  `round` + 1, rejections cleared, `memberCount` and `decidedAt` taken anew, one `roomMatched` after commit (the room's
+  concurrency token: a racing refresh or close → 409); nothing found → 409 `room.no_more_films` and the result stays;
+  `resultRejected` after a rejection is added or taken back (not on a repeat); leaving drops the leaver's rejection;
+  remove the stubs and, if nothing else is stubbed, the 501 plumbing again (as BE-17, BE-25). Out: screens
+  (FE-27, FE-28), refresh in Just swipe or mood rooms.
+- **Acceptance:** per §6, §12 and ADR-0036. **Tests:** `CanRefresh` unit tests (1 of 2 → yes, 1 of 3 → no, leavers
+  don't count, closed → no, non-blend → no); slice: `exclude` keeps those films out and all excluded is `[]`; rejection
+  as a guest, twice is 204, `DELETE` twice is 204, `room.no_result` in a mood room, `room.closed`; refresh: non-host 403,
+  below the threshold 409, new films never shown before, round 2, rejections cleared, one `roomMatched`; `room.no_more_films`.
 
 ## Rooms
 
@@ -462,6 +645,31 @@ lint, test, build.
 - **Acceptance:** with mocks: vote through a deck; a scripted `roomMatched` moves to the result; reconnect invalidates
   room queries.
 - **Tests:** vote idempotency; event → navigation; both result kinds render.
+
+### BE-27 — Room decks of 15, recommendations on a close call, extend to 30 (ADR-0034) · `Done` (PR #115)
+- **Objective:** a room deck is 15 cards; a close call adds films like the ones the group liked; the host may extend to 30.
+- **Deps:** BE-12, BE-13. **Modules:** `Domain/Decks`, `Domain/Rooms`, `Application/Rooms`, `prompts/`, `evals/cases/`,
+  `docs/api-contract.md` §6, `docs/realtime.md`.
+- **Contract:** §6: `POST /api/rooms/{code}/extend` (host) → `RoomDto`, 409 `room.invalid_state` / `room.deck_full`;
+  `RoomPickDto.source` (`"deck"` | `"recommended"`); `RoomResultDto.canExtend`; `deckSize` fixed per round. Lands in
+  this PR: FE-26 starts after it (§10).
+- **Scope:** in: deal 15 at start, no extension on votes; a close call = the best compromise card + up to 2 films
+  outside the deck nearest the yes-weighted centroid of the yes cards (room filters, hard nos, seen films excluded);
+  no yeses → no picks; `extend` (Result → Swiping, 15 more, result cleared, decided again); reasons for recommended
+  picks (`explain-pick.v3`). Out: taste-room blend (BE-26), tiebreak (P-04), the screens (FE-26).
+- **Acceptance:** per §6 and ADR-0034. **Tests:** start deals 15 and votes never extend; recommendations never include a
+  deck film, a hard no or a seen film; extend: host only, back to swiping at 30, `room.deck_full`, not after a match;
+  the room is decided again; eval cases for `explain-pick.v3`.
+
+### FE-26 — Close call with recommendations and "Swipe 15 more" (ADR-0034) · `Done`
+- **Objective:** the close-call board shows recommended films and lets the host extend the deck.
+- **Deps:** BE-27, FE-11. **Modules:** `src/features/rooms/`, `src/mocks/`.
+- **Contract:** §6 (`extend`, `RoomPickDto.source`, `RoomResultDto.canExtend`); event `deckExtended`.
+- **Scope:** in: `useExtendRoom`; `source: "recommended"` picks labelled "Recommended for your group" with their reason
+  and no vote lines; host button "Swipe 15 more" when `canExtend` (others: "The host can deal 15 more"); `deckExtended`
+  during a result → back to swiping for everyone; mocks. Out: taste-room blend (FE-25).
+- **Acceptance / Tests:** with mocks: a close call renders deck and recommended picks; the host extends and lands on
+  swiping at "15 OF 30"; a non-host follows on `deckExtended`; no button after a match.
 
 ## Library
 
@@ -884,6 +1092,28 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
   changes, sampler weights, mood-only and "Just swipe" decks.
 - **Acceptance:** a taste deck can deal an eligible film outside the popular pool when it is the closest to the profile;
   decks without taste are unchanged. **Tests:** slice test with the Fake embedding client.
+
+### BE-23 — Persist the Data Protection keys (issue #64) · `Done` (PR #88)
+- **Objective:** sessions, antiforgery tokens and reset links survive restarts and deploys.
+- **Deps:** none (needed before OPS-07 goes live). **Modules:** `Ithaca.Infrastructure` (Identity/DI), a migration.
+- **Contract:** none. **Scope:** in: keys in PostgreSQL (so the OPS-08 dumps cover them), application name `Ithaca`.
+  Out: key encryption at rest (decide with OPS-08 if wanted).
+- **Acceptance:** still signed in after an API restart or recreate; a reset link sent before it still works.
+  **Tests:** a cookie survives a new host on the same database.
+
+### BE-24 — Real client IPs behind Cloudflare (issue #74) · `Done` (PR #102)
+- **Objective:** per-IP rate limits see each user, not a Cloudflare address.
+- **Deps:** none (needed before OPS-07 goes live). **Modules:** `Ithaca.Api/RateLimiting` (`EdgeClientAddress`,
+  `RateLimitOptions.EdgeProxyKey`), `Program.cs`, `.env.example`, `docs/backend-conventions.md`, `docs/api-contract.md` §2.
+- **Contract:** none (§2 wording only). **Scope:** in: the API believes a client IP only from our Worker, which sends
+  it in `X-Ithaca-Client-IP` with a shared secret in `X-Ithaca-Edge-Key` (`RateLimits:EdgeProxyKey`); with a key set,
+  `X-Forwarded-For` is ignored; a mismatch is logged (never the key); without a key, development and the local Docker
+  stack are unchanged. Trusting Cloudflare's IP ranges was rejected: any Cloudflare customer's Worker can reach the
+  proxied origin with any headers. Out: the Worker, the deploy and the production `.env` (OPS-07).
+- **Acceptance:** two clients through the Worker get separate limits; without the right key (another Worker, a direct
+  call to `origin.<domain>`, a forged `X-Forwarded-For`) the peer address counts; the edge headers never reach the app;
+  checked once on the live domain after the first deploy (OPS-07). **Tests:** `ClientIpTests` through the real
+  middleware order, `Fixes #74`.
 
 ### FE-21 — Sentry in the SPA and a crash screen (ADR-0028) · `Done` (PR #77)
 - **Objective:** errors on users' phones reach Sentry, and a crash shows a friendly screen instead of a blank page.

@@ -16,11 +16,12 @@ public sealed class ErrorStatusCodesTests
         codes.ShouldBe(ErrorStatusCodes.MappedCodes, ignoreOrder: true);
     }
 
-    /// <summary>BE-17: the contract-stub code is gone, so nothing answers 501 any more; a stub that comes back re-adds it.</summary>
+    /// <summary>No endpoint is stubbed (BE-29), so no error code maps to 501.</summary>
     [Fact]
     public void NoErrorCode_MapsToNotImplemented()
     {
-        ErrorStatusCodes.MappedCodes.ShouldNotContain(code => ErrorStatusCodes.For(code) == StatusCodes.Status501NotImplemented);
+        ErrorStatusCodes.MappedCodes.Where(code => ErrorStatusCodes.For(code) == StatusCodes.Status501NotImplemented)
+            .ShouldBeEmpty();
     }
 
     [Fact]

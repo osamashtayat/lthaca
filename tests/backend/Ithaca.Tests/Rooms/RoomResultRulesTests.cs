@@ -9,7 +9,7 @@ public sealed class RoomResultRulesTests
     private static readonly DateTimeOffset Now = new(2026, 11, 15, 20, 0, 0, TimeSpan.Zero);
 
     private static CardTally Card(int position, int yes, int no, int votes, double? popularity = 10) =>
-        new(new Guid(position, 0, 0, new byte[8]), position, popularity, yes, no, votes);
+        new(new Guid(position, 0, 0, new byte[8]), new Guid(0, (short)position, 0, new byte[8]), position, popularity, yes, no, votes);
 
     private static Guid Id(int position) => new(position, 0, 0, new byte[8]);
 
@@ -118,6 +118,158 @@ public sealed class RoomResultRulesTests
     }
 
     /// <summary>Records compare their list by reference; compare kind and picks instead.</summary>
+    [Fact]
+    public void WithRecommendations_KeepsTheBestCard_AndAtMostTwoFilms_OnlyOnACloseCallWithPicks()
+    {
+        Guid[] films = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
+        var compromise = new RoomVerdict(RoomResultKind.Compromise, [Id(4), Id(2), Id(9)]);
+
+        var withFilms = RoomResultRules.WithRecommendations(compromise, films);
+
+        withFilms.Kind.ShouldBe(RoomResultKind.Compromise);
+        withFilms.Picks.ShouldBe([Id(4)]);
+        withFilms.Recommendations.ShouldBe(films.Take(RoomResultRules.MaxRecommendations));
+        RoomResultRules.WithRecommendations(compromise, []).ShouldBeSameAs(compromise, "nothing near: the compromise stays as it was");
+        var nobodyYes = new RoomVerdict(RoomResultKind.Compromise, []);
+        RoomResultRules.WithRecommendations(nobodyYes, films).ShouldBeSameAs(nobodyYes, "no yes, nothing to recommend from");
+        var match = new RoomVerdict(RoomResultKind.Match, [Id(1)]);
+        RoomResultRules.WithRecommendations(match, films).ShouldBeSameAs(match);
+    }
+
+    [Fact]
+    public void Reopen_OnlyAfterACloseCall_ClearsTheResult_AndTheRoomCanBeDecidedAgain()
+    {
+        var room = Room.Create("POP-428", "Friday", RoomMode.JustSwipe, null, Now);
+        Guid[] members = [Guid.NewGuid()];
+        room.Reopen().ShouldBeFalse("a lobby has no result");
+        room.Start();
+        var closeCall = new RoomVerdict(RoomResultKind.Compromise, [Id(1)]) { Recommendations = [Guid.NewGuid(), Guid.NewGuid()] };
+        room.Decide(closeCall, members, [Guid.NewGuid()], Now).ShouldBeTrue();
+        room.Explain(["a", null, "c"]).ShouldBeTrue("one reason per deck pick and recommendation");
+
+        room.Reopen().ShouldBeTrue();
+
+        room.Status.ShouldBe(RoomStatus.Swiping);
+        room.ResultKind.ShouldBeNull();
+        room.DecidedAt.ShouldBeNull();
+        room.ResultPicks.ShouldBeEmpty();
+        room.ResultRecommendations.ShouldBeEmpty();
+        room.ResultVotes.ShouldBeEmpty();
+        room.ResultReasons.ShouldBeNull();
+        room.Decide(new RoomVerdict(RoomResultKind.Match, [Id(2)]), members, [], Now).ShouldBeTrue("a new round is decided again");
+        room.Reopen().ShouldBeFalse("a match is final");
+    }
+
+    [Fact]
+    public void Decide_RecommendationsComeOnlyAfterOneDeckPick_AndAtMostTwo()
+    {
+        var room = Room.Create("POP-428", "Friday", RoomMode.JustSwipe, null, Now);
+        room.Start();
+        Guid[] members = [Guid.NewGuid()];
+
+        Should.Throw<DomainException>(() => room.Decide(new RoomVerdict(RoomResultKind.Compromise, [Id(1), Id(2)]) { Recommendations = [Guid.NewGuid()] }, members, [], Now));
+        Should.Throw<DomainException>(() => room.Decide(new RoomVerdict(RoomResultKind.Compromise, [Id(1)]) { Recommendations = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()] }, members, [], Now));
+        Should.Throw<DomainException>(() => room.Decide(new RoomVerdict(RoomResultKind.Match, [Id(1)]) { Recommendations = [Guid.NewGuid()] }, members, [], Now));
+    }
+
+    [Fact]
+    public void Blend_OnlyATasteRoomInTheLobby_StoresPicksMatchesAndPaddedBecause()
+    {
+        Guid[] members = [Guid.NewGuid(), Guid.NewGuid()];
+        BlendPick[] picks = [new(Guid.NewGuid(), 91, [550, 13]), new(Guid.NewGuid(), 80, [550]), new(Guid.NewGuid(), 72, [])];
+
+        var swipe = Room.Create("POP-428", "Friday", RoomMode.JustSwipe, null, Now);
+        swipe.Blend(picks, members, Now).ShouldBeFalse("only a taste room blends");
+        swipe.Status.ShouldBe(RoomStatus.Lobby);
+
+        var room = Room.Create("POP-429", "Friday", RoomMode.Taste, null, Now);
+        room.Blend(picks, members, Now).ShouldBeTrue();
+        room.Status.ShouldBe(RoomStatus.Result);
+        room.ResultKind.ShouldBe(RoomResultKind.Blend);
+        room.DecidedAt.ShouldBe(Now);
+        room.ResultPicks.ShouldBeEmpty();
+        room.ResultRecommendations.ShouldBe(picks.Select(p => p.FilmId).ToArray());
+        room.ResultMatches.ShouldBe([91, 80, 72]);
+        room.ResultBecause.ShouldBe([550, 13, 550, 0, 0, 0]);
+        room.ResultMembers.ShouldBe(members);
+        room.Blend(picks, members, Now).ShouldBeFalse("only from the lobby");
+        room.Reopen().ShouldBeFalse("a blend is not a close call");
+    }
+
+    [Fact]
+    public void Blend_MayBeEmpty_ButRejectsTooManyDuplicatesOrBadBecause()
+    {
+        Guid[] members = [Guid.NewGuid()];
+        var film = Guid.NewGuid();
+
+        var empty = Room.Create("POP-428", "Friday", RoomMode.Taste, null, Now);
+        empty.Blend([], members, Now).ShouldBeTrue("nobody's taste counts: an empty result");
+        empty.ResultRecommendations.ShouldBeEmpty();
+
+        var room = Room.Create("POP-429", "Friday", RoomMode.Taste, null, Now);
+        Should.Throw<DomainException>(() => room.Blend([.. Enumerable.Range(0, 4).Select(_ => new BlendPick(Guid.NewGuid(), 50, []))], members, Now));
+        Should.Throw<DomainException>(() => room.Blend([new(film, 50, []), new(film, 40, [])], members, Now));
+        Should.Throw<DomainException>(() => room.Blend([new(film, 50, [1, 2, 3])], members, Now));
+        Should.Throw<DomainException>(() => room.Blend([new(film, 50, [0])], members, Now));
+        Should.Throw<DomainException>(() => room.Blend([new(film, 50, [])], [], Now));
+        room.Status.ShouldBe(RoomStatus.Lobby);
+    }
+
+    [Theory]
+    [InlineData(1, 1, true)]
+    [InlineData(1, 2, true)]
+    [InlineData(1, 3, false)]
+    [InlineData(2, 3, true)]
+    [InlineData(2, 4, true)]
+    [InlineData(0, 1, false)]
+    [InlineData(0, 4, false)]
+    [InlineData(0, 0, false)]
+    public void CanRefresh_AtHalfThePresentMembers(int rejects, int present, bool expected) =>
+        RoomResultRules.CanRefresh(RoomStatus.Result, RoomResultKind.Blend, rejects, present).ShouldBe(expected);
+
+    [Theory]
+    [InlineData(RoomStatus.Closed, RoomResultKind.Blend)]
+    [InlineData(RoomStatus.Result, RoomResultKind.Compromise)]
+    [InlineData(RoomStatus.Result, RoomResultKind.Match)]
+    [InlineData(RoomStatus.Result, null)]
+    public void CanRefresh_OnlyAnOpenBlend(RoomStatus status, RoomResultKind? kind) =>
+        RoomResultRules.CanRefresh(status, kind, 2, 2).ShouldBeFalse();
+
+    [Fact]
+    public void Refresh_ReplacesTheBlend_StartsTheNextRound_AndRemembersEveryShownFilm()
+    {
+        Guid[] members = [Guid.NewGuid(), Guid.NewGuid()];
+        var room = Room.Create("POP-430", "Friday", RoomMode.Taste, null, Now);
+        BlendPick[] first = [new(Guid.NewGuid(), 90, [550]), new(Guid.NewGuid(), 80, [])];
+        room.Blend(first, members, Now).ShouldBeTrue();
+        room.ResultRound.ShouldBe(1);
+        room.ResultShownFilms.ShouldBe(first.Select(p => p.FilmId).ToArray());
+
+        var later = Now.AddMinutes(5);
+        BlendPick[] second = [new(Guid.NewGuid(), 70, [13, 550])];
+        room.Refresh(second, [members[0]], later).ShouldBeTrue();
+
+        room.ResultRound.ShouldBe(2);
+        room.DecidedAt.ShouldBe(later);
+        room.ResultMembers.ShouldBe([members[0]]);
+        room.ResultRecommendations.ShouldBe([second[0].FilmId]);
+        room.ResultMatches.ShouldBe([70]);
+        room.ResultBecause.ShouldBe([13, 550]);
+        room.ResultShownFilms.ShouldBe([.. first.Select(p => p.FilmId), second[0].FilmId]);
+        Should.Throw<DomainException>(() => room.Refresh([new(first[0].FilmId, 60, [])], members, later), "never a film shown before");
+        Should.Throw<DomainException>(() => room.Refresh([], members, later), "a refresh that finds nothing isn't stored");
+        room.Close(later).ShouldBeTrue();
+        room.Refresh([new(Guid.NewGuid(), 60, [])], members, later).ShouldBeFalse("a closed room keeps its result");
+    }
+
+    [Fact]
+    public void Refresh_OnlyABlend()
+    {
+        var room = Room.Create("POP-431", "Friday", RoomMode.Taste, null, Now);
+        room.Refresh([new(Guid.NewGuid(), 60, [])], [Guid.NewGuid()], Now).ShouldBeFalse("still in the lobby");
+        room.ResultRound.ShouldBe(1);
+    }
+
     private sealed class MatchComparer : IEqualityComparer<RoomVerdict?>
     {
         public bool Equals(RoomVerdict? x, RoomVerdict? y) =>

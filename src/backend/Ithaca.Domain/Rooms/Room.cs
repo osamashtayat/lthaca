@@ -59,6 +59,33 @@ public sealed class Room
     /// <summary>The picked deck items, best first: one for a match, up to <see cref="RoomResultRules.MaxCompromisePicks"/> for a compromise.</summary>
     public Guid[] ResultPicks { get; private set; } = [];
 
+    /// <summary>
+    /// Films outside the deck recommended on a close call, best first, after <see cref="ResultPicks"/> (ADR-0034); empty
+    /// otherwise.
+    /// </summary>
+    public Guid[] ResultRecommendations { get; private set; } = [];
+
+    /// <summary>
+    /// A taste room's blend (ADR-0035): each pick's match (1–99), aligned with <see cref="ResultRecommendations"/>; empty
+    /// otherwise.
+    /// </summary>
+    public int[] ResultMatches { get; private set; } = [];
+
+    /// <summary>
+    /// A taste room's blend: <see cref="RoomResultRules.MaxBlendBecause"/> slots per pick, in pick order, each the TMDB id
+    /// of a pooled film nearest to that pick or 0 when there is none; empty otherwise.
+    /// </summary>
+    public int[] ResultBecause { get; private set; } = [];
+
+    /// <summary>A taste room's blend: 1, plus one per host refresh (ADR-0036); 1 for every other result.</summary>
+    public int ResultRound { get; private set; } = 1;
+
+    /// <summary>
+    /// A taste room's blend: every film shown in any round, first round first (ADR-0036), so a refresh never repeats one;
+    /// empty otherwise.
+    /// </summary>
+    public Guid[] ResultShownFilms { get; private set; } = [];
+
     /// <summary>The members present when the room was decided: whose votes the result shows, so it doesn't change when people leave.</summary>
     public Guid[] ResultMembers { get; private set; } = [];
 
@@ -69,7 +96,7 @@ public sealed class Room
     public Guid[] ResultVotes { get; private set; } = [];
 
     /// <summary>
-    /// One reason per pick, aligned with <see cref="ResultPicks"/> (null where there is none), written once by the AI after
+    /// One reason per pick, aligned with <see cref="ResultPicks"/> then <see cref="ResultRecommendations"/> (null where there is none), written once by the AI after
     /// the decision (BE-13). Null until then, so everyone in the room sees the same reasons.
     /// </summary>
     public string?[]? ResultReasons { get; private set; }
@@ -115,7 +142,7 @@ public sealed class Room
 
     /// <summary>
     /// Records the room's result and ends swiping. False unless the room was swiping (nothing changed): a room is decided
-    /// once.
+    /// once per round (<see cref="Reopen"/> starts another, ADR-0034).
     /// </summary>
     public bool Decide(RoomVerdict verdict, IReadOnlyCollection<Guid> memberIds, IEnumerable<Guid> voteIds, DateTimeOffset now)
     {
@@ -124,13 +151,17 @@ public sealed class Room
         ArgumentNullException.ThrowIfNull(voteIds);
         var valid = verdict.Kind switch
         {
-            RoomResultKind.Match => verdict.Picks.Count == 1,
-            RoomResultKind.Compromise => verdict.Picks.Count <= RoomResultRules.MaxCompromisePicks,
+            RoomResultKind.Match => verdict.Picks.Count == 1 && verdict.Recommendations.Count == 0,
+            RoomResultKind.Compromise => verdict.Recommendations.Count == 0
+                ? verdict.Picks.Count <= RoomResultRules.MaxCompromisePicks
+                : verdict.Picks.Count == 1 && verdict.Recommendations.Count <= RoomResultRules.MaxRecommendations,
             _ => false,
         };
         if (!valid || memberIds.Count == 0)
         {
-            throw new DomainException(ErrorCodes.Validation, "A match has one pick, a compromise at most three, and someone decided.");
+            throw new DomainException(
+                ErrorCodes.Validation,
+                "A match has one pick; a compromise at most three, or one with up to two recommendations; and someone decided.");
         }
 
         if (Status != RoomStatus.Swiping)
@@ -142,9 +173,76 @@ public sealed class Room
         ResultKind = verdict.Kind;
         DecidedAt = now;
         ResultPicks = [.. verdict.Picks];
+        ResultRecommendations = [.. verdict.Recommendations];
         ResultMembers = [.. memberIds];
         ResultVotes = [.. voteIds];
         return true;
+    }
+
+    /// <summary>
+    /// A taste room goes straight from the lobby to its result (ADR-0035): <paramref name="picks"/> best first, stored as
+    /// films outside any deck. False unless the room is a taste room in the lobby (nothing changed).
+    /// </summary>
+    public bool Blend(IReadOnlyList<BlendPick> picks, IReadOnlyCollection<Guid> memberIds, DateTimeOffset now)
+    {
+        ValidateBlend(picks, memberIds);
+
+        if (Mode != RoomMode.Taste || Status != RoomStatus.Lobby)
+        {
+            return false;
+        }
+
+        Status = RoomStatus.Result;
+        ResultKind = RoomResultKind.Blend;
+        ResultRound = 1;
+        ResultShownFilms = [];
+        StoreBlend(picks, memberIds, now);
+        return true;
+    }
+
+    /// <summary>
+    /// The host refreshes a taste room's blend (ADR-0036): <paramref name="picks"/> (films the room hasn't been shown, the
+    /// caller's check) replace the result and start the next round. False unless the room holds a blend and isn't closed
+    /// (nothing changed). Whether enough members asked is <see cref="RoomResultRules.CanRefresh"/>, the caller's.
+    /// </summary>
+    public bool Refresh(IReadOnlyList<BlendPick> picks, IReadOnlyCollection<Guid> memberIds, DateTimeOffset now)
+    {
+        ValidateBlend(picks, memberIds);
+        if (picks.Count == 0 || picks.Any(p => ResultShownFilms.Contains(p.FilmId) || ResultRecommendations.Contains(p.FilmId)))
+        {
+            throw new DomainException(ErrorCodes.Validation, "A refresh brings at least one film the room hasn't been shown.");
+        }
+
+        if (Status != RoomStatus.Result || ResultKind != RoomResultKind.Blend)
+        {
+            return false;
+        }
+
+        ResultRound++;
+        StoreBlend(picks, memberIds, now);
+        return true;
+    }
+
+    private static void ValidateBlend(IReadOnlyList<BlendPick> picks, IReadOnlyCollection<Guid> memberIds)
+    {
+        ArgumentNullException.ThrowIfNull(picks);
+        ArgumentNullException.ThrowIfNull(memberIds);
+        if (picks.Count > RoomResultRules.MaxBlendPicks || memberIds.Count == 0
+            || picks.Any(p => p.BecauseTmdbIds.Count > RoomResultRules.MaxBlendBecause || p.BecauseTmdbIds.Any(id => id <= 0))
+            || picks.DistinctBy(p => p.FilmId).Count() != picks.Count)
+        {
+            throw new DomainException(ErrorCodes.Validation, $"A blend has at most {RoomResultRules.MaxBlendPicks} distinct films, each with up to {RoomResultRules.MaxBlendBecause} pooled films, and someone decided.");
+        }
+    }
+
+    private void StoreBlend(IReadOnlyList<BlendPick> picks, IReadOnlyCollection<Guid> memberIds, DateTimeOffset now)
+    {
+        DecidedAt = now;
+        ResultRecommendations = [.. picks.Select(p => p.FilmId)];
+        ResultShownFilms = [.. ResultShownFilms, .. ResultRecommendations];
+        ResultMatches = [.. picks.Select(p => p.Match)];
+        ResultBecause = [.. picks.SelectMany(p => p.BecauseTmdbIds.Concat(Enumerable.Repeat(0, RoomResultRules.MaxBlendBecause - p.BecauseTmdbIds.Count)))];
+        ResultMembers = [.. memberIds];
     }
 
     /// <summary>
@@ -154,7 +252,7 @@ public sealed class Room
     public bool Explain(IReadOnlyList<string?> reasons)
     {
         ArgumentNullException.ThrowIfNull(reasons);
-        if (ResultKind is null || reasons.Count != ResultPicks.Length || reasons.Any(r => r is not null && PickReason.Clean(r) != r))
+        if (ResultKind is null || reasons.Count != ResultPicks.Length + ResultRecommendations.Length || reasons.Any(r => r is not null && PickReason.Clean(r) != r))
         {
             throw new DomainException(ErrorCodes.Validation, "A decided room gets one trimmed reason (or none) per pick.");
         }
@@ -165,6 +263,32 @@ public sealed class Room
         }
 
         ResultReasons = [.. reasons];
+        return true;
+    }
+
+    /// <summary>
+    /// The host extends a close call (ADR-0034): swiping again, the result cleared; the deal and the deck cap are the
+    /// caller's. False unless the room holds a compromise (nothing changed): a match or a closed room stays as it is.
+    /// </summary>
+    public bool Reopen()
+    {
+        if (Status != RoomStatus.Result || ResultKind != RoomResultKind.Compromise)
+        {
+            return false;
+        }
+
+        Status = RoomStatus.Swiping;
+        ResultKind = null;
+        DecidedAt = null;
+        ResultPicks = [];
+        ResultRecommendations = [];
+        ResultMatches = [];
+        ResultBecause = [];
+        ResultRound = 1;
+        ResultShownFilms = [];
+        ResultMembers = [];
+        ResultVotes = [];
+        ResultReasons = null;
         return true;
     }
 
