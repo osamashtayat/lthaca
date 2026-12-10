@@ -60,7 +60,7 @@ export function TonightPage({ now: given }: { now?: Date }) {
         <TicketCard stubLabel="BY MOOD" stubValue="~">
           <div className="flex flex-col gap-3">
             <h2 className="text-xl font-extrabold tracking-tight">By mood</h2>
-            <p className="text-ink-muted">Tell us the vibe and we deal a deck to match.</p>
+            <p className="text-ink-muted">Tell us the vibe and we pick three films for you.</p>
             <ButtonLink to={to('/mood')}>
               Pick a mood
             </ButtonLink>

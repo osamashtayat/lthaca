@@ -349,7 +349,7 @@ lint, test, build.
   failure → picks without reasons; an id the LLM made up is dropped; `seenThese` updates the library; mood-pick eval
   cases (exclusions honoured, runtime honoured, injection in refine text, no title in reasons).
 
-### FE-29 — Mood picks screens (ADR-0038) · `Todo`
+### FE-29 — Mood picks screens (ADR-0038) · `Done` (PR #136)
 - **Objective:** By mood ends on 3 picks the person can open or steer, instead of a deck.
 - **Deps:** BE-29a. **Modules:** `src/features/mood/`, `src/shared/query/queryKeys.ts`, `src/app/routes.tsx`, `src/mocks/`.
 - **Contract:** §15.
