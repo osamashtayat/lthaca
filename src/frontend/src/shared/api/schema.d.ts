@@ -4580,7 +4580,7 @@ export interface components {
             tmdbIds: number[];
         };
         TasteRecommendationDto: {
-            film: components["schemas"]["FilmSummaryDto"];
+            film: components["schemas"]["FilmDto"];
             /** Format: int32 */
             match: number;
             because: components["schemas"]["FilmSummaryDto"][];

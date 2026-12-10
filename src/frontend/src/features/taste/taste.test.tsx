@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MOCK_SIGNALS_NEEDED, setMockTaste } from '@/mocks/tasteStore'
 import { getMockUserFilm, isOnMockWatchlist, putMockUserFilm } from '@/mocks/libraryStore'
@@ -17,6 +17,18 @@ function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>
 }
 
+function FilmStub() {
+  const navigate = useNavigate()
+  return (
+    <div>
+      <p>film page</p>
+      <button type="button" onClick={() => void navigate(-1)}>
+        Back
+      </button>
+    </div>
+  )
+}
+
 function renderTaste() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   render(
@@ -28,7 +40,7 @@ function renderTaste() {
           <Route path="/deck" element={<p>just swipe</p>} />
           <Route path="/deck/:deckId" element={<p>the deck</p>} />
           <Route path="/browse" element={<p>browse</p>} />
-          <Route path="/films/:tmdbId" element={<p>film page</p>} />
+          <Route path="/films/:tmdbId" element={<FilmStub />} />
         </Routes>
         <Where />
       </MemoryRouter>
@@ -235,6 +247,47 @@ describe('By taste, "Show me others" (ADR-0036)', () => {
     await user.click(screen.getByRole('button', { name: 'Show me others' }))
     await waitFor(() => expect(screen.queryByRole('link', { name: /Fight Club/ })).toBeNull())
     expect(await shownHrefs()).toEqual(others)
+  })
+
+  it('shows each film overview above "Because you loved …" in the card', async () => {
+    setMockTaste(READY)
+    renderTaste()
+    const fightClub = await card('Fight Club')
+    const overview = mockFilms.find((f) => f.title === 'Fight Club')?.overview ?? ''
+    expect(overview.length).toBeGreaterThan(0)
+    const overviewEl = within(fightClub).getByText(overview)
+    const becauseEl = within(fightClub).getByText(/Because you loved/)
+    expect(overviewEl.compareDocumentPosition(becauseEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('pages back and forth between sets and restores the current page when coming back from a film', async () => {
+    setMockTaste(READY)
+    const user = userEvent.setup()
+    renderTaste()
+    const first = await shownHrefs()
+
+    await user.click(screen.getByRole('button', { name: 'Show me others' }))
+    await waitFor(() => expect(screen.queryByRole('link', { name: /Fight Club/ })).toBeNull())
+    const second = await shownHrefs()
+    expect(screen.getByText('Page 2 of 2')).toBeTruthy()
+
+    // Open a film on page 2, then press Back: page 2 is restored instead of jumping back to page 1.
+    const secondLinks = within(screen.getByRole('list', { name: 'Recommended for you' })).getAllByRole('link')
+    await user.click(secondLinks[0] as HTMLElement)
+    expect(await screen.findByText('film page')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByText('Page 2 of 2')).toBeTruthy()
+    expect(await shownHrefs()).toEqual(second)
+
+    // Paging back and forth between page 1 and page 2.
+    await user.click(screen.getByRole('button', { name: 'Previous' }))
+    expect(await screen.findByText('Page 1 of 2')).toBeTruthy()
+    expect(await shownHrefs()).toEqual(first)
+    expect((screen.getByRole('button', { name: 'Previous' }) as HTMLButtonElement).disabled).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Page 2 of 2')).toBeTruthy()
+    expect(await shownHrefs()).toEqual(second)
   })
 
   it('over the server\'s limit it offers Start over with the server\'s message', async () => {

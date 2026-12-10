@@ -26,19 +26,22 @@ export function RecommendationCard({ item }: { item: TasteRecommendation }) {
 
   return (
     <li className="flex flex-col gap-3 rounded-tile border-2 border-ink bg-cream p-3 shadow-hard" aria-busy={leaving}>
-      <Link to={`/films/${film.tmdbId}`} className="flex gap-3 text-ink no-underline">
-        <Poster src={tmdbImageUrl(film.posterPath, 'w342')} alt={`${film.title} poster`} className="w-20 shrink-0" />
-        <span className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-lg leading-tight font-extrabold tracking-tight">{film.title}</span>
-          <MonoLabel>
-            {film.releaseYear ?? '—'} · <span className="text-pink-text">{match}% match</span>
-          </MonoLabel>
-          {because.length > 0 && (
-            <span className="text-sm text-ink-muted">
-              Because you loved {because.map((f) => f.title).join(', ')}
-            </span>
-          )}
+      <Link to={`/films/${film.tmdbId}`} className="flex flex-col gap-2.5 text-ink no-underline">
+        <span className="flex gap-3">
+          <Poster src={tmdbImageUrl(film.posterPath, 'w342')} alt={`${film.title} poster`} className="w-20 shrink-0" />
+          <span className="flex min-w-0 flex-col gap-1.5">
+            <span className="text-lg leading-tight font-extrabold tracking-tight">{film.title}</span>
+            <MonoLabel>
+              {film.releaseYear ?? '—'} · <span className="text-pink-text">{match}% match</span>
+            </MonoLabel>
+          </span>
         </span>
+        {film.overview && <span className="line-clamp-3 text-sm text-ink">{film.overview}</span>}
+        {because.length > 0 && (
+          <span className="text-sm text-ink-muted">
+            Because you loved {because.map((f) => f.title).join(', ')}
+          </span>
+        )}
       </Link>
       <div className="flex gap-2">
         <button type="button" aria-pressed={saved} onClick={() => save(film.tmdbId, !saved)} className={`${action} ${saved ? 'bg-ink text-cream' : 'bg-yellow text-ink'}`}>

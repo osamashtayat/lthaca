@@ -58,11 +58,12 @@ export function getMockRecommendations(limit: number, exclude: ReadonlySet<numbe
       return !state || !(state.liked || state.seen || state.rating !== null)
     })
     .slice(0, limit)
-    .flatMap((f, index) => {
-      const film = getMockUserFilm(f.tmdbId)?.film
-      if (!film) return []
-      return [{ film, match: Math.max(1, 97 - index * 4), because: because.slice(0, 1 + (index % 2)), onWatchlist: isOnMockWatchlist(f.tmdbId) }]
-    })
+    .map((f, index) => ({
+      film: f,
+      match: Math.max(1, 97 - index * 4),
+      because: because.slice(0, 1 + (index % 2)),
+      onWatchlist: isOnMockWatchlist(f.tmdbId),
+    }))
   return { items }
 }
 

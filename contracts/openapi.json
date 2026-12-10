@@ -7595,7 +7595,7 @@
         "type": "object",
         "properties": {
           "film": {
-            "$ref": "#/components/schemas/FilmSummaryDto"
+            "$ref": "#/components/schemas/FilmDto"
           },
           "match": {
             "type": "integer",

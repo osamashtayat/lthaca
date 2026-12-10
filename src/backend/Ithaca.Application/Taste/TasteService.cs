@@ -106,9 +106,9 @@ public sealed class TasteService(
         }
 
         var tmdbIds = picks.Select(p => p.TmdbId).Concat(picks.SelectMany(p => p.BecauseTmdbIds)).Distinct().ToList();
-        var summaries = await db.Films.AsNoTracking()
+        var details = await db.Films.AsNoTracking()
             .Where(f => tmdbIds.Contains(f.TmdbId))
-            .Select(FilmProjections.Summary)
+            .Select(FilmProjections.Dto)
             .ToDictionaryAsync(f => f.TmdbId, ct);
         var pickedIds = picks.Select(p => p.FilmId).ToList();
         var onWatchlist = (await db.UserFilms.AsNoTracking()
@@ -119,12 +119,15 @@ public sealed class TasteService(
 
         return new TasteRecommendationsDto(picks
             .Select(p => new TasteRecommendationDto(
-                summaries[p.TmdbId],
+                details[p.TmdbId],
                 p.Match,
-                p.BecauseTmdbIds.Select(id => summaries[id]).ToList(),
+                p.BecauseTmdbIds.Select(id => ToSummary(details[id])).ToList(),
                 onWatchlist.Contains(p.FilmId)))
             .ToList());
     }
+
+    private static FilmSummaryDto ToSummary(FilmDto f) =>
+        new(f.TmdbId, f.Title, f.ReleaseYear, f.PosterPath, f.RuntimeMinutes, f.Genres, f.VoteAverage);
 
     /// <summary>
     /// "Not for me" on a recommendation (ADR-0033): the film is never recommended again and counts against the caller's
