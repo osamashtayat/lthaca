@@ -1212,7 +1212,7 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
 | L2 | Where the site runs | **Decided (2026-11-13): Cloudflare Pages + a Worker routing `/api` and `/hubs` to the VPS (B1).** ADR-0030 |
 | L3 | Monthly AI budget (Anthropic + Voyage) | **Decided (2026-11-16): $25 per month.** BE-19 enforces a daily share of it (and falls back to the mood chips when it's reached or the AI fails); OPS-10 sets each provider's dashboard limit at or below it |
 | L4 | Email provider for password reset | **Decided (2026-11-15): Resend**, sending from a subdomain (e.g. `no-reply@mail.<domain>`), SPF/DKIM on Cloudflare DNS. Behind `IEmailSender`, so Postmark stays a one-class swap. The owner creates the account and key (user-secrets locally, `.env` on the VPS). Only BE-18 needs it; BE-18a doesn't |
-| L5 | Terms and Privacy texts | **Decided (2026-11-16): the short texts under "L5 texts" below**, drafted by an agent and kept by the owner (not legal advice). The owner fills [name or company], [email], [country] and [date] before launch |
+| L5 | Terms and Privacy texts | **Decided (2026-11-16): the short texts under "L5 texts" below**, drafted by an agent and kept by the owner (not legal advice). The owner fills [name or company], [email] and [date] before launch ([country] dropped with the "Where." point, 2026-12-10) |
 | L6 | Catalog size at launch | Enough for varied decks, e.g. several thousand films (843 today). Not a prerequisite for the Letterboxd import (ADR-0024 Q4, decided) |
 | L7 | Error tracking: logs only or an error service | **Decided (2026-11-16): Sentry** (EU region, org `osama-vz`, projects `ithaca-server` and `ithaca-frontend`) for errors, logs, traces, cron check-ins and masked error replays; users reported by internal id only; an uptime monitor on `/api/health/ready` (OPS-09). Alerts by email. ADR-0028 |
 | L8 | Analytics at launch? | None at launch (no cookie banner needed); decide later |
@@ -1246,8 +1246,9 @@ email: Resend; errors: Sentry, EU) ready for anyone who asks. The TMDB sentence 
    - an email provider for password resets;
    - an error-tracking service that sees an internal id, never your name or email.
 5. **Deleting.** Delete your account in Profile and your data goes with it. A guest's data goes when they leave the room.
-6. **Where.** Our servers are in [country].
-7. **Contact.** Questions or requests: [email]
+6. **Contact.** Questions or requests: [email]
+
+(Owner, 2026-12-10: the "Where." point was removed; it said the servers were in Jordan, but they are in Germany, ADR-0032.)
 
 ---
 
