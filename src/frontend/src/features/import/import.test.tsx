@@ -178,7 +178,7 @@ describe('Import: help', () => {
     renderImport()
     const help = await screen.findByRole('button', { name: 'How to get your Letterboxd file' })
     await user.click(help)
-    expect(await screen.findByRole('heading', { name: 'Get your Letterboxd file' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Get your Letterboxd ZIP' })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(document.activeElement).toBe(help))
   })
