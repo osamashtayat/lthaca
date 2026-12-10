@@ -8,13 +8,13 @@ namespace Ithaca.Api.Auth;
 /// </summary>
 public sealed class AnonymousActivityMiddleware(RequestDelegate next)
 {
-    public async Task InvokeAsync(HttpContext context, AnonymousService anonymous)
+    public async Task InvokeAsync(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(anonymous);
         if (context.User.IsAnonymousUser())
         {
-            await anonymous.TouchAsync(context.RequestAborted);
+            // Resolved only here: most requests aren't anonymous users' and need no database (e.g. /openapi).
+            await context.RequestServices.GetRequiredService<AnonymousService>().TouchAsync(context.RequestAborted);
         }
 
         await next(context);
