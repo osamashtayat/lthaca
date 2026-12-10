@@ -69,6 +69,17 @@ public sealed class Deck
         return new Deck(userId, null, source, moodQueryId, now);
     }
 
+    /// <summary>An anonymous user's solo deck moves to the account they signed in to (ADR-0039).</summary>
+    public void TransferToUser(Guid userId)
+    {
+        if (UserId is null || userId == Guid.Empty)
+        {
+            throw new DomainException(ErrorCodes.Validation, "Only a solo deck moves to another user.");
+        }
+
+        UserId = userId;
+    }
+
     /// <summary>A room's shared deck, dealt when the host starts (just swipe or mood).</summary>
     public static Deck ForRoom(Guid roomId, DeckSource source, DateTimeOffset now)
     {

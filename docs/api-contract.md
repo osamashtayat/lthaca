@@ -111,7 +111,8 @@ limit until it ends; refused requests don't count, every other answer does (also
 | `ai` | `PUT /api/rooms/{code}/mood`, `GET /api/decks/{deckId}/top`, `GET /api/rooms/{code}/result`, `POST /api/moods`, `POST /api/moods/{moodId}/refine` (§15) | 60 per 10 min |
 
 Anonymous users (ADR-0039) get tighter limits on the costly policies: `import-create` **1 per day** and `ai` **20 per
-10 min** (`RateLimits:Anonymous…` in `appsettings.json`); every other policy counts them like users. The AI budget (L3)
+10 min** (`RateLimits:Anonymous…` in `appsettings.json`), counted **per IP** across all anonymous users there (a new
+anonymous user is one call away, so a per-user count could be reset); every other policy counts them like users. The AI budget (L3)
 still caps spend for everyone.
 
 **As built (BE-17):** every endpoint is live, so the stub code (501 `server.not_implemented`), `ContractStub` and
@@ -135,6 +136,8 @@ and `POST /api/moods/{moodId}/refine` (§15) answer 501 `server.not_implemented`
 
 **As built (BE-30a):** the stub plumbing is back for anonymous accounts (ADR-0039): `POST /api/auth/anonymous` (§4)
 answers 501 `server.not_implemented` until BE-30 builds it and deletes the plumbing again.
+
+**As built (BE-30):** the row is live and the stub plumbing is deleted again, so no endpoint answers 501.
 
 ## 3. Shared shapes
 
@@ -231,6 +234,17 @@ type CurrentUserDto  = {
   - Room memberships (§6) move like a guest's; if the account is already a member of that room, the anonymous
     membership ends instead.
   The client sends nothing extra: after register or sign-in it refetches, as it already does.
+
+**As built (BE-30):**
+- An anonymous user is an Identity user with `is_anonymous`, no email or password (a check keeps every account's email
+  required); its principal carries `ithaca:kind=anonymous`, added by the claims factory so the per-request stamp check
+  keeps it. Deleting it (the purge) ends its session at the next request, like a deleted account.
+- `LastSeenAt` is written at most once a day per anonymous user, by a middleware right after authentication.
+- The move runs after the guest upgrade, in one save for library, dismissals, decks, mood picks and imports; room
+  memberships then move one by one with the guest upgrade's rule (a left membership moves only when the account has no
+  row in that room). The anonymous user is marked merged; the purge (hourly) sweeps it into the account once more, then
+  deletes it, so rows an import batch wrote meanwhile still arrive.
+- Rate limits: `RateLimits:Anonymous` (by IP), `RateLimits:AnonymousImportCreate`, `RateLimits:AnonymousAi`.
 - ⚠ Open (A1): a guest who opens a second room's link gets a new guest identity for that room and loses the first
   (one room per guest principal). Assumed acceptable.
 

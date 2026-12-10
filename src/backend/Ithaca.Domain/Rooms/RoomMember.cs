@@ -114,13 +114,14 @@ public sealed class RoomMember
     }
 
     /// <summary>
-    /// Guest upgrade (ADR-0012): the guest signed up or signed in, so this membership (and later its votes) becomes the user's.
+    /// Guest upgrade (ADR-0012), or an anonymous user's (ADR-0039): they signed up or signed in, so this membership (and its
+    /// votes) becomes the account's.
     /// </summary>
     public void TransferToUser(Guid userId)
     {
-        if (GuestId is null || userId == Guid.Empty)
+        if ((GuestId is null && UserId is null) || userId == Guid.Empty || userId == UserId)
         {
-            throw new DomainException(ErrorCodes.Validation, "Only a guest's membership moves to a user.");
+            throw new DomainException(ErrorCodes.Validation, "Only a guest's or an anonymous user's membership moves to a user.");
         }
 
         GuestId = null;

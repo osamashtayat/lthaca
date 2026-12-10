@@ -12,4 +12,16 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     public string DisplayName { get; set; } = "";
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>
+    /// An anonymous user (ADR-0039): no email, no password, made for a visitor's first solo action. Everything it owns
+    /// moves to an account on register or sign-in; the purge deletes it after <c>AnonymousUsers.IdleLifetime</c>.
+    /// </summary>
+    public bool IsAnonymous { get; set; }
+
+    /// <summary>Anonymous users only: the account it was moved to on sign-in; the purge deletes it shortly after.</summary>
+    public Guid? MergedInto { get; set; }
+
+    /// <summary>Anonymous users only: when it was last seen, touched at most once a day; the purge reads it.</summary>
+    public DateTimeOffset? LastSeenAt { get; set; }
 }

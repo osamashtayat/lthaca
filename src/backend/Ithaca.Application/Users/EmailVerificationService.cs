@@ -46,7 +46,7 @@ public sealed partial class EmailVerificationService(
     /// <summary>Sends a fresh verification link to the signed-in user when their email is not yet verified.</summary>
     public async Task<Result> ResendAsync(CancellationToken ct)
     {
-        if (current.Actor is not { IsUser: true } actor)
+        if (current.Actor is not { IsAccount: true } actor)
         {
             return AuthErrors.Unauthenticated;
         }

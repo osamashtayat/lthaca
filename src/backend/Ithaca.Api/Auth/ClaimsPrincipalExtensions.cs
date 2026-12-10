@@ -9,4 +9,8 @@ internal static class ClaimsPrincipalExtensions
     /// <summary>A guest principal (room-scoped, no Identity account). Anything else that is authenticated is a user.</summary>
     public static bool IsGuest(this ClaimsPrincipal? principal) =>
         principal?.HasClaim(ActorClaims.Kind, ActorClaims.GuestKind) == true;
+
+    /// <summary>An anonymous user (ADR-0039): a user for every user endpoint, refused by account endpoints.</summary>
+    public static bool IsAnonymousUser(this ClaimsPrincipal? principal) =>
+        principal?.HasClaim(ActorClaims.Kind, ActorClaims.AnonymousKind) == true;
 }

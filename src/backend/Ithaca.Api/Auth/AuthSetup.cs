@@ -18,8 +18,11 @@ public static class AuthSetup
     /// <summary>Readable by the SPA, which echoes it in <see cref="XsrfHeaderName"/> on every unsafe request.</summary>
     public const string XsrfTokenCookieName = "XSRF-TOKEN";
 
-    /// <summary>Sliding: every visit renews it, so phone users rarely sign in again (owner's choice, ADR-0023).</summary>
-    public static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(30);
+    /// <summary>
+    /// Sliding: every visit renews it, so phone users rarely sign in again (owner's choice, ADR-0023). The purge of
+    /// anonymous users (ADR-0039) counts from the same number.
+    /// </summary>
+    public static readonly TimeSpan SessionLifetime = AnonymousUsers.IdleLifetime;
 
     public static IServiceCollection AddIthacaAuth(this IServiceCollection services, IHostEnvironment environment)
     {
@@ -64,7 +67,10 @@ public static class AuthSetup
         services.AddAuthorizationBuilder()
             .AddPolicy(AuthPolicies.User, policy => policy
                 .RequireAuthenticatedUser()
-                .RequireAssertion(context => !context.User.IsGuest()));
+                .RequireAssertion(context => !context.User.IsGuest()))
+            .AddPolicy(AuthPolicies.Account, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context => !context.User.IsGuest() && !context.User.IsAnonymousUser()));
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, GuestAwareAuthorizationResultHandler>();
 
         services.AddHttpContextAccessor();
@@ -83,6 +89,12 @@ public static class AuthSetup
 /// <summary>Authorization policy names, for <c>[Authorize(Policy = …)]</c>.</summary>
 public static class AuthPolicies
 {
-    /// <summary>A signed-in <c>User</c>. Anonymous callers and guests get 401 <c>auth.unauthenticated</c>.</summary>
+    /// <summary>
+    /// A signed-in <c>User</c> or an anonymous user (ADR-0039). Callers without a session and guests get 401
+    /// <c>auth.unauthenticated</c>.
+    /// </summary>
     public const string User = "user";
+
+    /// <summary>A signed-in account only (profile, creating a room, resend-verification): anonymous users get 401 too.</summary>
+    public const string Account = "account";
 }

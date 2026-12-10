@@ -21,7 +21,7 @@ public sealed class HttpCurrentActor(IHttpContextAccessor accessor, HubCallerPri
 
             if (!principal.IsGuest())
             {
-                return new Actor(PrincipalKind.User, id, null, null);
+                return new Actor(PrincipalKind.User, id, null, null, IsAnonymous: principal.IsAnonymousUser());
             }
 
             return Guid.TryParse(principal.FindFirstValue(ActorClaims.RoomId), out var roomId)

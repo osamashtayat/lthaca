@@ -159,6 +159,20 @@ public sealed class MoodQuery
         };
 
     /// <summary>
+    /// An anonymous user's mood queries move to the account they signed in to (ADR-0039): solo picks, and a room mood
+    /// step answer, which stays on its membership (that moves too).
+    /// </summary>
+    public void TransferToUser(Guid userId)
+    {
+        if (UserId is null || userId == Guid.Empty)
+        {
+            throw new DomainException(ErrorCodes.Validation, "Only a user's mood query moves to another user.");
+        }
+
+        UserId = userId;
+    }
+
+    /// <summary>
     /// Makes this a room member's mood step answer, after interpretation: it belongs to the member (and goes with them) and
     /// drops the text, since only the derived filters are ever used again (owner, issue #51).
     /// </summary>

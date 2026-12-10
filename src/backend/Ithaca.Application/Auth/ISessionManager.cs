@@ -18,6 +18,31 @@ public interface ISessionManager
     /// </summary>
     Task<Result<Guid>> PasswordSignInAsync(string email, string password, CancellationToken ct);
 
+    /// <summary>
+    /// Creates an anonymous user (ADR-0039: no email, no password, <c>LastSeenAt</c> now) and signs it in with the normal
+    /// persistent session. Returns its id.
+    /// </summary>
+    Task<Guid> SignInAnonymousAsync(CancellationToken ct);
+
+    /// <summary>Sets an anonymous user's <c>LastSeenAt</c> to now when it is older than a day (one cheap update at most).</summary>
+    Task TouchAnonymousAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>
+    /// Stages, in the shared unit of work, that this anonymous user moved to <paramref name="accountId"/> (ADR-0039):
+    /// <c>MergedInto</c> set, <c>LastSeenAt</c> now (the purge deletes it an hour later) and a new security stamp, so any
+    /// other session of it ends. False when it is gone.
+    /// </summary>
+    Task<bool> StageMergedAsync(Guid anonymousUserId, Guid accountId, CancellationToken ct);
+
+    /// <summary>
+    /// Stages an anonymous user's display name (the name it joins a room with, ADR-0039) in the shared unit of work; the
+    /// caller's save commits it. False when it is gone or not anonymous.
+    /// </summary>
+    Task<bool> StageDisplayNameAsync(Guid anonymousUserId, string displayName, CancellationToken ct);
+
+    /// <summary>Deletes these users if they are anonymous (never an account), with everything they own (FK cascade).</summary>
+    Task<int> DeleteAnonymousUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct);
+
     /// <summary>Issues a guest session valid for one room (ADR-0012). Called by room join (BE-10).</summary>
     Task SignInGuestAsync(Guid guestId, Guid roomId, string roomCode);
 

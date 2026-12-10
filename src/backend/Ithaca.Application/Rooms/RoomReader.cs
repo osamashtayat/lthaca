@@ -45,7 +45,8 @@ public sealed class RoomReader(IAppDbContext db, TasteProfileReader tastes)
             .Select(m => new
             {
                 m.Id,
-                IsUser = m.UserId != null,
+                // An anonymous user's membership shows as a guest's (ADR-0039).
+                IsUser = m.UserId != null && users.Any(u => u.Id == m.UserId && !u.IsAnonymous),
                 m.JoinedAt,
                 AnsweredMood = moods.Any(q => q.RoomMemberId == m.Id),
                 TasteReady = m.UserId != null

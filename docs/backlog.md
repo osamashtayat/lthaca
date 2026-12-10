@@ -205,7 +205,7 @@ lint, test, build.
 - **Acceptance:** the row in `openapi.json`, answering 501 `server.not_implemented`; every new code mapped in all three
   places. **Tests:** stub slice test; `ErrorStatusCodesTests`.
 
-### BE-30 — Anonymous accounts and the move on sign-in (ADR-0039) · `Todo`
+### BE-30 — Anonymous accounts and the move on sign-in (ADR-0039) · `Done`
 - **Objective:** a visitor can use every solo feature without signing in, and everything moves to their account when
   they register or sign in.
 - **Deps:** BE-30a. **Modules:** `Domain/Users` or Identity user (`IsAnonymous`, `MergedInto`, `LastSeenAt`), migration,

@@ -35,6 +35,18 @@ public sealed class RateLimitOptions : IConfigSection
     [Required]
     public RateLimitRule Ai { get; init; } = new() { PermitLimit = 60, Window = TimeSpan.FromMinutes(10) };
 
+    /// <summary><c>POST /api/auth/anonymous</c>, by IP (ADR-0039): every identity is minted through an IP-limited call.</summary>
+    [Required]
+    public RateLimitRule Anonymous { get; init; } = new() { PermitLimit = 10, Window = TimeSpan.FromHours(1) };
+
+    /// <summary><see cref="ImportCreate"/> for an anonymous user (ADR-0039): imports cost TMDB calls.</summary>
+    [Required]
+    public RateLimitRule AnonymousImportCreate { get; init; } = new() { PermitLimit = 1, Window = TimeSpan.FromDays(1) };
+
+    /// <summary><see cref="Ai"/> for an anonymous user (ADR-0039).</summary>
+    [Required]
+    public RateLimitRule AnonymousAi { get; init; } = new() { PermitLimit = 20, Window = TimeSpan.FromMinutes(10) };
+
     /// <summary>
     /// Proxies (CIDR) whose <c>X-Forwarded-For</c> we believe, so per-IP limits see the client and not nginx. Loopback is
     /// always trusted. Only the last hop is read. Not used once <see cref="EdgeProxyKey"/> is set.
@@ -48,15 +60,21 @@ public sealed class RateLimitOptions : IConfigSection
     /// </summary>
     public string? EdgeProxyKey { get; init; }
 
-    public RateLimitRule RuleFor(string policy) => policy switch
+    /// <summary>The rule for a policy; an anonymous user's is tighter for imports and AI calls (ADR-0039).</summary>
+    public RateLimitRule RuleFor(string policy, bool anonymousUser = false) => policy switch
     {
         RateLimitPolicies.Auth => Auth,
         RateLimitPolicies.RoomJoin => RoomJoin,
         RateLimitPolicies.DeckCreate => DeckCreate,
-        RateLimitPolicies.ImportCreate => ImportCreate,
-        RateLimitPolicies.Ai => Ai,
+        RateLimitPolicies.ImportCreate => anonymousUser ? AnonymousImportCreate : ImportCreate,
+        RateLimitPolicies.Ai => anonymousUser ? AnonymousAi : Ai,
+        RateLimitPolicies.Anonymous => Anonymous,
         _ => throw new ArgumentOutOfRangeException(nameof(policy), policy, "Unknown rate limit policy."),
     };
+
+    /// <summary>Every rule, for the startup check.</summary>
+    public IEnumerable<RateLimitRule> AllRules =>
+        RateLimitPolicies.All.Select(p => RuleFor(p)).Concat([AnonymousImportCreate, AnonymousAi]);
 }
 
 /// <summary>At most <see cref="PermitLimit"/> requests per <see cref="Window"/>, counted from a partition's first request.</summary>
@@ -77,6 +95,7 @@ public static class RateLimitPolicies
     public const string DeckCreate = "deck-create";
     public const string ImportCreate = "import-create";
     public const string Ai = "ai";
+    public const string Anonymous = "anonymous";
 
-    public static readonly IReadOnlyList<string> All = [Auth, RoomJoin, DeckCreate, ImportCreate, Ai];
+    public static readonly IReadOnlyList<string> All = [Auth, RoomJoin, DeckCreate, ImportCreate, Ai, Anonymous];
 }

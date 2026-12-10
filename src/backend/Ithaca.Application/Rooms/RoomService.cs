@@ -47,7 +47,7 @@ public sealed class RoomService(
     public async Task<Result<RoomDto>> CreateAsync(CreateRoomRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (current.Actor is not { IsUser: true } actor)
+        if (current.Actor is not { IsAccount: true } actor)
         {
             return AuthErrors.Unauthenticated;
         }
@@ -110,6 +110,7 @@ public sealed class RoomService(
 
         var room = await db.Rooms.AsNoTracking().Where(r => r.Id == roomId).Select(r => new { r.Code, r.Status }).SingleAsync(ct);
         var actor = current.Actor;
+        var name = request.DisplayName?.Trim(); // guests and anonymous users join with a name (ADR-0039); accounts use theirs
         Guest? guest = null;
         RoomMember member;
         for (var attempt = 1; ; attempt++)
@@ -131,20 +132,26 @@ public sealed class RoomService(
             }
 
             var now = time.GetUtcNow();
+            if (actor is not { IsAccount: true } && string.IsNullOrEmpty(name))
+            {
+                return Error.Validation("displayName", "Enter your name to join.");
+            }
+
             if (actor is { IsUser: true })
             {
+                // An anonymous user joins like a guest, with a name, but keeps its session and solo data (ADR-0039); the
+                // name is staged and saved with the membership.
+                if (actor.IsAnonymous && !await sessions.StageDisplayNameAsync(actor.Id, name!, ct))
+                {
+                    return AuthErrors.Unauthenticated;
+                }
+
                 member = existing ?? db.RoomMembers.Add(RoomMember.ForUser(roomId, actor.Id, seat, now)).Entity;
                 member.Rejoin(seat, now);
             }
             else
             {
-                var name = request.DisplayName?.Trim();
-                if (string.IsNullOrEmpty(name))
-                {
-                    return Error.Validation("displayName", "Enter your name to join.");
-                }
-
-                guest ??= db.Guests.Add(Guest.Create(name, now)).Entity;
+                guest ??= db.Guests.Add(Guest.Create(name!, now)).Entity;
                 member = db.RoomMembers.Add(RoomMember.ForGuest(roomId, guest.Id, seat, now)).Entity;
             }
 
