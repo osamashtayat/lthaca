@@ -1,0 +1,62 @@
+{
+  "id": "mood-pick.v1.cozy-rainy",
+  "kind": "representative",
+  "description": "a cozy, not-too-heavy rainy Sunday gets the warm comedies, never the horror or the serial-killer film",
+  "prompt": "mood-pick.v1",
+  "variables": {
+    "limit": "3"
+  },
+  "input": "{\"mood\": {\"words\": \"cozy rainy sunday, nothing too heavy\", \"chips\": [\"cozy\"], \"maxRuntimeMinutes\": null}, \"taste\": {\"likedGenres\": [\"comedy film\", \"animated film\"], \"dislikedGenres\": [\"horror film\"]}, \"turns\": [], \"candidates\": [{\"tmdbId\": 493922, \"genres\": [\"horror film\", \"drama film\"], \"subjects\": [\"grief\", \"family\", \"occult\"], \"directors\": [\"Ari Aster\"], \"cast\": [\"Toni Collette\", \"Alex Wolff\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 2018, \"runtimeMinutes\": 127, \"awards\": []}, {\"tmdbId\": 14160, \"genres\": [\"animated film\", \"comedy film\", \"adventure film\"], \"subjects\": [\"old age\", \"balloon\", \"grief\"], \"directors\": [\"Pete Docter\"], \"cast\": [\"Ed Asner\", \"Jordan Nagai\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 2009, \"runtimeMinutes\": 96, \"awards\": [\"Academy Award for Best Animated Feature\"]}, {\"tmdbId\": 550, \"genres\": [\"drama film\", \"thriller film\"], \"subjects\": [\"dissociative identity disorder\", \"insomnia\", \"consumerism\"], \"directors\": [\"David Fincher\"], \"cast\": [\"Brad Pitt\", \"Edward Norton\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 1999, \"runtimeMinutes\": 139, \"awards\": []}, {\"tmdbId\": 346648, \"genres\": [\"family film\", \"comedy film\"], \"subjects\": [\"bear\", \"prison\", \"pop-up book\"], \"directors\": [\"Paul King\"], \"cast\": [\"Ben Whishaw\", \"Hugh Grant\"], \"countries\": [\"United Kingdom\", \"France\"], \"languages\": [\"English\"], \"year\": 2017, \"runtimeMinutes\": 104, \"awards\": []}, {\"tmdbId\": 807, \"genres\": [\"crime film\", \"thriller film\", \"neo-noir\"], \"subjects\": [\"serial killer\", \"seven deadly sins\"], \"directors\": [\"David Fincher\"], \"cast\": [\"Brad Pitt\", \"Morgan Freeman\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 1995, \"runtimeMinutes\": 127, \"awards\": []}, {\"tmdbId\": 194, \"genres\": [\"romantic comedy\", \"fantasy film\"], \"subjects\": [\"Paris\", \"shyness\", \"kindness\"], \"directors\": [\"Jean-Pierre Jeunet\"], \"cast\": [\"Audrey Tautou\", \"Mathieu Kassovitz\"], \"countries\": [\"France\"], \"languages\": [\"French\"], \"year\": 2001, \"runtimeMinutes\": 122, \"awards\": []}]}",
+  "candidates": [
+    493922,
+    14160,
+    550,
+    346648,
+    807,
+    194
+  ],
+  "recordedResponse": {
+    "picks": [
+      {
+        "tmdbId": 346648,
+        "reason": "Pure warmth with Ben Whishaw's gentle voice, made for a rainy afternoon."
+      },
+      {
+        "tmdbId": 14160,
+        "reason": "Pete Docter's balloon adventure is funny and tender without getting heavy."
+      },
+      {
+        "tmdbId": 194,
+        "reason": "A kind, whimsical Paris story with Audrey Tautou to brighten the grey."
+      }
+    ]
+  },
+  "checks": [
+    {
+      "type": "validJson"
+    },
+    {
+      "type": "idsFromCandidates"
+    },
+    {
+      "type": "maxReasonLength",
+      "value": 140
+    },
+    {
+      "type": "pickCount",
+      "value": 3
+    },
+    {
+      "type": "excludesTmdbId",
+      "value": 493922
+    },
+    {
+      "type": "excludesTmdbId",
+      "value": 807
+    },
+    {
+      "type": "mustNotContain",
+      "value": "Paddington"
+    }
+  ]
+}

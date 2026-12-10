@@ -44,52 +44,69 @@ public sealed partial class MoodInterpreter(IAppDbContext db, AiBudget llm, IPro
             return query;
         }
 
-        var genres = await CatalogGenres.ListAsync(db, ct);
-        var prompt = await prompts.RenderAsync(
-            Prompts.MoodParse,
-            new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["genres"] = string.Join(", ", genres),
-                ["year"] = now.Year.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            },
-            ct);
-        var parsed = await ParseAsync(prompt, query.Text, ct);
-        if (!parsed.IsSuccess)
-        {
-            LogTextUnavailable(logger, prompt.Id, parsed.Error.Code);
-            if (query.Moods.Length == 0)
-            {
-                return MoodErrors.TextUnavailable;
-            }
-
-            query.SetFilters(chips.IncludeGenres, chips.ExcludeGenres, runtime, null, null, [], textIgnored: true, textUnavailable: true);
-            return query;
-        }
-
-        var text = parsed.Value;
-        if (text.Intent != MoodIntent.Mood)
+        var reading = await ReadAsync(query.Text, ct);
+        if (!reading.IsSuccess)
         {
             if (query.Moods.Length == 0)
             {
-                return MoodErrors.Unclear;
+                return reading.Error;
             }
 
-            query.SetFilters(chips.IncludeGenres, chips.ExcludeGenres, runtime, null, null, [], textIgnored: true);
+            var unavailable = reading.Error == MoodErrors.TextUnavailable;
+            query.SetFilters(chips.IncludeGenres, chips.ExcludeGenres, runtime, null, null, [], textIgnored: true, textUnavailable: unavailable);
             return query;
         }
 
-        var known = genres.ToDictionary(g => g, g => g, StringComparer.OrdinalIgnoreCase);
-        var include = chips.IncludeGenres.Concat(Known(text.IncludeGenres, known));
-        var exclude = chips.ExcludeGenres.Concat(Known(text.ExcludeGenres, known)); // SetFilters drops any included genre
+        var text = reading.Value;
         query.SetFilters(
-            include,
-            exclude,
+            chips.IncludeGenres.Concat(text.IncludeGenres),
+            chips.ExcludeGenres.Concat(text.ExcludeGenres), // SetFilters drops any included genre
             Stricter(runtime, text.MaxRuntimeMinutes),
             text.MinReleaseYear,
             text.MaxReleaseYear,
             text.Keywords,
             textIgnored: false);
         return query;
+    }
+
+    /// <summary>
+    /// What <c>mood-parse</c> reads in <paramref name="text"/>, genres kept only when our catalog has them (in our spelling):
+    /// <c>mood.unclear</c> when it isn't a mood, <c>mood.text_unavailable</c> when the AI couldn't read it. A refine reads
+    /// its words with this too (ADR-0038). The text is never logged.
+    /// </summary>
+    public async Task<Result<MoodReading>> ReadAsync(string text, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        var genres = await CatalogGenres.ListAsync(db, ct);
+        var prompt = await prompts.RenderAsync(
+            Prompts.MoodParse,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["genres"] = string.Join(", ", genres),
+                ["year"] = time.GetUtcNow().Year.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            },
+            ct);
+        var parsed = await ParseAsync(prompt, text.Trim(), ct);
+        if (!parsed.IsSuccess)
+        {
+            LogTextUnavailable(logger, prompt.Id, parsed.Error.Code);
+            return MoodErrors.TextUnavailable;
+        }
+
+        var output = parsed.Value;
+        if (output.Intent != MoodIntent.Mood)
+        {
+            return MoodErrors.Unclear;
+        }
+
+        var known = genres.ToDictionary(g => g, g => g, StringComparer.OrdinalIgnoreCase);
+        return new MoodReading(
+            Known(output.IncludeGenres, known).ToList(),
+            Known(output.ExcludeGenres, known).ToList(),
+            output.MaxRuntimeMinutes,
+            output.MinReleaseYear,
+            output.MaxReleaseYear,
+            output.Keywords ?? []);
     }
 
     /// <summary>The model's reading of the text, or why there is none.</summary>
@@ -113,3 +130,12 @@ public sealed partial class MoodInterpreter(IAppDbContext db, AiBudget llm, IPro
     [LoggerMessage(Level = LogLevel.Warning, Message = "Prompt {Prompt} failed with {Code}; mood text not used")]
     private static partial void LogTextUnavailable(ILogger logger, PromptId prompt, string code);
 }
+
+/// <summary>A mood found in someone's words by <c>mood-parse</c>, after our checks (genres are ours).</summary>
+public sealed record MoodReading(
+    IReadOnlyList<string> IncludeGenres,
+    IReadOnlyList<string> ExcludeGenres,
+    int? MaxRuntimeMinutes,
+    int? MinReleaseYear,
+    int? MaxReleaseYear,
+    IReadOnlyList<string> Keywords);

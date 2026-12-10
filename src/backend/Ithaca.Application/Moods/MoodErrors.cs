@@ -16,5 +16,8 @@ public static class MoodErrors
     /// <summary>The session already has its last turn (ADR-0038).</summary>
     public static readonly Error RefineLimit = Error.Conflict(ErrorCodes.MoodRefineLimit, "These picks can't be refined further; start a new mood.");
 
+    /// <summary>Two refines of one session at once: the other one saved this turn first (ADR-0038).</summary>
+    public static readonly Error RefineConflict = Error.Conflict(ErrorCodes.Conflict, "These picks just changed. Refresh to see them.");
+
     public static readonly Error NudgeOrTextRequired = Error.Validation("nudge", "Pick a nudge or write a few words.");
 }

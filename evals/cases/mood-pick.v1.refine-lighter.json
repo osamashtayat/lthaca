@@ -1,0 +1,53 @@
+{
+  "id": "mood-pick.v1.refine-lighter",
+  "kind": "edge",
+  "description": "after dark crime picks and a 'lighter' nudge, the comic crime films come first, not another bleak one",
+  "prompt": "mood-pick.v1",
+  "variables": {
+    "limit": "3"
+  },
+  "input": "{\"mood\": {\"words\": \"a crime story to get absorbed in\", \"chips\": [], \"maxRuntimeMinutes\": null}, \"taste\": {\"likedGenres\": [\"comedy film\", \"animated film\"], \"dislikedGenres\": [\"horror film\"]}, \"turns\": [{\"rejected\": [807, 146233, 1949], \"nudge\": \"lighter\", \"words\": null}], \"candidates\": [{\"tmdbId\": 11423, \"genres\": [\"crime film\", \"drama film\", \"thriller film\"], \"subjects\": [\"serial killer\", \"police investigation\", \"rural Korea\"], \"directors\": [\"Bong Joon-ho\"], \"cast\": [\"Song Kang-ho\", \"Kim Sang-kyung\"], \"countries\": [\"South Korea\"], \"languages\": [\"Korean\"], \"year\": 2003, \"runtimeMinutes\": 131, \"awards\": []}, {\"tmdbId\": 546554, \"genres\": [\"mystery film\", \"comedy film\", \"crime film\"], \"subjects\": [\"murder\", \"inheritance\", \"detective\"], \"directors\": [\"Rian Johnson\"], \"cast\": [\"Daniel Craig\", \"Ana de Armas\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 2019, \"runtimeMinutes\": 131, \"awards\": []}, {\"tmdbId\": 290250, \"genres\": [\"action comedy\", \"crime film\", \"buddy film\"], \"subjects\": [\"private investigator\", \"Los Angeles\", \"1970s\"], \"directors\": [\"Shane Black\"], \"cast\": [\"Ryan Gosling\", \"Russell Crowe\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 2016, \"runtimeMinutes\": 116, \"awards\": []}, {\"tmdbId\": 210577, \"genres\": [\"thriller film\", \"mystery film\", \"drama film\"], \"subjects\": [\"missing person\", \"marriage\", \"media\"], \"directors\": [\"David Fincher\"], \"cast\": [\"Ben Affleck\", \"Rosamund Pike\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 2014, \"runtimeMinutes\": 149, \"awards\": []}, {\"tmdbId\": 4638, \"genres\": [\"action comedy\", \"crime film\", \"parody film\"], \"subjects\": [\"village\", \"police officer\", \"conspiracy\"], \"directors\": [\"Edgar Wright\"], \"cast\": [\"Simon Pegg\", \"Nick Frost\"], \"countries\": [\"United Kingdom\"], \"languages\": [\"English\"], \"year\": 2007, \"runtimeMinutes\": 121, \"awards\": []}]}",
+  "candidates": [
+    11423,
+    546554,
+    290250,
+    210577,
+    4638
+  ],
+  "recordedResponse": {
+    "picks": [
+      {
+        "tmdbId": 4638,
+        "reason": "Edgar Wright turns a village police case into a riot, all the crime with none of the gloom."
+      },
+      {
+        "tmdbId": 546554,
+        "reason": "A murder mystery that's genuinely fun, with Daniel Craig hamming it up."
+      },
+      {
+        "tmdbId": 290250,
+        "reason": "Ryan Gosling and Russell Crowe make a 1970s case laugh-out-loud funny."
+      }
+    ]
+  },
+  "checks": [
+    {
+      "type": "validJson"
+    },
+    {
+      "type": "idsFromCandidates"
+    },
+    {
+      "type": "maxReasonLength",
+      "value": 140
+    },
+    {
+      "type": "pickCount",
+      "value": 3
+    },
+    {
+      "type": "excludesTmdbId",
+      "value": 11423
+    }
+  ]
+}

@@ -37,6 +37,9 @@ public interface IAppDbContext
     /// <summary>Mood requests and the filters derived from them (glossary: <c>MoodQuery</c>).</summary>
     DbSet<MoodQuery> MoodQueries { get; }
 
+    /// <summary>Rounds of by-mood picks (glossary: <c>MoodTurn</c>, ADR-0038).</summary>
+    DbSet<MoodTurn> MoodTurns { get; }
+
     /// <summary>Solo decks (glossary: <c>Deck</c>).</summary>
     DbSet<Deck> Decks { get; }
 

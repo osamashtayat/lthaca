@@ -353,7 +353,7 @@ public sealed class MoodDecksEndpointTests(PostgresFixture postgres) : IAsyncLif
     }
 
     /// <summary>Every log line the API writes, with its exception, at any level.</summary>
-    private sealed class LogSink : ILoggerProvider
+    internal sealed class LogSink : ILoggerProvider
     {
         public ConcurrentQueue<string> Lines { get; } = new();
 

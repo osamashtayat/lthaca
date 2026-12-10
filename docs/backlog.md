@@ -330,7 +330,7 @@ lint, test, build.
 - **Acceptance:** the rows in `openapi.json`, answering 501 `server.not_implemented`. **Tests:** stub slice tests; only
   the stub code maps to 501.
 
-### BE-29 — Mood picks: retrieve, pick, refine (ADR-0038) · `Todo`
+### BE-29 — Mood picks: retrieve, pick, refine (ADR-0038) · `Done` (PR #135)
 - **Objective:** By mood answers with 3 films Claude picks from candidates we retrieve by the person's words, and
   refines them on a nudge or a few words.
 - **Deps:** BE-29a. **Modules:** `Domain/Moods` (`MoodTurn`), `Application/Moods` (`MoodCandidateFinder`,
