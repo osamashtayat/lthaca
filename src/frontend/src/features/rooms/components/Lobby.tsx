@@ -1,28 +1,14 @@
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { toUserMessage } from '@/shared/api'
 import { notify } from '@/shared/notify'
-import { Button, MonoLabel, ShareIcon, TicketCard } from '@/shared/ui'
+import { Button, CheckIcon, MonoLabel, ShareIcon, shareOrCopy, TicketCard } from '@/shared/ui'
 import { useLeaveRoom } from '../api/useLeaveRoom'
 import { useStartRoom } from '../api/useStartRoom'
 import { MODE_LABEL, notReadyNames, readyCount } from '../roomCode'
 import type { Room } from '../types'
 
-/** Copies the invite link, or opens the phone's share sheet where there is one. Failure to share is not an error worth a toast. */
-async function shareInvite(room: Room) {
-  const url = `${window.location.origin}/rooms/${encodeURIComponent(room.code)}`
-  try {
-    if (typeof navigator.share === 'function') {
-      await navigator.share({ title: room.name, text: `Join "${room.name}" on Ithaca`, url })
-      return
-    }
-    await navigator.clipboard.writeText(url)
-    notify.success('Link copied')
-  } catch (error) {
-    // Closing the share sheet rejects with AbortError: nothing to report.
-    if (error instanceof DOMException && error.name === 'AbortError') return
-    notify.error("Couldn't copy the link. Share the room code instead.")
-  }
-}
+const COPIED_RESET_MS = 2000
 
 /** "Group — lobby": the ticket with the code, who is here and ready, and the host's start button. The server enforces host-only actions. */
 export function Lobby({
@@ -40,6 +26,28 @@ export function Lobby({
   const start = useStartRoom(room.code)
   const leave = useLeaveRoom(room.code)
   const host = room.members.find((m) => m.isHost)
+  const [copied, setCopied] = useState(false)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current)
+    },
+    [],
+  )
+
+  async function onInvite() {
+    const url = `${window.location.origin}/rooms/${encodeURIComponent(room.code)}`
+    const outcome = await shareOrCopy({ title: room.name, text: `Join "${room.name}" on Ithaca`, url })
+    if (outcome === 'copied') {
+      notify.success('Link copied')
+      setCopied(true)
+      if (copiedTimer.current) clearTimeout(copiedTimer.current)
+      copiedTimer.current = setTimeout(() => setCopied(false), COPIED_RESET_MS)
+    } else if (outcome === 'failed') {
+      notify.error("Couldn't copy the link. Share the room code instead.")
+    }
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-6 pb-6">
@@ -68,8 +76,16 @@ export function Lobby({
         </div>
       )}
 
-      <Button variant="yellow" onClick={() => void shareInvite(room)} className="w-full">
-        <ShareIcon /> Invite friends
+      <Button variant="yellow" onClick={() => void onInvite()} className="w-full">
+        {copied ? (
+          <>
+            <CheckIcon /> Link copied
+          </>
+        ) : (
+          <>
+            <ShareIcon /> Invite friends
+          </>
+        )}
       </Button>
 
       <section aria-labelledby="members-heading" className="flex flex-col gap-3">

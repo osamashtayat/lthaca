@@ -50,6 +50,29 @@ describe('Movie nights', () => {
     expect(screen.getByRole('button', { name: /Start swiping · \d OF 1 READY/ })).toBeTruthy()
   })
 
+  it('pre-selects the room mode from the query string', async () => {
+    renderAt('/rooms?mode=mood')
+    expect(((await screen.findByRole('radio', { name: 'By mood' })) as HTMLInputElement).checked).toBe(true)
+    cleanup()
+    renderAt('/rooms?mode=taste')
+    expect(((await screen.findByRole('radio', { name: 'By taste' })) as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('copies the invite link and confirms when the host clicks Invite friends', async () => {
+    const user = userEvent.setup()
+    Object.defineProperty(navigator, 'share', { configurable: true, writable: true, value: undefined })
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    renderAt('/rooms')
+    await user.type(await screen.findByLabelText('Room name'), 'Friday Film Club')
+    await user.click(screen.getByRole('button', { name: 'Create room' }))
+    await screen.findByRole('heading', { name: 'Friday Film Club' })
+    const roomPath = screen.getByTestId('where').textContent ?? ''
+
+    await user.click(screen.getByRole('button', { name: 'Invite friends' }))
+    expect(await screen.findByRole('button', { name: 'Link copied' })).toBeTruthy()
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}${roomPath}`)
+  })
+
   it('shows the server\'s field error for a blank room name', async () => {
     const user = userEvent.setup()
     renderAt('/rooms')

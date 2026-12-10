@@ -51,6 +51,10 @@ describe('Tonight (signed in)', () => {
     expect(href('Pick a mood')).toBe('/mood')
     await user.click(screen.getByRole('radio', { name: 'With friends' }))
     expect(href('Start a room')).toBe('/rooms')
+    expect(href('Start a mood room')).toBe('/rooms?mode=mood')
+    expect(href('Start a taste room')).toBe('/rooms?mode=taste')
+    expect(screen.queryByRole('link', { name: 'Pick a mood' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Build from my taste' })).toBeNull()
   })
 
   it('links By taste to /taste', async () => {
@@ -78,6 +82,8 @@ describe('Tonight (visitor)', () => {
     expect(href('Build from my taste')).toBe('/sign-in?next=%2Ftaste')
     await user.click(screen.getByRole('radio', { name: 'With friends' }))
     expect(href('Start a room')).toBe('/sign-in?next=%2Frooms')
+    expect(href('Start a mood room')).toBe('/sign-in?next=%2Frooms%3Fmode%3Dmood')
+    expect(href('Start a taste room')).toBe('/sign-in?next=%2Frooms%3Fmode%3Dtaste')
   })
 
   it('can still join by code', async () => {

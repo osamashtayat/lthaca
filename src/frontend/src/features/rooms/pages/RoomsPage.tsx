@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { isUser, useCurrentUser } from '@/features/auth'
 import { serverFieldError, toUserMessage } from '@/shared/api'
 import { Button, LoadingState, SegmentedControl, TextField, TicketCard } from '@/shared/ui'
 import { useCreateRoom } from '../api/useCreateRoom'
-import { MODE_OPTIONS, normalizeRoomCode } from '../roomCode'
+import { MODE_OPTIONS, normalizeRoomCode, parseRoomMode } from '../roomCode'
 import type { RoomMode } from '../types'
 
 /** "Movie nights": start a room (signed-in users) or enter a code to join one (anyone, guests included). */
@@ -13,8 +13,9 @@ export function RoomsPage() {
   const navigate = useNavigate()
   const session = useCurrentUser()
   const create = useCreateRoom()
+  const [params] = useSearchParams()
   const [name, setName] = useState('')
-  const [mode, setMode] = useState<RoomMode>('justSwipe')
+  const [mode, setMode] = useState<RoomMode>(() => parseRoomMode(params.get('mode')))
   const [code, setCode] = useState('')
 
   if (session.isPending) return <LoadingState label="Loading…" />

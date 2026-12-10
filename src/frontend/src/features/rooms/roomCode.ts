@@ -3,6 +3,11 @@ export const normalizeRoomCode = (code: string): string => code.trim().toUpperCa
 
 export const MODE_LABEL = { justSwipe: 'Just swipe', mood: 'By mood', taste: 'By taste' } as const
 
+export type ValidRoomMode = keyof typeof MODE_LABEL
+
+export const parseRoomMode = (raw: string | null): ValidRoomMode =>
+  raw === 'mood' || raw === 'taste' || raw === 'justSwipe' ? raw : 'justSwipe'
+
 export const MODE_OPTIONS = [
   { value: 'justSwipe', label: MODE_LABEL.justSwipe },
   { value: 'mood', label: MODE_LABEL.mood },
