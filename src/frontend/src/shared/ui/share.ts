@@ -25,19 +25,21 @@ function legacyCopy(text: string): boolean {
   }
 }
 
+const isTouchDevice = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches)
+
 /**
- * Shares a link via the OS share sheet when available, falling back to copying the URL to the clipboard
- * (Clipboard API first, then `execCommand('copy')` for non-HTTPS contexts). Dismissing the share sheet
- * returns `'cancelled'`; any other share error falls through to copy.
+ * Shares a link via the OS share sheet on touch/mobile devices when available, and copies the URL directly to the
+ * clipboard on desktop (where the OS share popover adds extra clicks and can mangle copied URLs). Falls back from
+ * Clipboard API to `execCommand('copy')` for non-HTTPS contexts.
  */
 export async function shareOrCopy(payload: SharePayload): Promise<ShareOutcome> {
-  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+  if (isTouchDevice() && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     try {
       await navigator.share(payload)
       return 'shared'
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled'
-      // Desktop / unsupported contexts can reject `navigator.share`: fall through to copying the URL.
+      // Unsupported contexts can reject `navigator.share`: fall through to copying the URL.
     }
   }
 
