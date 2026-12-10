@@ -966,6 +966,14 @@ lint, test, build.
 - **Deps:** OPS-05. **Modules:** `docs/decisions/0028-…`, `docs/backlog.md` (L7, BE-21, FE-21, OPS-07, OPS-08, OPS-09).
 - **Contract:** none here (BE-21 adds the readiness check). **Scope:** in: docs only. **Tests:** none (docs).
 
+### OPS-21 — Anonymous accounts for solo use: decision and tasks (ADR-0039) · `In progress`
+- **Objective:** record the owner's decision (2026-12-10) to let people swipe, use By mood and By taste, import
+  Letterboxd and keep a library without signing in, and to move all of it to their account when they register or sign
+  in; plan the work so BE-30a, BE-30 and FE-30 can start.
+- **Deps:** none. **Modules:** `docs/decisions/0039-…`, `docs/decisions/README.md`, `docs/backlog.md` (P-05, L5 texts,
+  BE-30a, BE-30, FE-30), `docs/glossary.md`.
+- **Contract:** none here (BE-30a writes it). **Scope:** in: docs only. **Tests:** none (docs).
+
 ### BE-17 — Remove the contract-stub plumbing · `Done` (PR #67)
 - **Objective:** no stubs left. **Deps:** BE-12, BE-14, BE-15, BE-16. **Modules:** `ErrorCodes.cs`,
   `ErrorStatusCodes.cs`, `problem.ts`, stub test.
