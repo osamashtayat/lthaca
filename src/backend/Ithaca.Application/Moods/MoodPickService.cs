@@ -3,9 +3,8 @@ using Ithaca.Application.Ai;
 using Ithaca.Application.Auth;
 using Ithaca.Application.Common;
 using Ithaca.Application.Decks;
-using Ithaca.Application.Films;
+using Ithaca.Application.Library;
 using Ithaca.Application.Taste;
-using Ithaca.Domain.Library;
 using Ithaca.Domain.Moods;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,12 +24,11 @@ public sealed class MoodPickService(
     MoodInterpreter interpreter,
     MoodCandidateFinder finder,
     PickAdvisor advisor,
+    PickTasteReader tasteReader,
+    DeckItemReader cards,
     TasteProfileReader tastes,
     TimeProvider time)
 {
-    /// <summary>Most recently changed library rows read for the taste the AI sees.</summary>
-    private const int LibraryTasteLimit = 200;
-
     /// <summary>"Shorter" never goes below this many minutes.</summary>
     private const int ShortestRuntime = 80;
 
@@ -87,7 +85,7 @@ public sealed class MoodPickService(
             return AuthErrors.Unauthenticated;
         }
 
-        return await LoadAsync(moodId, userId, ct) is { } session ? await DtoAsync(session.Mood, session.Turns, ct) : MoodErrors.NotFound;
+        return await LoadAsync(moodId, userId, track: false, ct) is { } session ? await DtoAsync(session.Mood, session.Turns, ct) : MoodErrors.NotFound;
     }
 
     public async Task<Result<MoodPicksDto>> RefineAsync(Guid moodId, RefineMoodRequest request, CancellationToken ct)
@@ -103,7 +101,7 @@ public sealed class MoodPickService(
             return AuthErrors.Unauthenticated;
         }
 
-        if (await LoadAsync(moodId, userId, ct) is not { } session)
+        if (await LoadAsync(moodId, userId, track: true, ct) is not { } session)
         {
             return MoodErrors.NotFound;
         }
@@ -134,7 +132,15 @@ public sealed class MoodPickService(
         await ApplyNudgeAsync(mood, request.Nudge, turns[^1], userId, ct);
         var turn = await NextTurnAsync(mood, userId, turns, request.Nudge, words, feedbackIgnored, ct);
         db.MoodTurns.Add(turn);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (Exception e) when (WriteConflicts.IsWriteConflict(e))
+        {
+            return MoodErrors.RefineConflict; // another refine of this session saved the same turn first
+        }
+
         return await DtoAsync(mood, [.. turns, turn], ct);
     }
 
@@ -150,7 +156,7 @@ public sealed class MoodPickService(
         var facts = await advisor.FactsAsync(candidates.Select(c => c.TmdbId), ct);
         var shownTmdb = await db.Films.AsNoTracking().Where(f => shown.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.TmdbId, ct);
         var input = new MoodPickInput(
-            new MoodAsked(mood.TextIgnored ? null : mood.Text, mood.Moods.Select(m => JsonNamingPolicy.CamelCase.ConvertName(m.ToString())).ToList(), mood.MaxRuntimeMinutes),
+            new MoodAsked(mood.TextIgnored ? null : mood.Text, mood.Moods.Select(m => Camel(m.ToString())!).ToList(), mood.MaxRuntimeMinutes),
             await PickTasteAsync(userId, ct),
             previous.Select((t, i) => new MoodPickTurn(
                 t.FilmIds.Select(id => shownTmdb.GetValueOrDefault(id)).Where(id => id != 0).ToList(),
@@ -209,16 +215,9 @@ public sealed class MoodPickService(
     private async Task MarkSeenAsync(Guid userId, Guid[] filmIds, CancellationToken ct)
     {
         var now = time.GetUtcNow();
-        var rows = await db.UserFilms.Where(u => u.UserId == userId && filmIds.Contains(u.FilmId)).ToDictionaryAsync(u => u.FilmId, ct);
         foreach (var filmId in filmIds)
         {
-            if (!rows.TryGetValue(filmId, out var row))
-            {
-                row = UserFilm.Create(userId, filmId, now);
-                db.UserFilms.Add(row);
-            }
-
-            row.MarkSeen(loved: false, now);
+            await LibraryEffects.MarkSeenAsync(db, userId, filmId, loved: false, now, ct);
         }
     }
 
@@ -253,32 +252,22 @@ public sealed class MoodPickService(
     /// <summary>The genres of films the user loved or rated well, and of those they rated low or turned down ("Not for me").</summary>
     private async Task<PickTaste> PickTasteAsync(Guid userId, CancellationToken ct)
     {
-        var library = await db.UserFilms.AsNoTracking()
-            .Where(u => u.UserId == userId && (u.Liked || u.RatingHalfStars != null))
-            .OrderByDescending(u => u.UpdatedAt)
-            .Take(LibraryTasteLimit)
-            .Join(db.FilmFacts.AsNoTracking(), u => u.FilmId, ff => ff.FilmId, (u, ff) => new { u.Liked, u.RatingHalfStars, ff.Genres })
-            .ToListAsync(ct);
-        var dismissed = await db.TasteDismissals.AsNoTracking()
-            .Where(d => d.UserId == userId)
-            .Join(db.FilmFacts.AsNoTracking(), d => d.FilmId, ff => ff.FilmId, (d, ff) => ff.Genres)
-            .ToListAsync(ct);
-        var weighed = library.Select(l => (l.Genres, Weight: DeckSignals.OfLibrary(l.Liked, onWatchlist: false, UserFilm.ToRating(l.RatingHalfStars)))).ToList();
-        return new PickTaste(
-            PickTaste.MostFrequent(weighed.Where(l => l.Weight > 0).Select(l => l.Genres)),
-            PickTaste.MostFrequent(weighed.Where(l => l.Weight < 0).Select(l => l.Genres).Concat(dismissed)));
+        var library = await tasteReader.LibraryAsync(userId, skipFilms: null, ct);
+        var dismissed = await tasteReader.DismissedAsync(userId, ct);
+        return new PickTaste(PickTaste.MostFrequent(library.Loved), PickTaste.MostFrequent(library.Disliked.Concat(dismissed)));
     }
 
     /// <summary>The caller's picks session: their own solo mood query with its turns, oldest first. A deck's mood has no turns.</summary>
-    private async Task<(MoodQuery Mood, List<MoodTurn> Turns)?> LoadAsync(Guid moodId, Guid userId, CancellationToken ct)
+    private async Task<(MoodQuery Mood, List<MoodTurn> Turns)?> LoadAsync(Guid moodId, Guid userId, bool track, CancellationToken ct)
     {
-        var mood = await db.MoodQueries.SingleOrDefaultAsync(m => m.Id == moodId && m.UserId == userId && m.RoomMemberId == null, ct);
+        var moods = track ? db.MoodQueries : db.MoodQueries.AsNoTracking();
+        var mood = await moods.SingleOrDefaultAsync(m => m.Id == moodId && m.UserId == userId && m.RoomMemberId == null, ct);
         if (mood is null)
         {
             return null;
         }
 
-        var turns = await db.MoodTurns.Where(t => t.MoodQueryId == moodId).OrderBy(t => t.Index).ToListAsync(ct);
+        var turns = await db.MoodTurns.AsNoTracking().Where(t => t.MoodQueryId == moodId).OrderBy(t => t.Index).ToListAsync(ct);
         return turns.Count == 0 ? null : (mood, turns);
     }
 
@@ -286,7 +275,7 @@ public sealed class MoodPickService(
     {
         var ids = turns.SelectMany(t => t.FilmIds).Distinct().ToList();
         var tmdbIds = await db.Films.AsNoTracking().Where(f => ids.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.TmdbId, ct);
-        var byTmdb = await db.Films.AsNoTracking().Where(f => ids.Contains(f.Id)).Select(FilmProjections.Dto).ToDictionaryAsync(f => f.TmdbId, ct);
+        var byTmdb = await cards.FilmDtosAsync([.. tmdbIds.Values], ct);
         var dtos = tmdbIds.ToDictionary(p => p.Key, p => byTmdb[p.Value]);
         var turnDtos = turns.Select(t => new MoodTurnDto(
             t.Index,

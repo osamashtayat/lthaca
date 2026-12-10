@@ -994,7 +994,7 @@ answer is a **turn**. A session is a `MoodQuery` with its `MoodTurn`s. Rooms kee
 |---|---|---|---|---|
 | `POST /api/moods` | user | `MoodInput` (§5) | 201 `MoodPicksDto` (turn 1), `Location: /api/moods/{id}` | 400, 401, 422 `mood.unclear` / `mood.text_unavailable`, 429 `rate.limited` |
 | `GET /api/moods/{moodId}` | user | — | 200 `MoodPicksDto` | 401, 404 `mood.not_found` |
-| `POST /api/moods/{moodId}/refine` | user | `RefineMoodRequest` | 200 `MoodPicksDto` (one more turn) | 400 `errors.nudge`, 401, 404 `mood.not_found`, 409 `mood.refine_limit`, 429 `rate.limited` |
+| `POST /api/moods/{moodId}/refine` | user | `RefineMoodRequest` | 200 `MoodPicksDto` (one more turn) | 400 `errors.nudge`, 401, 404 `mood.not_found`, 409 `mood.refine_limit` or `conflict` (two refines at once: the later one loses — BE-29), 429 `rate.limited` |
 
 ```ts
 type MoodNudge = "lighter" | "darker" | "shorter" | "older" | "newer" | "different" | "seenThese"

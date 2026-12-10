@@ -7,10 +7,12 @@ using Ithaca.Application.Common;
 using Ithaca.Domain.Films;
 using Ithaca.Infrastructure.Persistence;
 using Ithaca.Tests.Harness;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Ithaca.Tests.Moods;
 
@@ -30,6 +32,7 @@ public sealed class MoodPicksEndpointTests(PostgresFixture postgres) : IAsyncLif
     private static readonly string[][] Kinds = [["Comedy"], ["Horror"], ["Drama"]];
 
     private readonly PerPromptLlm _llm = new();
+    private readonly MoodDecksEndpointTests.LogSink _logs = new();
     private IthacaApiFactory _base = null!;
     private WebApplicationFactory<Program> _factory = null!;
 
@@ -38,7 +41,9 @@ public sealed class MoodPicksEndpointTests(PostgresFixture postgres) : IAsyncLif
     public async ValueTask InitializeAsync()
     {
         _base = await IthacaApiFactory.StartAsync(postgres.ConnectionString);
-        _factory = _base.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<ILlmClient>(_llm)));
+        _factory = _base.WithWebHostBuilder(b => b
+            .ConfigureTestServices(s => s.AddSingleton<ILlmClient>(_llm))
+            .ConfigureLogging(l => l.AddProvider(_logs)));
         await using var scope = _factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         if (await db.Films.AnyAsync(f => f.TmdbId == First, Ct))
@@ -266,6 +271,42 @@ public sealed class MoodPicksEndpointTests(PostgresFixture postgres) : IAsyncLif
         theirs.ShouldBe(HttpStatusCode.NotFound);
         problem.GetProperty("code").GetString().ShouldBe("mood.not_found");
         refine.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task MoodAndRefineWords_AreNeverLogged_EvenWhenTheAiFails()
+    {
+        _llm.PickFails = true;
+        var client = await BrowserClient.RegisteredAsync(_factory, Ct);
+        var (_, created) = await CreateAsync(client, Mood(text: "quokka-sunrise-4417 something gentle"));
+        await RefineAsync(client, created.GetProperty("id").GetString()!, "lighter", "walrus-meadow-9921 even softer");
+
+        _logs.Lines.ShouldNotBeEmpty("the sink captures the API's logs");
+        _logs.Lines.ShouldAllBe(l => !l.Contains("quokka-sunrise", StringComparison.OrdinalIgnoreCase) && !l.Contains("walrus-meadow", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task EveryRow_NeedsASignedInUser()
+    {
+        using var anonymous = _factory.CreateClient();
+        var id = Guid.NewGuid();
+
+        (await anonymous.PostAsJsonAsync("/api/moods", Mood(), Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await anonymous.GetAsync(new Uri($"/api/moods/{id}", UriKind.Relative), Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await anonymous.PostAsJsonAsync($"/api/moods/{id}/refine", new { nudge = "lighter" }, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task ADecksMood_IsNotAPicksSession()
+    {
+        var client = await BrowserClient.RegisteredAsync(_factory, Ct);
+        using var deck = await client.PostAsJsonAsync("/api/decks", new { source = "mood", mood = Mood() }, Ct);
+        var moodId = (await deck.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("mood").GetProperty("id").GetString()!;
+
+        var (status, body) = await RefineAsync(client, moodId, "lighter");
+
+        status.ShouldBe(HttpStatusCode.NotFound);
+        body.GetProperty("code").GetString().ShouldBe("mood.not_found");
     }
 
     /// <summary>

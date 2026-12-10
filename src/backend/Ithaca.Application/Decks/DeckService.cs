@@ -2,6 +2,7 @@ using Ithaca.Application.Ai;
 using Ithaca.Application.Auth;
 using Ithaca.Application.Common;
 using Ithaca.Application.Films;
+using Ithaca.Application.Library;
 using Ithaca.Application.Moods;
 using Ithaca.Application.Taste;
 using Ithaca.Domain.Decks;
@@ -23,7 +24,7 @@ namespace Ithaca.Application.Decks;
 /// seen by the user.
 /// </summary>
 public sealed class DeckService(
-    IAppDbContext db, ICurrentActor current, MoodInterpreter moods, TasteProfileReader tastes, DeckDealer dealer, DeckItemReader cards, PickAdvisor advisor, TimeProvider time)
+    IAppDbContext db, ICurrentActor current, MoodInterpreter moods, TasteProfileReader tastes, DeckDealer dealer, DeckItemReader cards, PickAdvisor advisor, PickTasteReader tasteReader, TimeProvider time)
 {
     /// <summary>Most recently changed library rows used as signals.</summary>
     private const int LibrarySignalLimit = 200;
@@ -177,14 +178,7 @@ public sealed class DeckService(
         db.Swipes.Add(Swipe.Create(request.SwipeId, item.Id, request.Direction, request.SeenVerdict, now));
         if (request.Direction == SwipeDirection.Up)
         {
-            var row = await db.UserFilms.SingleOrDefaultAsync(u => u.UserId == userId && u.FilmId == item.FilmId, ct);
-            if (row is null)
-            {
-                row = UserFilm.Create(userId, item.FilmId, now);
-                db.UserFilms.Add(row);
-            }
-
-            row.MarkSeen(request.SeenVerdict == SeenVerdict.Loved, now);
+            await LibraryEffects.MarkSeenAsync(db, userId, item.FilmId, request.SeenVerdict == SeenVerdict.Loved, now, ct);
         }
 
         try
@@ -270,18 +264,12 @@ public sealed class DeckService(
             .Where(x => x.Swipe.Direction != SwipeDirection.Right)
             .Join(db.FilmFacts.AsNoTracking(), x => x.Film.Id, ff => ff.FilmId, (x, ff) => new { x.Swipe.Direction, x.Swipe.SeenVerdict, ff.Genres })
             .ToListAsync(ct);
-        var swipedFilms = SwipesOf(deckId).Select(x => x.Film.Id);
-        var library = await db.UserFilms.AsNoTracking()
-            .Where(u => u.UserId == userId && (u.Liked || u.RatingHalfStars != null) && !swipedFilms.Contains(u.FilmId))
-            .OrderByDescending(u => u.UpdatedAt)
-            .Take(LibrarySignalLimit)
-            .Join(db.FilmFacts.AsNoTracking(), u => u.FilmId, ff => ff.FilmId, (u, ff) => new { u.Liked, u.RatingHalfStars, ff.Genres })
-            .ToListAsync(ct);
+        var library = await tasteReader.LibraryAsync(userId, SwipesOf(deckId).Select(x => x.Film.Id), ct);
 
         // Loved: a seen + loved swipe (stronger than a plain yes) or a liked / high-rated library row (watchlist left out: not
         // seen yet). Disliked: any negative swipe. The weights are DeckSignals'; this only picks rows by their sign.
         var loved = swiped.Where(s => DeckSignals.OfSwipe(s.Direction, s.SeenVerdict) > DeckSignals.OfSwipe(SwipeDirection.Right, null)).Select(s => s.Genres)
-            .Concat(library.Where(l => DeckSignals.OfLibrary(l.Liked, onWatchlist: false, UserFilm.ToRating(l.RatingHalfStars)) > 0).Select(l => l.Genres));
+            .Concat(library.Loved);
         var disliked = swiped.Where(s => DeckSignals.OfSwipe(s.Direction, s.SeenVerdict) < 0).Select(s => s.Genres);
         return new SoloTaste(
             mood?.IncludeGenres ?? [], mood?.Keywords ?? [], mood?.MaxRuntimeMinutes, PickTaste.MostFrequent(loved), PickTaste.MostFrequent(disliked));
