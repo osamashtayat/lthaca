@@ -38,7 +38,8 @@ export function Lobby({
 
   async function onInvite() {
     const url = `${window.location.origin}/rooms/${encodeURIComponent(room.code)}`
-    const outcome = await shareOrCopy({ title: room.name, text: `Join "${room.name}" on Ithaca`, url })
+    // Pass only `title` and `url` (no `text`): OS share sheets concatenate `url + " " + text` on Copy, breaking the link.
+    const outcome = await shareOrCopy({ title: room.name, url })
     if (outcome === 'copied') {
       notify.success('Link copied')
       setCopied(true)
