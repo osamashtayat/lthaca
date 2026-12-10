@@ -99,6 +99,48 @@ public sealed class WikidataEnricherTests(PostgresFixture postgres)
         flaky.RequestedIds.Count(id => id == 550).ShouldBe(1, "fresh facts are not fetched again");
     }
 
+    /// <summary>One film too heavy for any query (Wikidata cuts the reply short) is split out; the rest of its batch is saved.</summary>
+    [Fact]
+    public async Task Run_SplitsABatchWikidataCantAnswer_SkipsOnlyTheFilmThatFailsAlone_AndRetriesItNextRun()
+    {
+        await using var factory = await IthacaApiFactory.StartAsync(postgres.ConnectionString);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = await ClearedDbAsync(scope);
+        var heavy = new FlakyWikidata(failOnceFor: null, alwaysFailFor: 27205);
+        var service = Enricher(db, heavy, batchSize: 100);
+
+        var first = await service.RunAsync(Ct);
+
+        first.IsSuccess.ShouldBeTrue();
+        first.Value.Enriched.ShouldBe(1);
+        var facts = await FactsByTmdbIdAsync(db);
+        facts.Keys.ShouldContain(550);
+        facts.Keys.ShouldNotContain(27205);
+        heavy.FailedRequests.ShouldBeGreaterThan(1, "the batch was split");
+        heavy.FailedRequests.ShouldBeLessThanOrEqualTo(WikidataEnricher.MaxFailedRequestsPerBatch);
+
+        heavy.RequestedIds.Clear();
+        (await service.RunAsync(Ct)).IsSuccess.ShouldBeTrue();
+        heavy.AskedFor.ShouldContain(27205, "a skipped film is tried again next run");
+        heavy.RequestedIds.ShouldNotContain(550, "facts are fresh for RefreshDays");
+    }
+
+    [Fact]
+    public async Task Run_WhenWikidataAnswersNothing_FailsTheRun_AfterABoundedNumberOfRequests()
+    {
+        await using var factory = await IthacaApiFactory.StartAsync(postgres.ConnectionString);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = await ClearedDbAsync(scope);
+        var down = new FlakyWikidata(failOnceFor: null, alwaysFail: true);
+        var service = Enricher(db, down, batchSize: 100);
+
+        var result = await service.RunAsync(Ct);
+
+        result.Error.ShouldBe(WikidataErrors.Unavailable);
+        (await FactsByTmdbIdAsync(db)).ShouldBeEmpty();
+        down.FailedRequests.ShouldBeLessThanOrEqualTo(WikidataEnricher.MaxFailedRequestsPerBatch);
+    }
+
     [Fact]
     public async Task Run_RefetchesStaleFacts_AndRetriesUnmatchedFilms()
     {
@@ -160,19 +202,29 @@ public sealed class WikidataEnricherTests(PostgresFixture postgres)
             Task.FromResult<Result<IReadOnlyList<TmdbSearchResult>>>(Array.Empty<TmdbSearchResult>());
     }
 
-    /// <summary>The Fake client's answers, failing once for the batch holding one id, recording every id asked for.</summary>
-    private sealed class FlakyWikidata(int? failOnceFor) : IWikidataClient
+    /// <summary>
+    /// The Fake client's answers, failing once for the batch holding <paramref name="failOnceFor"/>, every time for any
+    /// request holding <paramref name="alwaysFailFor"/>, or always; records the ids of answered requests and of all requests.
+    /// </summary>
+    private sealed class FlakyWikidata(int? failOnceFor, int? alwaysFailFor = null, bool alwaysFail = false) : IWikidataClient
     {
         private readonly FakeWikidataClient fake = new();
         private bool failed;
 
         public List<int> RequestedIds { get; } = [];
 
+        public List<int> AskedFor { get; } = [];
+
+        public int FailedRequests { get; private set; }
+
         public Task<Result<IReadOnlyList<WikidataFilm>>> GetFilmsAsync(IReadOnlyCollection<int> tmdbIds, CancellationToken ct)
         {
-            if (!failed && failOnceFor is { } id && tmdbIds.Contains(id))
+            AskedFor.AddRange(tmdbIds);
+            var failOnce = !failed && failOnceFor is { } id && tmdbIds.Contains(id);
+            if (failOnce || alwaysFail || (alwaysFailFor is { } heavy && tmdbIds.Contains(heavy)))
             {
-                failed = true;
+                failed |= failOnce;
+                FailedRequests++;
                 return Task.FromResult<Result<IReadOnlyList<WikidataFilm>>>(WikidataErrors.Unavailable);
             }
 
