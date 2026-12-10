@@ -190,7 +190,7 @@ lint, test, build.
 - **Tests:** XSRF header (Vitest + MSW), hooks, `RequireUser` redirect.
 - **Docs:** frontend-conventions.md (session and guard pattern).
 
-### BE-30a — Anonymous accounts: contract and stubs (ADR-0039) · `Todo`
+### BE-30a — Anonymous accounts: contract and stubs (ADR-0039) · `In progress`
 - **Objective:** unblock FE-30 before the anonymous-account logic exists.
 - **Deps:** OPS-21. **Modules:** `Application/Auth` (DTOs, `AuthErrors`, stub), `AuthController`, the 501 plumbing
   (`ContractStub`, `[ContractStub]`, `server.not_implemented`), `ErrorCodes`, `ErrorStatusCodes`, `problem.ts`,
