@@ -1,6 +1,7 @@
 # ADR-0024: Letterboxd import and half-star ratings
 
-- **Status:** Accepted (owner, 2026-11-13), decisions 1–9 and the answers to Q1–Q5 (see Outcome)
+- **Status:** Accepted (owner, 2026-11-13), decisions 1–9 and the answers to Q1–Q5 (see Outcome); Q1 superseded by
+  ADR-0039 (anonymous users may import)
 - **Date:** 2026-11-13
 
 ## Context

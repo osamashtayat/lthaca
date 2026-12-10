@@ -38,6 +38,8 @@ flowchart LR
   BE26 --> BE28a[BE-28a refresh contract] --> BE28[BE-28 refresh]
   BE09 --> BE29a[BE-29a mood picks contract] --> BE29[BE-29 mood picks]
   BE29a --> FE29[FE-29 mood picks screens]
+  OPS21[OPS-21 anonymous accounts decision] --> BE30a[BE-30a anonymous contract] --> BE30[BE-30 anonymous accounts]
+  BE30a --> FE30[FE-30 try without signing in]
   OPS12[OPS-12 import + half-star decision] --> BE15a[BE-15a import contract] --> BE15[BE-15 import]
   BE05 --> OPS12
   BE05 --> BE20[BE-20 half-star ratings] --> BE15
@@ -76,8 +78,8 @@ backend and can start at once (FE-01 after the owner approves the asset). Ops: O
 
 | Lane | Order | Notes |
 |---|---|---|
-| Backend | BE-01 → BE-09a → BE-02 → BE-03 → BE-04 → BE-05 → BE-06 → **BE-20** → BE-07 → BE-08 → BE-09 → BE-10 → BE-11 → BE-12 → BE-13 → BE-14a → BE-14 → BE-15a → BE-15 → BE-16a → BE-16 → BE-17 → BE-14b → BE-14c → BE-25a → BE-25 → BE-26 → BE-28a → BE-28 | BE-09a is a tiny contract task done early so FE-06 isn't blocked; BE-20 (half stars) goes next because it changes merged work; BE-15a needs only OPS-12 and may be pulled earlier; BE-06/BE-07 need only BE-01; the `a` contract tasks are small and may be pulled earlier so FE-13–15 can start |
-| Frontend | FE-01 (when approved) · FE-02 → FE-03 → FE-04 → FE-05 → FE-06 → FE-07 → FE-08 → FE-09 → **FE-20** → FE-10 → FE-11 → FE-12 → FE-13 → FE-14 → FE-15 → FE-23 → FE-24 → FE-25 → FE-27 → FE-28 | all on mocks; FE-27 needs only BE-28a and FE-24, so it may go before FE-25 |
+| Backend | BE-01 → BE-09a → BE-02 → BE-03 → BE-04 → BE-05 → BE-06 → **BE-20** → BE-07 → BE-08 → BE-09 → BE-10 → BE-11 → BE-12 → BE-13 → BE-14a → BE-14 → BE-15a → BE-15 → BE-16a → BE-16 → BE-17 → BE-14b → BE-14c → BE-25a → BE-25 → BE-26 → BE-28a → BE-28 → BE-30a → BE-30 | BE-09a is a tiny contract task done early so FE-06 isn't blocked; BE-20 (half stars) goes next because it changes merged work; BE-15a needs only OPS-12 and may be pulled earlier; BE-06/BE-07 need only BE-01; the `a` contract tasks are small and may be pulled earlier so FE-13–15 can start |
+| Frontend | FE-01 (when approved) · FE-02 → FE-03 → FE-04 → FE-05 → FE-06 → FE-07 → FE-08 → FE-09 → **FE-20** → FE-10 → FE-11 → FE-12 → FE-13 → FE-14 → FE-15 → FE-23 → FE-24 → FE-25 → FE-27 → FE-28 → FE-30 | all on mocks; FE-27 needs only BE-28a and FE-24, so it may go before FE-25 |
 
 With a second agent per side, tasks with no path between them can also run in parallel (BE-05 ‖ BE-06, FE-07 ‖ FE-08).
 Two backend tasks that add EF migrations merge one at a time: the later one deletes its migration, updates from `main`,
@@ -187,6 +189,55 @@ lint, test, build.
   errors under the fields; a guest (`kind: "guest"`) counts as signed out for user-only routes.
 - **Tests:** XSRF header (Vitest + MSW), hooks, `RequireUser` redirect.
 - **Docs:** frontend-conventions.md (session and guard pattern).
+
+### BE-30a — Anonymous accounts: contract and stubs (ADR-0039) · `Todo`
+- **Objective:** unblock FE-30 before the anonymous-account logic exists.
+- **Deps:** OPS-21. **Modules:** `Application/Auth` (DTOs, `AuthErrors`, stub), `AuthController`, the 501 plumbing
+  (`ContractStub`, `[ContractStub]`, `server.not_implemented`), `ErrorCodes`, `ErrorStatusCodes`, `problem.ts`,
+  `contracts/openapi.json`, `schema.d.ts`, `docs/api-contract.md` §2/§4/§5/§6/§7/§11/§12/§13/§15.
+- **Contract:** §4: `POST /api/auth/anonymous` → 200 `MeDto` (creates one only when there is no session); `MeDto.kind`
+  gains `"anonymous"`; 409 for a room guest (code named in the contract); the `Account` policy and which endpoints use
+  it (profile, account deletion, `POST /api/rooms`, resend-verification); the upgrade rules of ADR-0039 decision 5.
+  §5/§7/§12/§13/§15: "user-only" becomes "users and anonymous users". §6: an anonymous user joins as a member with a
+  display name, keeps their session. §2: the rate limits of decision 2 and 7. §11: A3 and A15 superseded.
+- **Scope:** in: the shapes, codes and doc changes above; the new endpoint answers 501. Out: logic (BE-30), screens
+  (FE-30).
+- **Acceptance:** the row in `openapi.json`, answering 501 `server.not_implemented`; every new code mapped in all three
+  places. **Tests:** stub slice test; `ErrorStatusCodesTests`.
+
+### BE-30 — Anonymous accounts and the move on sign-in (ADR-0039) · `Todo`
+- **Objective:** a visitor can use every solo feature without signing in, and everything moves to their account when
+  they register or sign in.
+- **Deps:** BE-30a. **Modules:** `Domain/Users` or Identity user (`IsAnonymous`, `MergedInto`, `LastSeenAt`), migration,
+  `Application/Auth` (`Actor`, `AnonymousService`, `AnonymousUpgrade` called from `SignInCompletion`), `Domain/Library`
+  (`UserFilm`: one merge method shared with `MergeImport`), `Api/Auth` (`AuthSetup` policies, `HttpCurrentActor`,
+  `GuestAwareAuthorizationResultHandler`), `IdentitySessionManager`, `RoomService` (join), `ImportService` /
+  `ImportJobRunner` (owner re-read per batch), a purge `BackgroundService` + service, `RateLimitOptions` /
+  `RateLimitSetup`, docs/backend-conventions.md if a pattern changes.
+- **Contract:** as written by BE-30a.
+- **Scope:** in: ADR-0039 decisions 1–7; delete the stub plumbing. Out: screens (FE-30); the embedding budget gap
+  (separate issue).
+- **Acceptance:** an anonymous user can do everything a user can on §5/§7/§12/§13/§15, gets 401 on `Account`
+  endpoints, and after register or sign-in owns nothing: all of it belongs to the account. **Tests:** anonymous user
+  swipes, likes, dismisses, imports, then registers → every row belongs to the new user; sign-in to an account with
+  overlapping `user_films` → OR rule, the account's rating wins; both have an active import; anonymous member of a room
+  signs in; purge deletes users idle > 30 days and merged ones, keeps active ones; `Account` endpoint → 401; the create
+  endpoint is limited by IP; a room guest → 409.
+
+### FE-30 — Try without signing in (ADR-0039) · `Todo`
+- **Objective:** visitors go straight into swipe, By mood, By taste, the import and My Cinema; signing in keeps it all.
+- **Deps:** BE-30a. **Modules:** `src/features/auth/` (`RequireUser` → a session guard, `useEnsureSession`, `isAccount`),
+  `src/app/routes.tsx`, `src/features/films/components/FilmActions.tsx`, `src/features/tonight/`, `src/features/rooms/`
+  (join keeps the session; create stays account-only), nudges in deck top 3 / My Cinema / import, `src/mocks/`,
+  docs/frontend-conventions.md (session and guards).
+- **Contract:** §4 and the sections BE-30a changes.
+- **Scope:** in: solo routes mint an anonymous session instead of redirecting (`/profile` stays account-only); Like,
+  Saved, Seen and rating work for visitors; Tonight links go straight to the features; "Save your picks: create an
+  account" nudges (tokens, `notify`); the menu shows "Sign in" for anonymous users; mocks: the new endpoint,
+  `MOCK_ANONYMOUS`, sign-in/register moving the mock library and decks. Out: any client-side merge (the server does it).
+- **Acceptance:** at 375px with mocks, signed out: swipe, like, mood picks, import; register → My Cinema shows the
+  likes; against the real API once BE-30 is Done. **Tests:** the guard mints a session and doesn't redirect; `/profile`
+  still redirects; sign-in refetches the library; anonymous user on an `Account` 401 → sign-in.
 
 ## Catalog & AI
 
@@ -966,7 +1017,7 @@ lint, test, build.
 - **Deps:** OPS-05. **Modules:** `docs/decisions/0028-…`, `docs/backlog.md` (L7, BE-21, FE-21, OPS-07, OPS-08, OPS-09).
 - **Contract:** none here (BE-21 adds the readiness check). **Scope:** in: docs only. **Tests:** none (docs).
 
-### OPS-21 — Anonymous accounts for solo use: decision and tasks (ADR-0039) · `In progress`
+### OPS-21 — Anonymous accounts for solo use: decision and tasks (ADR-0039) · `Done` (PR #146)
 - **Objective:** record the owner's decision (2026-12-10) to let people swipe, use By mood and By taste, import
   Letterboxd and keep a library without signing in, and to move all of it to their account when they register or sign
   in; plan the work so BE-30a, BE-30 and FE-30 can start.
@@ -1234,7 +1285,7 @@ email: Resend; errors: Sentry, EU) ready for anyone who asks. The TMDB sentence 
 **Terms of Use** · *Last updated: [date]*
 
 1. **What Ithaca is.** A free site that helps you pick a film, alone or with friends. Run by [your name or company].
-2. **Accounts.** Solo decks need an account. Keep your password safe. You can delete your account anytime in Profile.
+2. **Accounts.** You can try Ithaca without an account; create one to keep what you did. Keep your password safe. You can delete your account anytime in Profile.
 3. **Rooms.** Anyone with a room link can join as a guest. Share links only with people you want in.
 4. **Be decent.** Don't misuse the site: no spam, scraping, attacks, or flooding it with requests.
 5. **Film info.** Film data and images come from TMDB. This product uses the TMDB API but is not endorsed or certified
@@ -1246,7 +1297,8 @@ email: Resend; errors: Sentry, EU) ready for anyone who asks. The TMDB sentence 
 **Privacy Policy** · *Last updated: [date]*
 
 1. **What we keep.** Your email, display name, and what you do in the app: swipes, ratings, your watchlist, imports.
-   Guests only give a display name.
+   Guests only give a display name. If you use Ithaca without an account, we keep what you do for 30 days after your
+   last visit, or move it to your account when you create one or sign in.
 2. **Why.** To run your account, build your decks and room results, and send password-reset emails. Nothing else.
 3. **No selling, no ads.** We don't sell your data or show ads. We use only the cookies needed to keep you signed in.
 4. **Services we use.** These help us run Ithaca, and each gets only what it needs:
@@ -1268,7 +1320,7 @@ email: Resend; errors: Sentry, EU) ready for anyone who asks. The TMDB sentence 
 | P-02 | Google / Apple sign-in ("Continue with Google" on the Welcome board) | ADR-0012 says "later". |
 | P-03 | Personal "WHY" note on film details | Needs BE-03, BE-14 and a new prompt. |
 | P-04 | Room extras: Nudge / invited seats, "Restart with the same friends", tiebreak, "Swipe 6 more", "Run it back", shared watchlist ("FROM SAMI") | Invites and nudges border on notifications (ADR-0014). |
-| P-05 | ~~Anonymous solo "Just swipe"~~ | Rejected by the owner (A3): solo needs an account. |
+| P-05 | ~~Anonymous solo "Just swipe"~~ | Rejected by the owner (A3), then accepted in a wider form (2026-12-10): ADR-0039, BE-30a, BE-30, FE-30. |
 | P-06 | "Learning" chips on the solo deck (+ Mysteries, − Horror) | Needs a contract for deck signals. |
 
 ## Open questions for the owner

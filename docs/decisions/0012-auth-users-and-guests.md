@@ -1,6 +1,6 @@
 # ADR-0012: Cookie auth for users; guests as room-scoped cookie identities
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR-0039 (anonymous users in the same cookie scheme)
 - **Date:** 2026-11-12
 
 ## Context
