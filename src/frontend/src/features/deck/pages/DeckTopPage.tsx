@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router'
+import { AccountNudge } from '@/features/auth'
 import { filmFacts } from '@/features/films'
 import { ApiError } from '@/shared/api'
 import { ErrorState, LoadingState, MonoLabel, Poster, TicketCard, tmdbImageUrl } from '@/shared/ui'
@@ -36,6 +37,8 @@ export function DeckTopPage() {
           from {top.data.swipeCount} swipes · {top.data.yesCount} yeses
         </MonoLabel>
       </div>
+
+      <AccountNudge />
 
       <ol className="flex flex-col gap-5">
         {top.data.picks.map(({ film, reason }, index) => (

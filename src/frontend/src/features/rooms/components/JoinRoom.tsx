@@ -7,10 +7,11 @@ import { useRoomPreview } from '../api/useRoomPreview'
 import { MODE_LABEL } from '../roomCode'
 
 /**
- * What a non-member sees at `/rooms/:code`: the room preview and a way in. A signed-in user joins in one tap; a visitor
- * types a display name and joins as a guest (no account). Name rules are the server's: its field error shows here.
+ * What a non-member sees at `/rooms/:code`: the room preview and a way in. An account joins in one tap under its own
+ * name; anyone else types a display name: a visitor joins as a guest (no account), an anonymous user (ADR-0039) keeps
+ * their session and shows as a guest. Name rules are the server's: its field error shows here.
  */
-export function JoinRoom({ code, isUser }: { code: string; isUser: boolean }) {
+export function JoinRoom({ code, isAccount }: { code: string; isAccount: boolean }) {
   const preview = useRoomPreview(code)
   const join = useJoinRoom(code)
   const [name, setName] = useState('')
@@ -23,7 +24,7 @@ export function JoinRoom({ code, isUser }: { code: string; isUser: boolean }) {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()
-    join.mutate(isUser ? null : name)
+    join.mutate(isAccount ? null : name)
   }
 
   const fieldError = serverFieldError(join.error, 'displayName')
@@ -44,7 +45,7 @@ export function JoinRoom({ code, isUser }: { code: string; isUser: boolean }) {
         </p>
       ) : (
         <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
-          {!isUser && (
+          {!isAccount && (
             <TextField
               label="Your name"
               value={name}
@@ -60,7 +61,7 @@ export function JoinRoom({ code, isUser }: { code: string; isUser: boolean }) {
             </p>
           )}
           <Button type="submit" size="lg" disabled={join.isPending || full} className="w-full">
-            {join.isPending ? 'Joining…' : isUser ? 'Join the room' : 'Join as a guest'}
+            {join.isPending ? 'Joining…' : isAccount ? 'Join the room' : 'Join as a guest'}
           </Button>
           {full && <p className="text-ink-muted">{toUserMessage(new ApiError({ status: 409, code: 'room.full' }))}</p>}
         </form>

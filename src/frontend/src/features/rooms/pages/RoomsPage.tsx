@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { isUser, useCurrentUser } from '@/features/auth'
+import { isAccount, useCurrentUser } from '@/features/auth'
 import { serverFieldError, toUserMessage } from '@/shared/api'
 import { Button, LoadingState, SegmentedControl, TextField, TicketCard } from '@/shared/ui'
 import { useCreateRoom } from '../api/useCreateRoom'
@@ -40,7 +40,8 @@ export function RoomsPage() {
         <p className="text-ink-muted">Pick a movie together. Friends join with a link, no account needed.</p>
       </div>
 
-      {isUser(session.data) ? (
+      {/* Hosting needs an account (ADR-0039): an anonymous user sees the sign-in link like a visitor. */}
+      {isAccount(session.data) ? (
         <TicketCard stubLabel="ADMIT 2–8" stubValue="+">
           <form noValidate onSubmit={onCreate} className="flex flex-col gap-4">
             <TextField

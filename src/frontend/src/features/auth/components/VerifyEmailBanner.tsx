@@ -3,7 +3,7 @@ import { notify } from '@/shared/notify'
 import { Button } from '@/shared/ui'
 import { useCurrentUser } from '../api/useCurrentUser'
 import { useResendVerification } from '../api/useResendVerification'
-import { isUser } from '../types'
+import { isAccount } from '../types'
 
 const DISMISSED_PREFIX = 'ithaca.verify-banner.dismissed.'
 
@@ -32,7 +32,7 @@ export function VerifyEmailBanner() {
   const resend = useResendVerification()
   const [dismissedId, setDismissedId] = useState<string | null>(null)
 
-  if (!isUser(session.data) || session.data.emailVerified) return null
+  if (!isAccount(session.data) || session.data.emailVerified) return null
   const userId = session.data.id
   if (dismissedId === userId || isDismissed(userId)) return null
 

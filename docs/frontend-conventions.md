@@ -63,13 +63,24 @@ Realtime stays off while mocks answer (`REALTIME_ENABLED`); test event reactions
 `useRoomHub`.
 
 ## Session and guards
-- `useCurrentUser()` (features/auth) is the session: a `CurrentUserDto` (user or guest) or `null` (a 401 is an answer, not an
-  error). A guest counts as signed out for user-only screens (`isUser`).
-- User-only routes go inside the `RequireUser` layout group in `app/routes.tsx`; it redirects to `/sign-in?next=…`
-  (`next` is sanitised by `safeNextPath`). The server still enforces access with 401.
+- `useCurrentUser()` (features/auth) is the session: a `CurrentUserDto` (user, anonymous user or guest) or `null` (a 401
+  is an answer, not an error). Two helpers, matching the contract's words (api-contract §4): `isUser` (an account or an
+  anonymous user: the solo screens) and `isAccount` (a signed-in account only: profile, hosting a room, "Sign out", the
+  verify-email banner). A room guest is neither.
+- Solo routes (`/deck…`, `/mood…`, `/taste…`, `/cinema`, `/import`) go inside the `RequireSession` layout group in
+  `app/routes.tsx` (ADR-0039): without a session it calls `useEnsureSession` (`POST /api/auth/anonymous`) and renders
+  once the anonymous user exists; a room guest gets 409 `auth.guest_session`, shown with a sign-in link. Actions outside
+  those routes that need a user (Like / Saved / Seen / rating on a film) call `useEnsureSession` first, then act.
+- Account-only routes (`/profile`) go inside `RequireAccount`; it redirects visitors, guests and anonymous users to
+  `/sign-in?next=…` (`next` is sanitised by `safeNextPath`). The server still enforces access with 401.
+- Anonymous users see "Sign in" in the menu and `AccountNudge` ("Save your picks: create an account") on a deck's top 3,
+  My Cinema and a finished import. There is no client-side merge: the server moves everything on register, sign-in and
+  password reset, and those hooks already refetch.
 - `shared/api/client.ts` echoes the `XSRF-TOKEN` cookie as `X-XSRF-TOKEN` on every POST/PUT/PATCH/DELETE; hooks do nothing.
 - Sign-in/register/sign-out hooks update the `auth.me` cache and refetch or drop every other cached answer.
-- Mocks: signed in as the mock user by default; tests call `setMockSession(null | MOCK_GUEST | user)` (reset after each test).
+- Mocks: signed in as the mock user by default; tests call `setMockSession(null | MOCK_GUEST | MOCK_ANONYMOUS | user)`
+  (reset after each test). `POST /api/auth/anonymous` sets `MOCK_ANONYMOUS`; the mock library, decks, moods and imports
+  are single-owner, so they stay with the account on sign-in, and room memberships are moved (`moveMockRoomMembers`).
 
 ## Real-time
 - `useRoomHub({ enabled, handlers })` opens the single RoomHub connection for the screen and returns `{ status }`.

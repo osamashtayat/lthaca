@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -73,17 +73,18 @@ describe('Tonight (loading)', () => {
 })
 
 describe('Tonight (visitor)', () => {
-  it('toggles, and sends every action to sign-in with the way back', async () => {
+  it('toggles, and every link goes straight to its feature (ADR-0039)', async () => {
     setMockSession(null)
     const user = userEvent.setup()
     renderHome()
-    await waitFor(() => expect(href('Just swipe')).toBe('/sign-in?next=%2Fdeck'))
-    expect(href('Pick a mood')).toBe('/sign-in?next=%2Fmood')
-    expect(href('Build from my taste')).toBe('/sign-in?next=%2Ftaste')
+    await screen.findByRole('heading', { name: 'Good evening' })
+    expect(href('Just swipe')).toBe('/deck')
+    expect(href('Pick a mood')).toBe('/mood')
+    expect(href('Build from my taste')).toBe('/taste')
     await user.click(screen.getByRole('radio', { name: 'With friends' }))
-    expect(href('Start a room')).toBe('/sign-in?next=%2Frooms')
-    expect(href('Start a mood room')).toBe('/sign-in?next=%2Frooms%3Fmode%3Dmood')
-    expect(href('Start a taste room')).toBe('/sign-in?next=%2Frooms%3Fmode%3Dtaste')
+    expect(href('Start a room')).toBe('/rooms')
+    expect(href('Start a mood room')).toBe('/rooms?mode=mood')
+    expect(href('Start a taste room')).toBe('/rooms?mode=taste')
   })
 
   it('can still join by code', async () => {

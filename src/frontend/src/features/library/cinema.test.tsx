@@ -4,8 +4,8 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
-import { RequireUser } from '@/features/auth'
-import { setMockSession } from '@/mocks/authStore'
+import { RequireSession, SignInPage } from '@/features/auth'
+import { getMockSession, MOCK_ANONYMOUS, setMockSession } from '@/mocks/authStore'
 import { mockFilms } from '@/mocks/fixtures'
 import { putMockUserFilm } from '@/mocks/libraryStore'
 import { CinemaPage } from './pages/CinemaPage'
@@ -23,10 +23,10 @@ function renderCinema(path = '/cinema') {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route element={<RequireUser />}>
+          <Route element={<RequireSession />}>
             <Route path="/cinema" element={<CinemaPage />} />
           </Route>
-          <Route path="/sign-in" element={<p>sign in</p>} />
+          <Route path="/sign-in" element={<SignInPage />} />
         </Routes>
         <Where />
       </MemoryRouter>
@@ -104,10 +104,40 @@ describe('My Cinema', () => {
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull()
   })
 
-  it('is user-only', async () => {
+  it('opens for a visitor with an anonymous session and the account nudge (ADR-0039)', async () => {
     setMockSession(null)
     renderCinema('/cinema?shelf=seen')
-    await screen.findByText('sign in')
-    expect(screen.getByTestId('where').textContent).toBe('/sign-in?next=%2Fcinema%3Fshelf%3Dseen')
+    expect(await screen.findByRole('heading', { name: 'My Cinema' })).toBeTruthy()
+    expect(screen.getByText('Save your picks: create an account')).toBeTruthy()
+    expect(screen.getByTestId('where').textContent).toBe('/cinema?shelf=seen')
+    expect(getMockSession()?.kind).toBe('anonymous')
+  })
+
+  it('shows no nudge to an account', async () => {
+    renderCinema()
+    await screen.findByRole('heading', { name: 'My Cinema' })
+    expect(screen.queryByText('Save your picks: create an account')).toBeNull()
+  })
+
+  it('an anonymous user who registers comes back to My Cinema and the library is read again', async () => {
+    setMockSession(MOCK_ANONYMOUS)
+    const user = userEvent.setup()
+    renderCinema('/cinema?shelf=liked')
+    await screen.findByRole('heading', { name: 'My Cinema' })
+    await user.click(screen.getByRole('link', { name: 'Create account' }))
+    expect(await screen.findByRole('heading', { name: 'Welcome' })).toBeTruthy()
+    // The server moves the anonymous user's picks to the account on register; the client only reads again.
+    const [film] = mockFilms
+    if (!film) throw new Error('no film')
+    putMockUserFilm(film.tmdbId, { liked: true, onWatchlist: false, seen: false, rating: null })
+    await user.type(screen.getByLabelText('Email'), 'sam@example.com')
+    await user.type(screen.getByLabelText('Name'), 'Sam')
+    await user.type(screen.getByLabelText('Password'), 'Password1!')
+    await user.type(screen.getByLabelText('Confirm password'), 'Password1!')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(await screen.findByText(film.title)).toBeTruthy()
+    expect(screen.getByTestId('where').textContent).toBe('/cinema?shelf=liked')
+    expect(screen.queryByText('Save your picks: create an account')).toBeNull()
+    expect(getMockSession()?.kind).toBe('user')
   })
 })

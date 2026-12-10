@@ -4,7 +4,8 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { setMockSession } from '@/mocks/authStore'
+import { getMockSession, MOCK_GUEST, setMockSession } from '@/mocks/authStore'
+import { getMockUserFilm } from '@/mocks/libraryStore'
 import { failLibraryUpdate } from '@/mocks/overrides'
 import { server } from '@/mocks/server'
 import { FilmPage } from './pages/FilmPage'
@@ -89,12 +90,24 @@ describe('FilmPage', () => {
     await waitFor(async () => expect((await chip('Seen it')).getAttribute('aria-pressed')).toBe('true'))
   })
 
-  it('sends a visitor to /sign-in with a way back', async () => {
+  it('lets a visitor like a film: an anonymous session first, then the like (ADR-0039)', async () => {
     setMockSession(null)
     const user = userEvent.setup()
     renderFilm()
     await user.click(await chip('Like'))
-    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/sign-in?next=%2Ffilms%2F550'))
+    await waitFor(async () => expect((await chip('Like')).getAttribute('aria-pressed')).toBe('true'))
+    expect(screen.getByTestId('where').textContent).toBe('/films/550')
+    expect(getMockSession()?.kind).toBe('anonymous')
+    expect(getMockUserFilm(550)?.liked).toBe(true)
+  })
+
+  it("tells a room guest the server's reason instead of liking", async () => {
+    setMockSession(MOCK_GUEST)
+    const user = userEvent.setup()
+    renderFilm()
+    await user.click(await chip('Like'))
+    await waitFor(() => expect(notifyError).toHaveBeenCalledWith(expect.objectContaining({ code: 'auth.guest_session' })))
+    expect(getMockUserFilm(550)?.liked).toBe(false)
   })
 
   it('opens the trailer in a privacy-enhanced embed, or says there is none', async () => {

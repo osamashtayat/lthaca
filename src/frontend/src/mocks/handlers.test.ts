@@ -1,7 +1,9 @@
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { ApiError, api } from '@/shared/api'
+import { getMockSession, MOCK_ANONYMOUS, MOCK_GUEST, MOCK_PASSWORD, MOCK_USER, setMockSession } from './authStore'
 import { apiPath } from './http'
+import { MOCK_ROOM_CODE, mockRoomFor } from './roomStore'
 import { server } from './server'
 import { setMockTaste } from './tasteStore'
 
@@ -79,5 +81,34 @@ describe('mock API', () => {
     setMockTaste(READY_TASTE)
     const error = await rejection(recommendations(exclude))
     expect(error).toMatchObject({ status: 400, code: 'validation', fieldErrors: { exclude: expect.any(Array) as string[] } })
+  })
+})
+
+describe('mock API: anonymous users (ADR-0039)', () => {
+  it('mints an anonymous user for a visitor, returns the session to a user, and 409s a guest', async () => {
+    setMockSession(null)
+    expect((await api.POST('/api/auth/anonymous')).data?.kind).toBe('anonymous')
+    expect((await api.POST('/api/auth/anonymous')).data).toEqual(MOCK_ANONYMOUS)
+    setMockSession(MOCK_USER)
+    expect((await api.POST('/api/auth/anonymous')).data).toEqual(MOCK_USER)
+    setMockSession(MOCK_GUEST)
+    expect(await rejection(api.POST('/api/auth/anonymous'))).toMatchObject({ status: 409, code: 'auth.guest_session' })
+  })
+
+  it('admits an anonymous user to solo endpoints but not to account ones', async () => {
+    setMockSession(MOCK_ANONYMOUS)
+    expect((await api.GET('/api/taste')).data).toBeTruthy()
+    expect(await rejection(api.GET('/api/profile'))).toMatchObject({ status: 401, code: 'auth.unauthenticated' })
+    const create = api.POST('/api/rooms', { body: { name: 'Mine', mode: 'justSwipe', startsAt: null } })
+    expect(await rejection(create)).toMatchObject({ status: 401, code: 'auth.unauthenticated' })
+  })
+
+  it('joins a room keeping the session, shown as a guest, and moves the membership on sign-in', async () => {
+    setMockSession(MOCK_ANONYMOUS)
+    const joined = await api.POST('/api/rooms/{code}/join', { params: { path: { code: MOCK_ROOM_CODE } }, body: { displayName: 'Sam' } })
+    expect(joined.data?.me).toMatchObject({ id: MOCK_ANONYMOUS.id, kind: 'guest', displayName: 'Sam' })
+    expect(getMockSession()).toMatchObject({ kind: 'anonymous', displayName: 'Sam' })
+    await api.POST('/api/auth/sign-in', { body: { email: MOCK_USER.email ?? '', password: MOCK_PASSWORD } })
+    expect(mockRoomFor(MOCK_ROOM_CODE)?.me).toMatchObject({ id: MOCK_USER.id, kind: 'user', displayName: MOCK_USER.displayName })
   })
 })

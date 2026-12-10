@@ -10,20 +10,16 @@ const WHO = [
 ] as const
 
 /**
- * "Tonight": the home screen. A visitor can toggle and join by code; every other action leads to `/sign-in` (with
- * `next` set so they land where they were going). Who may do what is the server's call; this only picks the link.
+ * "Tonight": the home screen. Every link goes straight to its feature (ADR-0039): the solo screens start an anonymous
+ * session for a visitor, and the rooms page says when hosting needs an account. Who may do what is the server's call.
  */
 export function TonightPage({ now: given }: { now?: Date }) {
   const [now] = useState(() => given ?? new Date())
   const session = useCurrentUser()
   const [who, setWho] = useState<Who>('solo')
 
-  const user = isUser(session.data) ? session.data : null
-  const signedIn = user !== null
-  // FE-12 acceptance: visitors may toggle and join by code; every other action (hosting a room included) leads to sign-in.
-  // While the session loads the links point at the real page: its own guard sends a visitor to sign-in anyway.
-  const to = (path: string) => (signedIn || session.isPending ? path : `/sign-in?next=${encodeURIComponent(path)}`)
-  const name = user?.displayName ?? null
+  // An anonymous user's name is the one typed to join a room, often empty (api-contract §4).
+  const name = isUser(session.data) && session.data.displayName ? session.data.displayName : null
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-6 pb-6 lg:max-w-3xl">
@@ -51,7 +47,7 @@ export function TonightPage({ now: given }: { now?: Date }) {
                 ? 'Swipe a deck: right if you would watch it, left if not, up if you have seen it.'
                 : 'Share a link, everyone swipes, and the room finds the film you all agree on.'}
             </p>
-            <ButtonLink to={who === 'solo' ? to('/deck') : to('/rooms')}>
+            <ButtonLink to={who === 'solo' ? '/deck' : '/rooms'}>
               {who === 'solo' ? 'Just swipe' : 'Start a room'}
             </ButtonLink>
           </div>
@@ -65,7 +61,7 @@ export function TonightPage({ now: given }: { now?: Date }) {
                 ? 'Tell us the vibe and we pick three films for you.'
                 : "Pick a vibe together, then swipe the room's matches."}
             </p>
-            <ButtonLink className="mt-auto" to={who === 'solo' ? to('/mood') : to('/rooms?mode=mood')}>
+            <ButtonLink className="mt-auto" to={who === 'solo' ? '/mood' : '/rooms?mode=mood'}>
               {who === 'solo' ? 'Pick a mood' : 'Start a mood room'}
             </ButtonLink>
           </div>
@@ -79,7 +75,7 @@ export function TonightPage({ now: given }: { now?: Date }) {
                 ? 'A deck built from the films you have loved.'
                 : "Pool everyone's favourites and get three picks for the group."}
             </p>
-            <ButtonLink className="mt-auto" to={who === 'solo' ? to('/taste') : to('/rooms?mode=taste')}>
+            <ButtonLink className="mt-auto" to={who === 'solo' ? '/taste' : '/rooms?mode=taste'}>
               {who === 'solo' ? 'Build from my taste' : 'Start a taste room'}
             </ButtonLink>
           </div>

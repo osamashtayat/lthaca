@@ -4,7 +4,7 @@ import { NotFoundPage } from '@/app/pages/NotFoundPage'
 import { PrivacyPage } from '@/app/pages/PrivacyPage'
 import { TermsPage } from '@/app/pages/TermsPage'
 import { RouteErrorPage } from '@/app/pages/RouteErrorPage'
-import { ForgotPasswordPage, RequireUser, ResetPasswordPage, SignInPage, VerifyEmailPage } from '@/features/auth'
+import { ForgotPasswordPage, RequireAccount, RequireSession, ResetPasswordPage, SignInPage, VerifyEmailPage } from '@/features/auth'
 import { DeckPage, DeckStartPage, DeckTopPage } from '@/features/deck'
 import { MoodPage, MoodPicksPage } from '@/features/mood'
 import { BrowsePage } from '@/features/browse'
@@ -27,9 +27,9 @@ export const routes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <TonightPage /> },
-      // User-only screens (api-contract: decks, library, profile need a signed-in User). Add new ones inside this group.
+      // Solo screens (ADR-0039): any user, an anonymous one included; a visitor gets an anonymous session on the way in.
       {
-        element: <RequireUser />,
+        element: <RequireSession />,
         children: [
           { path: '/deck', element: <DeckStartPage /> },
           { path: '/deck/:deckId', element: <DeckPage /> },
@@ -40,9 +40,10 @@ export const routes: RouteObject[] = [
           { path: '/taste/pick', element: <PickFilmsPage /> },
           { path: '/cinema', element: <CinemaPage /> },
           { path: '/import', element: <ImportPage /> },
-          { path: '/profile', element: <ProfilePage /> },
         ],
       },
+      // Account-only screens (api-contract §4 "account"): visitors, guests and anonymous users go to /sign-in.
+      { element: <RequireAccount />, children: [{ path: '/profile', element: <ProfilePage /> }] },
       { path: '/rooms', element: <RoomsPage /> },
       {
         path: '/rooms/:code',

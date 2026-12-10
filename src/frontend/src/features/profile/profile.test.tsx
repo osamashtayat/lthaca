@@ -4,11 +4,11 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MOCK_GUEST, MOCK_PASSWORD, getMockSession, setMockSession } from '@/mocks/authStore'
+import { MOCK_ANONYMOUS, MOCK_GUEST, MOCK_PASSWORD, getMockSession, setMockSession } from '@/mocks/authStore'
 import { scriptMockImport } from '@/mocks/importStore'
 import { setMockTaste } from '@/mocks/tasteStore'
 import { createQueryClient } from '@/shared/query'
-import { RequireUser } from '@/features/auth'
+import { RequireAccount } from '@/features/auth'
 import { ProfilePage } from './pages/ProfilePage'
 
 afterEach(() => {
@@ -22,7 +22,7 @@ function renderProfile() {
     <QueryClientProvider client={createQueryClient()}>
       <MemoryRouter initialEntries={['/profile']}>
         <Routes>
-          <Route element={<RequireUser />}>
+          <Route element={<RequireAccount />}>
             <Route path="/profile" element={<ProfilePage />} />
           </Route>
           <Route path="/import" element={<p>import page</p>} />
@@ -44,6 +44,12 @@ describe('ProfilePage', () => {
 
   it('sends a guest to sign in', async () => {
     setMockSession(MOCK_GUEST)
+    renderProfile()
+    expect(await screen.findByText('sign-in page')).toBeTruthy()
+  })
+
+  it('sends an anonymous user to sign in: profile is account-only (ADR-0039)', async () => {
+    setMockSession(MOCK_ANONYMOUS)
     renderProfile()
     expect(await screen.findByText('sign-in page')).toBeTruthy()
   })

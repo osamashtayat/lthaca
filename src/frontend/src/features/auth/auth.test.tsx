@@ -5,8 +5,10 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MOCK_GUEST, MOCK_PASSWORD, MOCK_RESET_TOKEN, MOCK_USER, MOCK_VERIFICATION_TOKEN, setMockSession } from '@/mocks/authStore'
-import { RequireUser } from './components/RequireUser'
+import { getMockSession, MOCK_ANONYMOUS, MOCK_GUEST, MOCK_PASSWORD, MOCK_RESET_TOKEN, MOCK_USER, MOCK_VERIFICATION_TOKEN, setMockSession } from '@/mocks/authStore'
+import { PROBLEM_MESSAGES } from '@/shared/api/problem'
+import { RequireAccount } from './components/RequireAccount'
+import { RequireSession } from './components/RequireSession'
 import { SessionAction } from './components/SessionAction'
 import { VerifyEmailBanner } from './components/VerifyEmailBanner'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
@@ -35,36 +37,85 @@ function renderAt(path: string, ui: ReactNode) {
 
 const guarded = (
   <Routes>
-    <Route element={<RequireUser />}>
+    <Route element={<RequireSession />}>
       <Route path="/cinema" element={<p>cinema</p>} />
+    </Route>
+    <Route element={<RequireAccount />}>
+      <Route path="/profile" element={<p>profile</p>} />
     </Route>
     <Route path="/sign-in" element={<SignInPage />} />
     <Route path="/" element={<p>home</p>} />
   </Routes>
 )
 
-describe('RequireUser', () => {
+describe('RequireSession (solo routes, ADR-0039)', () => {
   it('lets a signed-in user through', async () => {
     renderAt('/cinema', guarded)
     expect(await screen.findByText('cinema')).toBeTruthy()
   })
 
-  it('redirects a visitor to /sign-in?next=…', async () => {
+  it('starts an anonymous session for a visitor instead of redirecting', async () => {
     setMockSession(null)
     renderAt('/cinema?shelf=liked', guarded)
+    expect(await screen.findByText('cinema')).toBeTruthy()
+    expect(screen.getByTestId('where').textContent).toBe('/cinema?shelf=liked')
+    expect(getMockSession()?.kind).toBe('anonymous')
+  })
+
+  it('lets an anonymous user through', async () => {
+    setMockSession(MOCK_ANONYMOUS)
+    renderAt('/cinema', guarded)
+    expect(await screen.findByText('cinema')).toBeTruthy()
+  })
+
+  it("shows a room guest the server's 409 with a sign-in link", async () => {
+    setMockSession(MOCK_GUEST)
+    renderAt('/cinema', guarded)
+    expect((await screen.findByRole('alert')).textContent).toContain(PROBLEM_MESSAGES['auth.guest_session'])
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/sign-in?next=%2Fcinema')
+    expect(screen.queryByText('cinema')).toBeNull()
+  })
+})
+
+describe('RequireAccount (/profile)', () => {
+  it('lets an account through', async () => {
+    renderAt('/profile', guarded)
+    expect(await screen.findByText('profile')).toBeTruthy()
+  })
+
+  it('redirects a visitor to /sign-in?next=…', async () => {
+    setMockSession(null)
+    renderAt('/profile?tab=x', guarded)
     await screen.findByRole('heading', { name: 'Welcome' })
-    expect(screen.getByTestId('where').textContent).toBe('/sign-in?next=%2Fcinema%3Fshelf%3Dliked')
+    expect(screen.getByTestId('where').textContent).toBe('/sign-in?next=%2Fprofile%3Ftab%3Dx')
+  })
+
+  it('redirects an anonymous user, who can then sign in', async () => {
+    setMockSession(MOCK_ANONYMOUS)
+    renderAt('/profile', guarded)
+    await screen.findByRole('heading', { name: 'Welcome' })
+    expect(screen.getByTestId('where').textContent).toBe('/sign-in?next=%2Fprofile')
+    await userEvent.type(screen.getByLabelText('Email'), 'lina@example.com')
+    await userEvent.type(screen.getByLabelText('Password'), MOCK_PASSWORD)
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByText('profile')).toBeTruthy()
   })
 
   it('treats a guest as signed out', async () => {
     setMockSession(MOCK_GUEST)
-    renderAt('/cinema', guarded)
+    renderAt('/profile', guarded)
     await screen.findByRole('heading', { name: 'Welcome' })
     expect(screen.getByTestId('where').textContent).toContain('/sign-in?next=')
   })
 })
 
 describe('SignInPage', () => {
+  it('opens on Create account with ?mode=register', async () => {
+    setMockSession(MOCK_ANONYMOUS)
+    renderAt('/sign-in?mode=register', guarded)
+    expect(((await screen.findByRole('radio', { name: 'Create account' })) as HTMLInputElement).checked).toBe(true)
+  })
+
   it('shows the invalid-credentials message', async () => {
     setMockSession(null)
     renderAt('/sign-in', guarded)
@@ -155,9 +206,16 @@ describe('SignInPage', () => {
 })
 
 describe('SessionAction', () => {
-  it('offers Sign out to a user and Sign in after signing out', async () => {
-    renderAt('/', <SessionAction />)
+  it('offers Sign out to a user, then Sign in, and goes home', async () => {
+    renderAt('/cinema', <SessionAction />)
     await userEvent.click(await screen.findByRole('button', { name: /Sign out/ }))
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeTruthy()
+    expect(screen.getByTestId('where').textContent).toBe('/')
+  })
+
+  it('offers Sign in to an anonymous user (ADR-0039)', async () => {
+    setMockSession(MOCK_ANONYMOUS)
+    renderAt('/', <SessionAction />)
     expect(await screen.findByRole('link', { name: 'Sign in' })).toBeTruthy()
   })
 })

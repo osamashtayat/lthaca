@@ -229,7 +229,7 @@ lint, test, build.
   signs in; purge deletes users idle > 30 days and merged ones, keeps active ones; `Account` endpoint → 401; the create
   endpoint is limited by IP; a room guest → 409.
 
-### FE-30 — Try without signing in (ADR-0039) · `Todo`
+### FE-30 — Try without signing in (ADR-0039) · `Done`
 - **Objective:** visitors go straight into swipe, By mood, By taste, the import and My Cinema; signing in keeps it all.
 - **Deps:** BE-30a. **Modules:** `src/features/auth/` (`RequireUser` → a session guard, `useEnsureSession`, `isAccount`),
   `src/app/routes.tsx`, `src/features/films/components/FilmActions.tsx`, `src/features/tonight/`, `src/features/rooms/`

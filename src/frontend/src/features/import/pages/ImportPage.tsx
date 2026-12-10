@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AccountNudge } from '@/features/auth'
 import { Button, ErrorState, LoadingState } from '@/shared/ui'
 import { useImport } from '../api/useImport'
 import { useLatestImport } from '../api/useLatestImport'
@@ -37,6 +38,7 @@ export function ImportPage() {
       {current?.status === 'completed' && !again && (
         <>
           <ImportResult job={current} />
+          <AccountNudge />
           <Button variant="outline" onClick={() => setAgain(true)} className="self-start">
             Import a newer export
           </Button>

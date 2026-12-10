@@ -21,6 +21,25 @@ export const MOCK_GUEST: CurrentUserDto = {
   emailVerified: false,
 }
 
+/**
+ * The anonymous user `POST /api/auth/anonymous` mints for a visitor (ADR-0039). The mock stores (library, decks, moods,
+ * imports, taste) hold one set of data for whoever is signed in, so on sign-in or register this user's picks are the
+ * account's, as the server's move makes them; only room memberships carry an id and are moved (handlers.ts).
+ */
+export const MOCK_ANONYMOUS: CurrentUserDto = {
+  kind: 'anonymous',
+  id: '0190c4a2-0000-7000-8000-000000000003',
+  displayName: '',
+  email: null,
+  roomCode: null,
+  emailVerified: false,
+}
+
+/** A user for the solo endpoints (api-contract §4 "user"): an account or an anonymous user. */
+export function isMockUser(session: CurrentUserDto | null): session is CurrentUserDto {
+  return session?.kind === 'user' || session?.kind === 'anonymous'
+}
+
 const SESSION_KEY = 'ithaca.mock.session'
 
 type Account = { user: CurrentUserDto; password: string }
@@ -49,7 +68,7 @@ function writeSession(value: CurrentUserDto | null) {
   }
 }
 
-/** Signed in as the mock user by default; tests switch it with `setMockSession(null | MOCK_GUEST | …)`. */
+/** Signed in as the mock user by default; tests switch it with `setMockSession(null | MOCK_GUEST | MOCK_ANONYMOUS | …)`. */
 export function getMockSession(): CurrentUserDto | null {
   return session
 }

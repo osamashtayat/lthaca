@@ -4,7 +4,7 @@ import { toUserMessage } from '@/shared/api'
 import { ErrorState, LoadingState, TicketCard } from '@/shared/ui'
 import { useCurrentUser } from '../api/useCurrentUser'
 import { useVerifyEmail } from '../api/useVerifyEmail'
-import { isUser } from '../types'
+import { isAccount } from '../types'
 
 /** The emailed verification link's page: `/verify-email?token=…`. Strips the token from the URL and posts it. */
 export function VerifyEmailPage() {
@@ -31,7 +31,7 @@ export function VerifyEmailPage() {
   if (session.isPending) return <LoadingState label="Verifying your email…" />
   if (session.isError) return <ErrorState error={session.error} onRetry={() => void session.refetch()} />
 
-  const signedIn = isUser(session.data)
+  const signedIn = isAccount(session.data)
   const fallbackHref = signedIn ? '/profile' : '/sign-in'
   const fallbackLabel = signedIn ? 'Go to profile' : 'Back to sign in'
 
