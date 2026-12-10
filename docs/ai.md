@@ -213,6 +213,9 @@ Reasons under picks, and the order of the solo top 3. `PickAdvisor` (Application
   `Wikidata:RefreshDays` (30), in TMDB-id order, `Wikidata:BatchSize` (100) per SPARQL query, one save per batch, so a
   failed run keeps its finished batches and the next run continues. Films Wikidata doesn't link are logged (TMDB ids
   only) and skipped, and retried next run.
+- A batch Wikidata can't answer (one film with very many facts can time a query out; the service then cuts its JSON
+  short) is split in halves down to single films; a film that fails alone is logged and skipped, and retried next run.
+  At most 16 failed requests per batch; a batch with no answer at all fails the run (`wikidata.unavailable`).
 - Linking: Wikidata's "TMDB movie ID" (P4947) only, never title matching. Two items for one id → the oldest (lowest Q).
 - Facts (English labels): genres (P136), main subjects (P921), directors (P57), cast (P161, best-known first by sitelink
   count, since Wikidata keeps no billing order), countries of origin (P495), original languages (P364), earliest
