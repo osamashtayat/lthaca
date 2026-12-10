@@ -11,6 +11,9 @@ public static class ErrorCodes
     public const string Conflict = "conflict";
     public const string ServerError = "server.error";
 
+    /// <summary>Contract stub (api-contract.md §10.4): the endpoint exists, its backlog task hasn't landed. Removed once nothing is stubbed.</summary>
+    public const string ServerNotImplemented = "server.not_implemented";
+
     /// <summary>Readiness: the database can't be reached (ADR-0028). Only <c>GET /api/health/ready</c> returns it.</summary>
     public const string HealthDatabaseUnavailable = "health.database_unavailable";
 
@@ -19,6 +22,9 @@ public static class ErrorCodes
     public const string AuthInvalidCredentials = "auth.invalid_credentials";
     public const string AuthForbidden = "auth.forbidden";
     public const string AuthEmailTaken = "auth.email_taken";
+
+    /// <summary>A room guest asked for an anonymous session; they sign in or leave the room first (api-contract.md §4, ADR-0039).</summary>
+    public const string AuthGuestSession = "auth.guest_session";
 
     /// <summary>A password reset token that is malformed, unknown, expired or already used, never saying which (api-contract.md §4).</summary>
     public const string AuthInvalidResetToken = "auth.invalid_reset_token";

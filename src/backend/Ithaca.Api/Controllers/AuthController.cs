@@ -1,5 +1,6 @@
 using Ithaca.Api.Auth;
 using Ithaca.Api.Errors;
+using Ithaca.Api.OpenApi;
 using Ithaca.Api.RateLimiting;
 using Ithaca.Application.Auth;
 using Ithaca.Application.Users;
@@ -17,7 +18,11 @@ namespace Ithaca.Api.Controllers;
 [ApiController]
 [Route("api/auth")]
 [Tags("Auth")]
-public sealed class AuthController(AuthService auth, PasswordResetService passwordReset, EmailVerificationService verification) : ControllerBase
+public sealed class AuthController(
+    AuthService auth,
+    AnonymousService anonymous,
+    PasswordResetService passwordReset,
+    EmailVerificationService verification) : ControllerBase
 {
     [HttpGet("me")]
     [IssueXsrfToken]
@@ -25,6 +30,16 @@ public sealed class AuthController(AuthService auth, PasswordResetService passwo
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<CurrentUserDto>> Me(CancellationToken ct) =>
         this.ToActionResult(await auth.GetCurrentAsync(ct));
+
+    /// <summary>A session for a visitor: a new anonymous user, or the caller's own session (ADR-0039).</summary>
+    [HttpPost("anonymous")]
+    [IssueXsrfToken]
+    [ContractStub]
+    [ProducesResponseType<CurrentUserDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<CurrentUserDto>> Anonymous(CancellationToken ct) =>
+        this.ToActionResult(await anonymous.CreateAsync(ct));
 
     [HttpPost("register")]
     [EnableRateLimiting(RateLimitPolicies.Auth)]

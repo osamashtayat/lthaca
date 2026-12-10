@@ -59,7 +59,7 @@ public sealed class RoomReader(IAppDbContext db, TasteProfileReader tastes)
 
         return rows
             .Select((m, i) => new RoomMemberDto(
-                m.Id, m.Name ?? "", m.IsUser ? PrincipalKind.User : PrincipalKind.Guest, IsHost: i == 0, IsReady(mode, m.AnsweredMood, m.TasteReady), m.JoinedAt))
+                m.Id, m.Name ?? "", m.IsUser ? RoomMemberKind.User : RoomMemberKind.Guest, IsHost: i == 0, IsReady(mode, m.AnsweredMood, m.TasteReady), m.JoinedAt))
             .ToList();
     }
 

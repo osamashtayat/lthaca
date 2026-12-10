@@ -50,7 +50,7 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 |---|---|---|
 | 400 | `validation` | DataAnnotations or business validation (`errors.{field}`) — exists |
 | 400 | `auth.antiforgery_failed` | unsafe request without a valid `X-XSRF-TOKEN` header |
-| 401 | `auth.unauthenticated` | no session, expired session, or a guest calling a user-only endpoint |
+| 401 | `auth.unauthenticated` | no session, expired session, a guest calling a user endpoint, or an anonymous user calling an account endpoint (ADR-0039) |
 | 401 | `auth.invalid_credentials` | wrong email/password, also while locked out (never reveals which) |
 | 403 | `auth.forbidden` | signed in but not allowed (generic) |
 | 403 | `room.not_member` | caller isn't a member of this room |
@@ -60,6 +60,7 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 | 404 | `deck.item_not_found` | the deck item isn't in this deck / room |
 | 404 | `room.not_found` | no open or recent room with that code |
 | 409 | `auth.email_taken` | register with an email that has an account |
+| 409 | `auth.guest_session` | a room guest asked for an anonymous session; they sign in or leave the room first (§4, ADR-0039) — BE-30a |
 | 400 | `auth.invalid_reset_token` | password reset with a token that is malformed, unknown, expired or already used, never saying which (§4) — BE-18a |
 | 400 | `auth.invalid_verification_token` | email verification with a token that is malformed, unknown, expired or mismatched, never saying which (§4) |
 | 409 | `deck.already_swiped` | a different `swipeId` for an item already swiped |
@@ -93,8 +94,8 @@ BE-01 adds all of them at once, so mocks and screens can use them from day one.
 **As built (BE-19): rate limits.** Over a limit the request is refused before any service runs: 429 `rate.limited`,
 ProblemDetails as usual plus `Retry-After: <seconds>` (time left in the window, at least 1). `auth` and `room-join` count
 by client IP always (a guest cookie is cheap to drop or renew, so it buys no new count); the other policies count per
-signed-in user or guest (their session's id), or by IP without a session. Since accounts and guests are only made
-through those IP-limited calls, both per-person and per-IP limits hold. `X-Forwarded-For` is read only from a trusted
+signed-in user, anonymous user or guest (their session's id), or by IP without a session. Since accounts, anonymous users
+and guests are only made through those IP-limited calls, both per-person and per-IP limits hold. `X-Forwarded-For` is read only from a trusted
 proxy (`RateLimits:TrustedProxyNetworks`, private ranges by default); in production, behind Cloudflare, only from our
 Worker, which proves itself with a shared secret (`RateLimits:EdgeProxyKey`, BE-24). A window opens with a person's first request and holds the
 limit until it ends; refused requests don't count, every other answer does (also a 4xx). Defaults (`RateLimits` in
@@ -104,9 +105,14 @@ limit until it ends; refused requests don't count, every other answer does (also
 |---|---|---|
 | `auth` | `POST /api/auth/register`, `sign-in`, `forgot-password`, `reset-password`, `PUT /api/profile/password`, `DELETE /api/profile` | 20 per 15 min |
 | `room-join` | `POST /api/rooms/{code}/join` | 20 per 10 min |
+| `anonymous` | `POST /api/auth/anonymous` (by client IP always, like `auth`; ADR-0039) | 10 per hour |
 | `deck-create` | `POST /api/decks` (any source; its mood AI call included) | 30 per hour |
 | `import-create` | `POST /api/imports` (ADR-0024) | 5 per day |
 | `ai` | `PUT /api/rooms/{code}/mood`, `GET /api/decks/{deckId}/top`, `GET /api/rooms/{code}/result`, `POST /api/moods`, `POST /api/moods/{moodId}/refine` (§15) | 60 per 10 min |
+
+Anonymous users (ADR-0039) get tighter limits on the costly policies: `import-create` **1 per day** and `ai` **20 per
+10 min** (`RateLimits:Anonymous…` in `appsettings.json`); every other policy counts them like users. The AI budget (L3)
+still caps spend for everyone.
 
 **As built (BE-17):** every endpoint is live, so the stub code (501 `server.not_implemented`), `ContractStub` and
 `[ContractStub]` are deleted. A later contract-first task that needs stubs again (ADR-0021) re-adds them with its first
@@ -126,6 +132,9 @@ stub and lists the code here.
 and `POST /api/moods/{moodId}/refine` (§15) answer 501 `server.not_implemented`; the refine body is validated already.
 
 **As built (BE-29):** all three rows are live and the stub plumbing is deleted again, so no endpoint answers 501.
+
+**As built (BE-30a):** the stub plumbing is back for anonymous accounts (ADR-0039): `POST /api/auth/anonymous` (§4)
+answers 501 `server.not_implemented` until BE-30 builds it and deletes the plumbing again.
 
 ## 3. Shared shapes
 
@@ -169,14 +178,15 @@ sign-in, sign-out, room join, and a guest's room leave) re-issues it.
 
 | Method & path | Access | Body | Success | Errors |
 |---|---|---|---|---|
-| `GET /api/auth/me` | anon | — | 200 `CurrentUserDto` (user or guest) | 401 `auth.unauthenticated` |
+| `GET /api/auth/me` | anon | — | 200 `CurrentUserDto` (user, anonymous user or guest) | 401 `auth.unauthenticated` |
+| `POST /api/auth/anonymous` | anon | — | 200 `CurrentUserDto` (`kind: "anonymous"`, or the caller's own when already a user or anonymous user), new `XSRF-TOKEN` | 409 `auth.guest_session`, 429 `rate.limited` |
 | `POST /api/auth/register` | anon | `RegisterRequest` | 201 `CurrentUserDto`, signed in | 400, 409 `auth.email_taken` |
 | `POST /api/auth/sign-in` | anon | `SignInRequest` | 200 `CurrentUserDto` | 400, 401 `auth.invalid_credentials` |
 | `POST /api/auth/sign-out` | user or guest | — | 204 (cookie cleared) | — |
 | `POST /api/auth/forgot-password` | anon | `ForgotPasswordRequest` | 204, always | 400 `validation` |
 | `POST /api/auth/reset-password` | anon | `ResetPasswordRequest` | 200 `CurrentUserDto`, signed in, new `XSRF-TOKEN` | 400 `validation` / `auth.invalid_reset_token` |
 | `POST /api/auth/verify-email` | anon | `VerifyEmailRequest` | 204 (email marked verified; idempotent) | 400 `validation` / `auth.invalid_verification_token` |
-| `POST /api/auth/resend-verification` | user | — | 204 (sends link if unverified; idempotent) | 401 `auth.unauthenticated` |
+| `POST /api/auth/resend-verification` | account | — | 204 (sends link if unverified; idempotent) | 401 `auth.unauthenticated` |
 
 ```ts
 type RegisterRequest = { email: string; password: string; displayName: string }  // password: 8–128, upper, lower, digit, special (ADR-0037); name 1–40
@@ -184,8 +194,10 @@ type SignInRequest   = { email: string; password: string }
 type ForgotPasswordRequest = { email: string }                     // a valid email, ≤ 256
 type ResetPasswordRequest  = { token: string; newPassword: string } // token ≤ 1024, opaque; new password: 8–128, upper, lower, digit, special (ADR-0037)
 type CurrentUserDto  = {
-  kind: "user" | "guest"; id: string; displayName: string;
-  email: string | null;      // users only
+  kind: "user" | "anonymous" | "guest"; id: string;
+  displayName: string;       // anonymous users: "" until they join a room with a name (§6)
+  email: string | null;      // accounts only
+  emailVerified: boolean;    // accounts only; false for guests and anonymous users
   roomCode: string | null;   // guests only: the one room this principal is valid for
 }
 ```
@@ -193,6 +205,32 @@ type CurrentUserDto  = {
 - **Guest upgrade (ADR-0012):** register or sign-in while holding a guest cookie moves that guest's `RoomMember` (and its
   votes) to the user; the guest cookie is replaced by the user cookie.
 - Google/Apple sign-in ("Continue with Google" on the Welcome board) is later (proposed task P-02).
+
+**Anonymous users (ADR-0039).** A visitor can use every solo feature without signing in:
+- **Access words.** In this contract **user** means a signed-in user **or an anonymous user**; **account** means a
+  signed-in user only (profile §14, `POST /api/rooms`, resend-verification). An anonymous user calling an account
+  endpoint gets 401 `auth.unauthenticated`, like a guest calling a user endpoint.
+- **Getting one.** The client calls `POST /api/auth/anonymous` before its first solo call when `GET /api/auth/me` says
+  401. It makes a `User` with no email or password (`kind: "anonymous"`, `email: null`, `emailVerified: false`,
+  `displayName: ""`), signs it in with the normal session cookie (30 days, sliding) and re-issues `XSRF-TOKEN`. A caller
+  who is already a user or an anonymous user gets 200 with their own `CurrentUserDto` and nothing is created. A room
+  guest gets 409 `auth.guest_session` (sign in, or leave the room, first). Limited by IP (`anonymous`, §2).
+- **Kept for 30 days.** An anonymous user not seen for 30 days is deleted with everything it owns (the cookie's own
+  lifetime); catalog films stay (ADR-0019). One that was moved to an account (below) is deleted an hour later.
+- **Its name.** `displayName` is the name typed when joining a room (§6); joining another room with a different name
+  replaces it.
+- **Anonymous upgrade.** Register, sign-in or password reset while holding an anonymous session moves everything it
+  owns to the account, in one save, and replaces the cookie:
+  - `UserFilm`s: moved where the account has none for that film; otherwise `seen`, `liked` and `onWatchlist` become true
+    where either says so and the rating is copied only where the account has none (never remove; the account wins,
+    as §13's job rule 3).
+  - `TasteDismissal`s: added to the account's (a film dismissed by both stays one dismissal).
+  - Solo decks (§5), mood picks (§15) and imports (§13) move as they are. If both have a `queued` or `running` import,
+    the anonymous one ends as `failed` (counts as far as it got) and the account's carries on (one active import per
+    user); the import screen shows it as any failed import, with "Import again".
+  - Room memberships (§6) move like a guest's; if the account is already a member of that room, the anonymous
+    membership ends instead.
+  The client sends nothing extra: after register or sign-in it refetches, as it already does.
 - ⚠ Open (A1): a guest who opens a second room's link gets a new guest identity for that room and loses the first
   (one room per guest principal). Assumed acceptable.
 
@@ -203,8 +241,10 @@ type CurrentUserDto  = {
   unsafe endpoint declares that 400 in `contracts/openapi.json`. A token is bound to the caller: after register,
   sign-in or sign-out, use the new `XSRF-TOKEN` from that response.
 - `POST /api/auth/sign-out` without a session is still 204 (idempotent).
-- User-only endpoints (Access **user** in §5–§7: decks, library, `POST /api/rooms`) answer 401 `auth.unauthenticated`
-  to anonymous callers **and to guests**. Member and host rules arrive with the room tasks.
+- User-only endpoints (Access **user** in §5–§7: decks, library) answer 401 `auth.unauthenticated` to callers without a
+  session **and to guests**. Member and host rules arrive with the room tasks. Since ADR-0039 (BE-30) the client first
+  gets an anonymous user for a session-less visitor; account endpoints (Access **account**: profile, `POST /api/rooms`,
+  resend-verification) refuse anonymous users with the same 401.
 - Emails are matched case-insensitively and trimmed; display names are trimmed.
 
 ### Password reset (BE-18a)
@@ -298,7 +338,7 @@ Rules (server-side; the UI never decides them):
 - **The AI can't read the text (BE-19, owner 2026-11-16):** provider down or no answer within 15 s, refusal, invalid reply,
   or the daily AI budget spent → with chips: the deck is built from the chips, `textIgnored = true` and
   `textUnavailable = true`; without chips: 422 `mood.text_unavailable`, nothing created. Never an `ai.*` code or a 5xx.
-- Solo decks require a signed-in user; no anonymous "Just swipe" (A3, decided).
+- Solo decks belong to a user or an anonymous user (ADR-0039; A3 superseded); a visitor gets an anonymous user first (§4).
 - Routes (A4, decided): `/mood` (picker), `/deck/:deckId` (swipe), `/deck/:deckId/top` (top 3; it belongs to a deck,
   "from 14 swipes").
 - As built (BE-08, `justSwipe`):
@@ -329,15 +369,16 @@ Rules (server-side; the UI never decides them):
 
 ## 6. Rooms and votes (ADR-0012, ADR-0015, docs/realtime.md)
 
-A host (signed-in user) creates a room; friends open the link (`/rooms/{code}`), see a preview, and join as guests or
-users. Mood rooms have a mood step in the lobby. The host starts; everyone swipes the shared deck; the server decides
+A host (signed-in user, not an anonymous one) creates a room; friends open the link (`/rooms/{code}`), see a preview, and join as guests,
+anonymous users or users. An anonymous user (ADR-0039) joins with the display name they type, as a guest does, but keeps
+their session (no guest cookie), so their solo data stays; the name is kept as their `displayName`. Mood rooms have a mood step in the lobby. The host starts; everyone swipes the shared deck; the server decides
 match or best compromise. A taste room doesn't swipe: its start decides at once (`kind: "blend"`, ADR-0035, §12). Codes look like `POP-428` (3 letters, dash, 3 digits), case-insensitive.
 
 | Method & path | Access | Body | Success | Errors |
 |---|---|---|---|---|
-| `POST /api/rooms` | user | `CreateRoomRequest` | 201 `RoomDto`, `Location: /api/rooms/{code}` | 400, 401 |
+| `POST /api/rooms` | account | `CreateRoomRequest` | 201 `RoomDto`, `Location: /api/rooms/{code}` | 400, 401 |
 | `GET /api/rooms/{code}/preview` | anon | — | 200 `RoomPreviewDto` | 404 `room.not_found` |
-| `POST /api/rooms/{code}/join` | anon | `JoinRoomRequest` | 200 `RoomDto` (+ guest cookie when anonymous) | 400, 404, 409 `room.closed` / `room.full`, 429 `rate.limited` |
+| `POST /api/rooms/{code}/join` | anon | `JoinRoomRequest` | 200 `RoomDto` (+ guest cookie when there is no session) | 400, 404, 409 `room.closed` / `room.full`, 429 `rate.limited` |
 | `GET /api/rooms/{code}` | member | — | 200 `RoomDto` | 401, 403 `room.not_member`, 404 |
 | `PUT /api/rooms/{code}/mood` | member | `SetRoomMoodRequest` | 200 `RoomMoodDto` (now ready) | 400, 401, 403, 404, 409 `room.invalid_state`, 422 `mood.unclear` / `mood.text_unavailable`, 429 `rate.limited` |
 | `POST /api/rooms/{code}/start` | host | — | 200 `RoomDto` (`status: "swiping"`; a taste room: `"result"`) | 401, 403 `room.not_host`, 404, 409 `room.invalid_state` |
@@ -357,12 +398,12 @@ match or best compromise. A taste room doesn't swipe: its start decides at once 
 type RoomMode   = "justSwipe" | "mood" | "taste"   // "taste" (group taste): §12 (BE-14a), built by BE-14
 type RoomStatus = "lobby" | "swiping" | "result" | "closed"
 type CreateRoomRequest = { name: string; mode: RoomMode; startsAt: string | null }   // name 1–40 ("Friday Film Club")
-type JoinRoomRequest   = { displayName: string | null }   // required (1–30) when anonymous; ignored for users
+type JoinRoomRequest   = { displayName: string | null }   // required (1–30) without a session and for anonymous users; ignored for users
 type SetRoomMoodRequest = { moods: Mood[]; maxRuntime: RuntimeLimit; hardNos: HardNo[]; text: string | null }
 type RoomMoodDto = { member: RoomMemberDto; textIgnored: boolean; textUnavailable: boolean }   // only ever sent to that member (ADR-0022); textUnavailable: + BE-19, as in §5
 type CastVoteRequest   = { voteId: string; deckItemId: string; direction: SwipeDirection; seenVerdict: SeenVerdict | null }
 
-type RoomMemberDto = { id: string; displayName: string; kind: "user" | "guest"; isHost: boolean; isReady: boolean; joinedAt: string }
+type RoomMemberDto = { id: string; displayName: string; kind: "user" | "guest"; isHost: boolean; isReady: boolean; joinedAt: string }  // an anonymous user's membership shows as "guest"
 type RoomDto = {
   id: string; code: string; name: string; mode: RoomMode; status: RoomStatus; startsAt: string | null; createdAt: string;
   deckSize: number;                 // "15 films to swipe"; 30 after the host extends (ADR-0034)
@@ -660,7 +701,7 @@ The stubs follow this file exactly. Names the shapes above leave implicit, now f
 |---|---|---|
 | A1 | Guest in two rooms at once? | One room per guest identity; opening another room replaces it |
 | A2 | Do solo right swipes add to the watchlist? | **Decided: no.** A separate watchlist button on the card (bottom or left; FE-05 picks the spot) |
-| A3 | Can anonymous visitors use solo "Just swipe"? | **Decided: no.** Solo needs a signed-in user |
+| A3 | Can anonymous visitors use solo "Just swipe"? | ~~Decided: no.~~ **Superseded (ADR-0039, 2026-12-10): yes**, as anonymous users, for every solo feature (§4) |
 | A4 | Routes for deck and top 3 | **Decided:** `/deck/:deckId` and `/deck/:deckId/top`; `/mood` is the picker |
 | A5 | Can a room vote be changed? Does `seenVerdict` in a room update the library? | No and no |
 | A6 | "Swipe 6 more" / "Tiebreak" on the close-call board | "Swipe 15 more": built as the host's extend (ADR-0034, BE-27); tiebreak not first wave |
@@ -672,7 +713,7 @@ The stubs follow this file exactly. Names the shapes above leave implicit, now f
 | A12 | The glossary has no names for a solo deck's parent record or a solo swipe (`Vote` is a room member's) | **Decided (owner, 2026-11-16):** `Deck` (table `decks`) and `Swipe` (table `swipes`), as BE-08 proposed; in the glossary and AGENTS.md §3 |
 | A13 | Room mood has no `language` (solo mood does); is it stored as a `MoodQuery`? | No language in rooms; stored per member as a `MoodQuery` |
 | A14 | ADR-0019's "unavailable" films (TMDB 404) have no flag in `FilmDto` | Add `isAvailable` additively in BE-05 if screens need it |
-| A15 | Can guests import (ADR-0024 Q1)? Guests have no library (ADR-0012) | **Decided: no.** `/api/imports` is user-only; `/import` sends guests to sign in or create an account |
+| A15 | Can guests import (ADR-0024 Q1)? Guests have no library (ADR-0012) | Room guests: no. Visitors: **yes since ADR-0039**, as anonymous users (§4, §13) |
 | A16 | How much history makes By taste "ready" without an import (ADR-0024 Q2)? | **Decided:** ≥ 10 films liked, rated ≥ 3.5 or "loved it"; the server decides and §12 (BE-14a) exposes it |
 | A17 | Does a re-import update a rating that came from an earlier import (ADR-0024 Q5)? | **Decided: no.** Any existing rating wins, imported or not; ratings carry no source |
 | A18 | A single uploaded CSV has the same columns whether it is watched, watchlist or likes | Identified by its export file name; anything else is `import.invalid_file` |
@@ -719,7 +760,7 @@ type DismissRecommendationRequest = { tmdbId: number }   // "Not for me"
 Rules (BE-14 built the first three rows; until then they answered 501, a code BE-17 removed, §2. The picker rows and
 the taste-room readiness below are ADR-0029: BE-14b adds the two rows as 501 stubs, BE-14c builds them):
 - **Ready** (A16, ADR-0024 Q2): at least `signalsNeeded` films with a positive signal. Guests have no taste (no
-  library, ADR-0012): `GET /api/taste` is user-only.
+  library, ADR-0012): `GET /api/taste` is for users and anonymous users (§4) only.
 - **Receipt:** `percent` is a genre's share among the positive-signal films' genres, rounded; `notForYou` comes from
   disliked or low-rated films and left swipes. Genres are display data (catalog genres), never sent to AI as TMDB text
   (ADR-0017).
@@ -884,8 +925,9 @@ type ImportNotFoundDto = { title: string; year: number | null; letterboxdUri: st
 7. Imported likes and ratings are plain `UserFilm` data and feed the `TasteProfile` like any other (§12, ADR-0017).
    Titles and rows are never logged.
 
-**Who:** users only. A guest gets 401 `auth.unauthenticated` like every user-only endpoint (ADR-0023); `/import` sends
-guests and visitors to sign in or create an account first (A15).
+**Who:** users and anonymous users (ADR-0039, §4). A room guest gets 401 `auth.unauthenticated` like every user endpoint
+(ADR-0023). An anonymous user's imports move to their account when they register or sign in (§4); anonymous users may
+start one import per day (§2).
 
 **Upload types (layering, AGENTS.md §2):** `CreateImportRequest` is the one request type that lives in the Api
 (next to `ImportsController` in `Ithaca.Api/Controllers/`), because it carries an `IFormFile`, an ASP.NET Core type Application can't reference. The
@@ -934,10 +976,10 @@ changing the password, and deleting the account. BE-16a adds the DTOs, the code 
 
 | Method & path | Access | Body | Success | Errors |
 |---|---|---|---|---|
-| `GET /api/profile` | user | — | 200 `ProfileDto` | 401 |
-| `PUT /api/profile` | user | `UpdateProfileRequest` | 200 `ProfileDto` | 400, 401 |
-| `PUT /api/profile/password` | user | `ChangePasswordRequest` | 204, new `XSRF-TOKEN` | 400 `validation` / `profile.wrong_password`, 401 |
-| `DELETE /api/profile` | user | `DeleteAccountRequest` | 204, signed out, new `XSRF-TOKEN` | 400 `validation` / `profile.wrong_password`, 401 |
+| `GET /api/profile` | account | — | 200 `ProfileDto` | 401 |
+| `PUT /api/profile` | account | `UpdateProfileRequest` | 200 `ProfileDto` | 400, 401 |
+| `PUT /api/profile/password` | account | `ChangePasswordRequest` | 204, new `XSRF-TOKEN` | 400 `validation` / `profile.wrong_password`, 401 |
+| `DELETE /api/profile` | account | `DeleteAccountRequest` | 204, signed out, new `XSRF-TOKEN` | 400 `validation` / `profile.wrong_password`, 401 |
 
 ```ts
 type ProfileDto           = { id: string; displayName: string; email: string; createdAt: string }  // "since Nov 2026"
@@ -947,7 +989,8 @@ type DeleteAccountRequest  = { password: string }                             //
 ```
 
 **Rules** (BE-16):
-- **Who:** users only; a guest or visitor gets 401 `auth.unauthenticated` (ADR-0023). Guests have no profile.
+- **Who:** accounts only; a guest, an anonymous user (ADR-0039) or a visitor gets 401 `auth.unauthenticated` (ADR-0023).
+  Guests and anonymous users have no profile.
 - **Display name:** trimmed; blank after trimming → 400 `errors.displayName`. `GET /api/auth/me` returns the new name
   at once (the client refetches it). A user `RoomMember`'s name is the account's, so rooms show the new name too
   (owner, 2026-11-15: as BE-10 built it; a guest's name is the one they joined with).
