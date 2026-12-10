@@ -19,8 +19,8 @@ function Notch({ side }: { side: 'left' | 'right' }) {
 /** Ticket-style card: body, a dashed tear line with notches on both edges, and the "ADMIT 1" stub. */
 export function TicketCard({ children, stubLabel = 'ADMIT 1', stubValue, className = '' }: TicketCardProps) {
   return (
-    <article className={`overflow-hidden rounded-card border-[2.5px] border-ink bg-cream shadow-hard ${className}`}>
-      <div className="p-5">{children}</div>
+    <article className={`flex flex-col overflow-hidden rounded-card border-[2.5px] border-ink bg-cream shadow-hard ${className}`}>
+      <div className="flex flex-1 flex-col p-5">{children}</div>
       <div className="relative border-t-2 border-dashed border-ink">
         <Notch side="left" />
         <Notch side="right" />

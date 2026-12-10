@@ -58,28 +58,28 @@ export function TonightPage({ now: given }: { now?: Date }) {
         </TicketCard>
 
         <TicketCard stubLabel="BY MOOD" stubValue="~">
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-1 flex-col gap-3">
             <h2 className="text-xl font-extrabold tracking-tight">{who === 'solo' ? 'By mood' : 'Group by mood'}</h2>
             <p className="text-ink-muted">
               {who === 'solo'
                 ? 'Tell us the vibe and we pick three films for you.'
                 : "Pick a vibe together, then swipe the room's matches."}
             </p>
-            <ButtonLink to={who === 'solo' ? to('/mood') : to('/rooms?mode=mood')}>
+            <ButtonLink className="mt-auto" to={who === 'solo' ? to('/mood') : to('/rooms?mode=mood')}>
               {who === 'solo' ? 'Pick a mood' : 'Start a mood room'}
             </ButtonLink>
           </div>
         </TicketCard>
 
         <TicketCard stubLabel="BY TASTE" stubValue="♥">
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-1 flex-col gap-3">
             <h2 className="text-xl font-extrabold tracking-tight">{who === 'solo' ? 'By taste' : 'Blend your tastes'}</h2>
             <p className="text-ink-muted">
               {who === 'solo'
                 ? 'A deck built from the films you have loved.'
                 : "Pool everyone's favourites and get three picks for the group."}
             </p>
-            <ButtonLink to={who === 'solo' ? to('/taste') : to('/rooms?mode=taste')}>
+            <ButtonLink className="mt-auto" to={who === 'solo' ? to('/taste') : to('/rooms?mode=taste')}>
               {who === 'solo' ? 'Build from my taste' : 'Start a taste room'}
             </ButtonLink>
           </div>
