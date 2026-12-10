@@ -4546,12 +4546,14 @@ export interface components {
             /** Format: uuid */
             id: string;
             displayName: string;
-            kind: components["schemas"]["PrincipalKind"];
+            kind: components["schemas"]["RoomMemberKind"];
             isHost: boolean;
             isReady: boolean;
             /** Format: date-time */
             joinedAt: string;
         };
+        /** @enum {string} */
+        RoomMemberKind: "user" | "guest";
         /** @enum {string} */
         RoomMode: "justSwipe" | "mood" | "taste";
         RoomMoodDto: {

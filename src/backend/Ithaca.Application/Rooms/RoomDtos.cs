@@ -4,8 +4,18 @@ using Ithaca.Domain.Rooms;
 
 namespace Ithaca.Application.Rooms;
 
+/// <summary>
+/// What a <c>RoomMember</c> is, as the room sees it: an account, or a guest. An anonymous user's membership (ADR-0039)
+/// shows as <see cref="Guest"/>; the room never learns whether a guest has an anonymous user behind it.
+/// </summary>
+public enum RoomMemberKind
+{
+    User,
+    Guest,
+}
+
 /// <summary>A <c>RoomMember</c> as everyone in the room sees it (never their hard nos or mood answers).</summary>
-public sealed record RoomMemberDto(Guid Id, string DisplayName, PrincipalKind Kind, bool IsHost, bool IsReady, DateTimeOffset JoinedAt);
+public sealed record RoomMemberDto(Guid Id, string DisplayName, RoomMemberKind Kind, bool IsHost, bool IsReady, DateTimeOffset JoinedAt);
 
 /// <summary>A room as its members see it; <see cref="Me"/> is the caller.</summary>
 public sealed record RoomDto(

@@ -196,7 +196,8 @@ type ResetPasswordRequest  = { token: string; newPassword: string } // token ≤
 type CurrentUserDto  = {
   kind: "user" | "anonymous" | "guest"; id: string;
   displayName: string;       // anonymous users: "" until they join a room with a name (§6)
-  email: string | null;      // users only
+  email: string | null;      // accounts only
+  emailVerified: boolean;    // accounts only; false for guests and anonymous users
   roomCode: string | null;   // guests only: the one room this principal is valid for
 }
 ```
@@ -215,7 +216,9 @@ type CurrentUserDto  = {
   who is already a user or an anonymous user gets 200 with their own `CurrentUserDto` and nothing is created. A room
   guest gets 409 `auth.guest_session` (sign in, or leave the room, first). Limited by IP (`anonymous`, §2).
 - **Kept for 30 days.** An anonymous user not seen for 30 days is deleted with everything it owns (the cookie's own
-  lifetime); catalog films stay (ADR-0019).
+  lifetime); catalog films stay (ADR-0019). One that was moved to an account (below) is deleted an hour later.
+- **Its name.** `displayName` is the name typed when joining a room (§6); joining another room with a different name
+  replaces it.
 - **Anonymous upgrade.** Register, sign-in or password reset while holding an anonymous session moves everything it
   owns to the account, in one save, and replaces the cookie:
   - `UserFilm`s: moved where the account has none for that film; otherwise `seen`, `liked` and `onWatchlist` become true
@@ -223,7 +226,8 @@ type CurrentUserDto  = {
     as §13's job rule 3).
   - `TasteDismissal`s: added to the account's (a film dismissed by both stays one dismissal).
   - Solo decks (§5), mood picks (§15) and imports (§13) move as they are. If both have a `queued` or `running` import,
-    the anonymous one ends as `failed` and the account's carries on (one active import per user).
+    the anonymous one ends as `failed` (counts as far as it got) and the account's carries on (one active import per
+    user); the import screen shows it as any failed import, with "Import again".
   - Room memberships (§6) move like a guest's; if the account is already a member of that room, the anonymous
     membership ends instead.
   The client sends nothing extra: after register or sign-in it refetches, as it already does.
@@ -237,9 +241,10 @@ type CurrentUserDto  = {
   unsafe endpoint declares that 400 in `contracts/openapi.json`. A token is bound to the caller: after register,
   sign-in or sign-out, use the new `XSRF-TOKEN` from that response.
 - `POST /api/auth/sign-out` without a session is still 204 (idempotent).
-- User-only endpoints (Access **user** in §5–§7: decks, library, `POST /api/rooms`) answer 401 `auth.unauthenticated`
-  to anonymous callers **and to guests**. Member and host rules arrive with the room tasks. Since ADR-0039 (BE-30) a
-  session-less caller first gets an anonymous user; account endpoints (Access **account**) still refuse it.
+- User-only endpoints (Access **user** in §5–§7: decks, library) answer 401 `auth.unauthenticated` to callers without a
+  session **and to guests**. Member and host rules arrive with the room tasks. Since ADR-0039 (BE-30) the client first
+  gets an anonymous user for a session-less visitor; account endpoints (Access **account**: profile, `POST /api/rooms`,
+  resend-verification) refuse anonymous users with the same 401.
 - Emails are matched case-insensitively and trimmed; display names are trimmed.
 
 ### Password reset (BE-18a)

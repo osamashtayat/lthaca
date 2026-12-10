@@ -7257,7 +7257,7 @@
             "type": "string"
           },
           "kind": {
-            "$ref": "#/components/schemas/PrincipalKind"
+            "$ref": "#/components/schemas/RoomMemberKind"
           },
           "isHost": {
             "type": "boolean"
@@ -7270,6 +7270,13 @@
             "format": "date-time"
           }
         }
+      },
+      "RoomMemberKind": {
+        "enum": [
+          "user",
+          "guest"
+        ],
+        "type": "string"
       },
       "RoomMode": {
         "enum": [

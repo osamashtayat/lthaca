@@ -190,7 +190,7 @@ lint, test, build.
 - **Tests:** XSRF header (Vitest + MSW), hooks, `RequireUser` redirect.
 - **Docs:** frontend-conventions.md (session and guard pattern).
 
-### BE-30a — Anonymous accounts: contract and stubs (ADR-0039) · `In progress`
+### BE-30a — Anonymous accounts: contract and stubs (ADR-0039) · `Done` (PR #147)
 - **Objective:** unblock FE-30 before the anonymous-account logic exists.
 - **Deps:** OPS-21. **Modules:** `Application/Auth` (DTOs, `AuthErrors`, stub), `AuthController`, the 501 plumbing
   (`ContractStub`, `[ContractStub]`, `server.not_implemented`), `ErrorCodes`, `ErrorStatusCodes`, `problem.ts`,
@@ -217,6 +217,11 @@ lint, test, build.
 - **Contract:** as written by BE-30a.
 - **Scope:** in: ADR-0039 decisions 1–7; delete the stub plumbing. Out: screens (FE-30); the embedding budget gap
   (separate issue).
+- **Notes from BE-30a:** keep `Actor.Kind = User` with an `IsAnonymous` flag (or widen `IsUser`): `IsUser` is
+  `Kind == User` today, so an `Actor` built with `PrincipalKind.Anonymous` would be refused by every solo service.
+  `CurrentUserDto.kind` is `"anonymous"`. An anonymous member must show as `RoomMemberKind.Guest` (`RoomReader` maps
+  any member with a user id to `User` today). Add `[EnableRateLimiting(RateLimitPolicies.Anonymous)]` to
+  `AuthController.Anonymous`.
 - **Acceptance:** an anonymous user can do everything a user can on §5/§7/§12/§13/§15, gets 401 on `Account`
   endpoints, and after register or sign-in owns nothing: all of it belongs to the account. **Tests:** anonymous user
   swipes, likes, dismisses, imports, then registers → every row belongs to the new user; sign-in to an account with
