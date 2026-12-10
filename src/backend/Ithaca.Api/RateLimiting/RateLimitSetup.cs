@@ -2,6 +2,7 @@ using System.Globalization;
 using IPNetwork = System.Net.IPNetwork;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
+using Ithaca.Api.Auth;
 using Ithaca.Api.Errors;
 using Ithaca.Domain.Errors;
 using Ithaca.Infrastructure.Configuration;
@@ -30,7 +31,7 @@ public static partial class RateLimitSetup
             .Validate(o => o.TrustedProxyNetworks.All(n => IPNetwork.TryParse(n, out _)), "RateLimits:TrustedProxyNetworks: every entry must be a CIDR such as 10.0.0.0/8.")
             .Validate(o => string.IsNullOrEmpty(o.EdgeProxyKey) || o.EdgeProxyKey.Length >= MinEdgeProxyKeyLength, $"RateLimits:EdgeProxyKey: empty, or at least {MinEdgeProxyKeyLength} characters.")
             .Validate(
-                o => RateLimitPolicies.All.All(p => o.RuleFor(p) is { PermitLimit: >= 1 and <= 100_000 } r && r.Window >= TimeSpan.FromSeconds(1) && r.Window <= TimeSpan.FromDays(7)),
+                o => o.AllRules.All(r => r is { PermitLimit: >= 1 and <= 100_000 } && r.Window >= TimeSpan.FromSeconds(1) && r.Window <= TimeSpan.FromDays(7)),
                 "RateLimits: every rule needs PermitLimit 1–100000 and Window 00:00:01–7.00:00:00.");
         services.AddOptions<ForwardedHeadersOptions>().Configure<IOptions<RateLimitOptions>>((forwarded, limits) =>
         {
@@ -60,21 +61,29 @@ public static partial class RateLimitSetup
             return RateLimitPartition.GetNoLimiter(string.Empty);
         }
 
-        var rule = options.RuleFor(policy);
+        var rule = options.RuleFor(policy, context.User.IsAnonymousUser());
         var time = context.RequestServices.GetRequiredService<TimeProvider>();
         return RateLimitPartition.Get(PartitionKey(context, policy), _ => new WindowRateLimiter(rule, time));
     }
 
     /// <summary>
-    /// The client's IP for the anonymous policies (auth, room join), so a dropped or fresh guest cookie gives no new count;
+    /// The client's IP for the policies that mint or switch a session (auth, room join, anonymous), so a dropped or fresh
+    /// cookie gives no new count;
     /// otherwise the person (user or guest id) when there's a session, else the IP.
     /// </summary>
     private static string PartitionKey(HttpContext context, string policy)
     {
         var ip = "ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
-        if (policy is RateLimitPolicies.Auth or RateLimitPolicies.RoomJoin)
+        if (policy is RateLimitPolicies.Auth or RateLimitPolicies.RoomJoin or RateLimitPolicies.Anonymous)
         {
             return ip;
+        }
+
+        // An anonymous user costs one call to make, so its tighter import and AI limits count per IP, shared by every
+        // anonymous user there (ADR-0039); otherwise a fresh one would reset them.
+        if (policy is RateLimitPolicies.ImportCreate or RateLimitPolicies.Ai && context.User.IsAnonymousUser())
+        {
+            return "anonymous-" + ip;
         }
 
         return context.User.Identity?.IsAuthenticated == true && context.User.FindFirstValue(ClaimTypes.NameIdentifier) is { } id

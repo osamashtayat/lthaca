@@ -16,4 +16,13 @@ public sealed record UserReadModel
     public required DateTimeOffset CreatedAt { get; init; }
 
     public required bool EmailConfirmed { get; init; }
+
+    /// <summary>An anonymous user (ADR-0039): <see cref="Email"/> is empty.</summary>
+    public required bool IsAnonymous { get; init; }
+
+    /// <summary>Anonymous users only: the account it moved to on sign-in.</summary>
+    public required Guid? MergedInto { get; init; }
+
+    /// <summary>Anonymous users only: last seen (touched at most once a day).</summary>
+    public required DateTimeOffset? LastSeenAt { get; init; }
 }

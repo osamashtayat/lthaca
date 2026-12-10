@@ -124,4 +124,28 @@ public sealed class ImportJob
         Status = ImportStatus.Completed;
         FinishedAt = now;
     }
+
+    /// <summary>
+    /// Ends an active job as <c>failed</c>, keeping what it already did: an anonymous user's import when the account they
+    /// signed in to has one running too (one active import per user, ADR-0039). The caller deletes its pending items.
+    /// </summary>
+    public void Stop(DateTimeOffset now)
+    {
+        if (IsActive)
+        {
+            Status = ImportStatus.Failed;
+            FinishedAt = now;
+        }
+    }
+
+    /// <summary>An anonymous user's import moves to the account they signed in to (ADR-0039).</summary>
+    public void TransferToUser(Guid userId)
+    {
+        if (userId == Guid.Empty)
+        {
+            throw new DomainException(ErrorCodes.Validation, "userId is required.");
+        }
+
+        UserId = userId;
+    }
 }

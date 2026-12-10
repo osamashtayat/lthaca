@@ -2,6 +2,7 @@ using Ithaca.Application.Auth;
 using Ithaca.Application.Common;
 using Ithaca.Application.Realtime;
 using Ithaca.Application.Taste;
+using Ithaca.Domain.Rooms;
 using Microsoft.EntityFrameworkCore;
 
 namespace Ithaca.Application.Rooms;
@@ -49,15 +50,27 @@ public sealed class GuestUpgrade(
             guestMember.ClearTastePicks();
         }
 
+        await MoveMemberAsync(guestMember, userId, now, ct);
+    }
+
+    /// <summary>
+    /// Moves a present membership (a guest's, or an anonymous user's, ADR-0039) to the account, saving: if the account is
+    /// already present in that room, its own membership wins and this one ends (hub eviction, <c>memberLeft</c>, a result
+    /// if now due); an earlier, already-left membership of the account gives way, so the room keeps one row per user.
+    /// </summary>
+    public async Task MoveMemberAsync(RoomMember member, Guid userId, DateTimeOffset now, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        var roomId = member.RoomId;
         var userMember = await db.RoomMembers.SingleOrDefaultAsync(m => m.RoomId == roomId && m.UserId == userId, ct);
         if (userMember is { IsPresent: true })
         {
-            guestMember.Leave(now);
+            member.Leave(now);
             await db.SaveChangesAsync(ct);
 
-            await events.RemoveMemberAsync(roomId, guestMember.Id, ct);
+            await events.RemoveMemberAsync(roomId, member.Id, ct);
             var newHostMemberId = await access.FindHostIdAsync(roomId, ct);
-            await events.PublishAsync(roomId, RoomEvents.MemberLeft, new MemberLeftEvent(roomId, guestMember.Id, newHostMemberId), ct);
+            await events.PublishAsync(roomId, RoomEvents.MemberLeft, new MemberLeftEvent(roomId, member.Id, newHostMemberId), ct);
             await referee.DecideIfDueAsync(roomId, ct);
             return;
         }
@@ -67,7 +80,7 @@ public sealed class GuestUpgrade(
             db.RoomMembers.Remove(userMember);
         }
 
-        guestMember.TransferToUser(userId);
+        member.TransferToUser(userId);
         await db.SaveChangesAsync(ct);
     }
 }

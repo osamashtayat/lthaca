@@ -171,5 +171,5 @@ public sealed class ProfileService(
         return Result.Success();
     }
 
-    private Guid? UserId() => current.Actor is { IsUser: true } actor ? actor.Id : null;
+    private Guid? UserId() => current.Actor is { IsAccount: true } actor ? actor.Id : null;
 }

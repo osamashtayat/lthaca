@@ -137,6 +137,27 @@ public sealed class UserFilm
     }
 
     /// <summary>
+    /// This film's row for another user, as it is (flags, rating, dates): an anonymous user's library moving to the account
+    /// they signed in to when the account has no row for the film (ADR-0039). The key includes the user, so it's a new row.
+    /// </summary>
+    public UserFilm CopyFor(Guid userId)
+    {
+        if (userId == Guid.Empty)
+        {
+            throw new DomainException(ErrorCodes.Validation, "userId is required.");
+        }
+
+        return new UserFilm(userId, FilmId, CreatedAt)
+        {
+            Liked = Liked,
+            OnWatchlist = OnWatchlist,
+            Seen = Seen,
+            RatingHalfStars = RatingHalfStars,
+            UpdatedAt = UpdatedAt,
+        };
+    }
+
+    /// <summary>
     /// An "up" swipe (seen it): sets <see cref="Seen"/>, and <see cref="Liked"/> too when they loved it. Only ever turns flags
     /// on; the rating and watchlist are left alone. <see cref="UpdatedAt"/> moves only when something changed.
     /// </summary>

@@ -1,6 +1,5 @@
 using Ithaca.Api.Auth;
 using Ithaca.Api.Errors;
-using Ithaca.Api.OpenApi;
 using Ithaca.Api.RateLimiting;
 using Ithaca.Application.Auth;
 using Ithaca.Application.Users;
@@ -33,8 +32,8 @@ public sealed class AuthController(
 
     /// <summary>A session for a visitor: a new anonymous user, or the caller's own session (ADR-0039).</summary>
     [HttpPost("anonymous")]
+    [EnableRateLimiting(RateLimitPolicies.Anonymous)]
     [IssueXsrfToken]
-    [ContractStub]
     [ProducesResponseType<CurrentUserDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
@@ -93,7 +92,7 @@ public sealed class AuthController(
         this.ToActionResult(await verification.VerifyAsync(request, ct));
 
     [HttpPost("resend-verification")]
-    [Authorize(Policy = AuthPolicies.User)]
+    [Authorize(Policy = AuthPolicies.Account)]
     [EnableRateLimiting(RateLimitPolicies.Auth)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]

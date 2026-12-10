@@ -16,13 +16,17 @@ internal sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Ap
 
     public void Configure(EntityTypeBuilder<ApplicationUser> builder)
     {
-        builder.ToTable("users");
+        builder.ToTable(
+            "users",
+            t => t.HasCheckConstraint("ck_users_email_or_anonymous", "is_anonymous OR (email IS NOT NULL AND normalized_email IS NOT NULL)"));
         builder.Property(u => u.Id).ValueGeneratedNever();
-        builder.Property(u => u.Email).HasMaxLength(RegisterRequest.EmailMaxLength).IsRequired();
-        builder.Property(u => u.NormalizedEmail).HasMaxLength(RegisterRequest.EmailMaxLength).IsRequired();
+        // Null only for anonymous users (ADR-0039); the check keeps every account's email required.
+        builder.Property(u => u.Email).HasMaxLength(RegisterRequest.EmailMaxLength);
+        builder.Property(u => u.NormalizedEmail).HasMaxLength(RegisterRequest.EmailMaxLength);
         builder.HasIndex(u => u.NormalizedEmail).IsUnique().HasDatabaseName(NormalizedEmailIndex);
         builder.Property(u => u.DisplayName).HasMaxLength(RegisterRequest.DisplayNameMaxLength).IsRequired();
         builder.Property(u => u.CreatedAt).IsRequired();
+        builder.HasIndex(u => u.LastSeenAt).HasFilter("is_anonymous").HasDatabaseName("ix_users_anonymous_last_seen_at");
     }
 }
 

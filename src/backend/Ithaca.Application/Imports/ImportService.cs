@@ -236,12 +236,8 @@ public sealed class ImportService(
     }
 
     /// <summary>Job rule 6: only the user's latest import keeps its not-found list; older ones keep their counts.</summary>
-    private async Task ReplaceOlderNotFoundListsAsync(ImportJob job, CancellationToken ct)
-    {
-        var older = db.ImportJobs.Where(j => j.UserId == job.UserId && j.Id != job.Id);
-        await db.ImportItems.Where(i => older.Any(j => j.Id == i.ImportJobId)).ExecuteDeleteAsync(ct);
-        await older.Where(j => j.NotFoundListKept).ExecuteUpdateAsync(s => s.SetProperty(j => j.NotFoundListKept, false), ct);
-    }
+    private Task ReplaceOlderNotFoundListsAsync(ImportJob job, CancellationToken ct) =>
+        ImportNotFoundLists.KeepOnlyAsync(db, job.UserId, job.Id, ct);
 
     /// <summary>Bulk statements, so the abandoned tracked changes of the failed batch aren't saved with it.</summary>
     private async Task FailAsync(Guid jobId, CancellationToken ct)

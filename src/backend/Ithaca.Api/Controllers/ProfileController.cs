@@ -15,7 +15,7 @@ namespace Ithaca.Api.Controllers;
 [ApiController]
 [Route("api/profile")]
 [Tags("Profile")]
-[Authorize(Policy = AuthPolicies.User)]
+[Authorize(Policy = AuthPolicies.Account)]
 public sealed class ProfileController(ProfileService profile) : ControllerBase
 {
     [HttpGet]

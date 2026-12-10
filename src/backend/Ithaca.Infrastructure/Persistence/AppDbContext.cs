@@ -77,10 +77,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         Users.AsNoTracking().Select(u => new UserReadModel
         {
             Id = u.Id,
-            Email = u.Email!,
+            Email = u.Email ?? "",
             DisplayName = u.DisplayName,
             CreatedAt = u.CreatedAt,
             EmailConfirmed = u.EmailConfirmed,
+            IsAnonymous = u.IsAnonymous,
+            MergedInto = u.MergedInto,
+            LastSeenAt = u.LastSeenAt,
         });
 
     public IQueryable<Film> NearestFirst(IQueryable<Film> films, float[] vector)

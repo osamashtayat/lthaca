@@ -51,6 +51,7 @@ public static class DependencyInjection
         services.AddHostedService<CatalogSyncJob>();
         services.AddValidatedOptions<ImportOptions>(configuration);
         services.AddHostedService<ImportJobRunner>();
+        services.AddHostedService<AnonymousPurgeJob>();
         services.AddValidatedOptions<TasteOptions>(configuration);
         return services;
     }

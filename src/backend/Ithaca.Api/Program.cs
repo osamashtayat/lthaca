@@ -87,6 +87,7 @@ app.UseForwardedHeaders(); // client IP from a trusted proxy, for per-IP rate li
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseAuthentication();
+app.UseMiddleware<AnonymousActivityMiddleware>(); // anonymous users: last seen, for the purge (ADR-0039)
 app.UseIthacaErrorTracking();
 app.UseRateLimiter(); // after authentication: limits count per person when there's a session
 app.UseAuthorization();

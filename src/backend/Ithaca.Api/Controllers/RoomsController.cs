@@ -21,7 +21,7 @@ namespace Ithaca.Api.Controllers;
 public sealed class RoomsController(RoomService rooms, RoomDeckService swiping, RoomResultService results) : ControllerBase
 {
     [HttpPost]
-    [Authorize(Policy = AuthPolicies.User)]
+    [Authorize(Policy = AuthPolicies.Account)]
     [ProducesResponseType<RoomDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]

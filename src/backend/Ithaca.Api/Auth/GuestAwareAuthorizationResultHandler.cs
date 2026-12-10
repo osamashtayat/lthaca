@@ -6,7 +6,8 @@ using Microsoft.AspNetCore.Authorization.Policy;
 namespace Ithaca.Api.Auth;
 
 /// <summary>
-/// A guest calling a user-only endpoint is "not signed in as a user": 401 <c>auth.unauthenticated</c>, not 403
+/// A guest calling a user endpoint, or an anonymous user calling an account endpoint (ADR-0039), is "not signed in as
+/// one": 401 <c>auth.unauthenticated</c>, not 403
 /// (api-contract.md §2). Everything else keeps the default (challenge → 401, forbid → 403); the cookie events and
 /// status-code pages make those ProblemDetails.
 /// </summary>
@@ -18,7 +19,7 @@ public sealed class GuestAwareAuthorizationResultHandler : IAuthorizationMiddlew
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(authorizeResult);
-        if (authorizeResult.Forbidden && context.User.IsGuest())
+        if (authorizeResult.Forbidden && (context.User.IsGuest() || context.User.IsAnonymousUser()))
         {
             context.Items[ProblemDetailsSetup.CodeItemKey] = ErrorCodes.AuthUnauthenticated;
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;

@@ -40,6 +40,7 @@ internal static class IdentitySetup
                 options.Lockout.DefaultLockoutTimeSpan = LockoutDuration;
                 options.Lockout.AllowedForNewUsers = true;
             })
+            .AddClaimsPrincipalFactory<IthacaClaimsPrincipalFactory>()
             .AddSignInManager()
             .AddEntityFrameworkStores<AppDbContext>();
 

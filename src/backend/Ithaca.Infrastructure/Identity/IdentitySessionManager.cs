@@ -89,6 +89,72 @@ internal sealed class IdentitySessionManager(
         return user.Id;
     }
 
+    public async Task<Guid> SignInAnonymousAsync(CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var id = SequentialGuid.NewV7(now);
+        // Straight into the store, not UserManager.CreateAsync: its validator requires the (unique) email an anonymous user
+        // doesn't have. The stamps are what CreateAsync would set; the stamp is checked on every request (ADR-0027).
+        var user = new ApplicationUser
+        {
+            Id = id,
+            UserName = id.ToString("N"),
+            NormalizedUserName = id.ToString("N").ToUpperInvariant(),
+            DisplayName = "",
+            CreatedAt = now,
+            IsAnonymous = true,
+            LastSeenAt = now,
+            SecurityStamp = Guid.NewGuid().ToString("N"),
+            ConcurrencyStamp = Guid.NewGuid().ToString(),
+            LockoutEnabled = false,
+        };
+        db.Users.Add(user);
+        await db.SaveChangesAsync(ct);
+
+        await signIn.SignInAsync(user, isPersistent: true);
+        await UseUserPrincipalAsync(user);
+        return id;
+    }
+
+    public async Task TouchAnonymousAsync(Guid userId, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        var stale = now - AnonymousUsers.TouchInterval;
+        await db.Users
+            .Where(u => u.Id == userId && u.IsAnonymous && u.MergedInto == null && (u.LastSeenAt == null || u.LastSeenAt < stale))
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastSeenAt, now), ct);
+    }
+
+    public async Task<bool> StageMergedAsync(Guid anonymousUserId, Guid accountId, CancellationToken ct)
+    {
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == anonymousUserId && u.IsAnonymous, ct);
+        if (user is null)
+        {
+            return false;
+        }
+
+        user.MergedInto = accountId;
+        user.LastSeenAt = time.GetUtcNow();
+        user.SecurityStamp = Guid.NewGuid().ToString("N"); // ends any other session of it at its next request (ADR-0027)
+        return true;
+    }
+
+    public async Task<bool> StageDisplayNameAsync(Guid anonymousUserId, string displayName, CancellationToken ct)
+    {
+        // Not UserManager.UpdateAsync: its validator requires the email an anonymous user doesn't have.
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == anonymousUserId && u.IsAnonymous, ct);
+        if (user is null)
+        {
+            return false;
+        }
+
+        user.DisplayName = displayName;
+        return true;
+    }
+
+    public Task<int> DeleteAnonymousUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct) =>
+        db.Users.Where(u => u.IsAnonymous && userIds.Contains(u.Id)).ExecuteDeleteAsync(ct);
+
     public async Task SignInGuestAsync(Guid guestId, Guid roomId, string roomCode)
     {
         var identity = new ClaimsIdentity(
