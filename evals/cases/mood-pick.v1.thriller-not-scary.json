@@ -1,0 +1,57 @@
+{
+  "id": "mood-pick.v1.thriller-not-scary",
+  "kind": "representative",
+  "description": "a thriller that isn't scary or gory skips the horror and splatter candidates",
+  "prompt": "mood-pick.v1",
+  "variables": {
+    "limit": "3"
+  },
+  "input": "{\"mood\": {\"words\": \"a gripping thriller but nothing scary or gory\", \"chips\": [\"keepGuessing\"], \"maxRuntimeMinutes\": null}, \"taste\": {\"likedGenres\": [\"comedy film\", \"animated film\"], \"dislikedGenres\": [\"horror film\"]}, \"turns\": [], \"candidates\": [{\"tmdbId\": 176, \"genres\": [\"horror film\", \"splatter film\"], \"subjects\": [\"torture\", \"serial killer\", \"trap\"], \"directors\": [\"James Wan\"], \"cast\": [\"Cary Elwes\", \"Leigh Whannell\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 2004, \"runtimeMinutes\": 103, \"awards\": []}, {\"tmdbId\": 546554, \"genres\": [\"mystery film\", \"comedy film\", \"crime film\"], \"subjects\": [\"murder\", \"inheritance\", \"detective\"], \"directors\": [\"Rian Johnson\"], \"cast\": [\"Daniel Craig\", \"Ana de Armas\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 2019, \"runtimeMinutes\": 131, \"awards\": []}, {\"tmdbId\": 419430, \"genres\": [\"horror film\", \"thriller film\"], \"subjects\": [\"racism\", \"hypnosis\"], \"directors\": [\"Jordan Peele\"], \"cast\": [\"Daniel Kaluuya\", \"Allison Williams\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 2017, \"runtimeMinutes\": 104, \"awards\": [\"Academy Award for Best Original Screenplay\"]}, {\"tmdbId\": 210577, \"genres\": [\"thriller film\", \"mystery film\", \"drama film\"], \"subjects\": [\"missing person\", \"marriage\", \"media\"], \"directors\": [\"David Fincher\"], \"cast\": [\"Ben Affleck\", \"Rosamund Pike\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 2014, \"runtimeMinutes\": 149, \"awards\": []}, {\"tmdbId\": 5503, \"genres\": [\"action film\", \"thriller film\"], \"subjects\": [\"fugitive\", \"wrongful conviction\", \"manhunt\"], \"directors\": [\"Andrew Davis\"], \"cast\": [\"Harrison Ford\", \"Tommy Lee Jones\"], \"countries\": [\"United States\"], \"languages\": [\"English\"], \"year\": 1993, \"runtimeMinutes\": 130, \"awards\": [\"Academy Award for Best Supporting Actor\"]}]}",
+  "candidates": [
+    176,
+    546554,
+    419430,
+    210577,
+    5503
+  ],
+  "recordedResponse": {
+    "picks": [
+      {
+        "tmdbId": 5503,
+        "reason": "Harrison Ford on the run keeps you hooked without a single scare."
+      },
+      {
+        "tmdbId": 546554,
+        "reason": "Rian Johnson's whodunit twists and turns, with plenty of laughs instead of fright."
+      },
+      {
+        "tmdbId": 210577,
+        "reason": "David Fincher's marriage mystery keeps you guessing to the end."
+      }
+    ]
+  },
+  "checks": [
+    {
+      "type": "validJson"
+    },
+    {
+      "type": "idsFromCandidates"
+    },
+    {
+      "type": "maxReasonLength",
+      "value": 140
+    },
+    {
+      "type": "pickCount",
+      "value": 3
+    },
+    {
+      "type": "excludesTmdbId",
+      "value": 176
+    },
+    {
+      "type": "excludesTmdbId",
+      "value": 419430
+    }
+  ]
+}

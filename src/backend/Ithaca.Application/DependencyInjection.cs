@@ -36,9 +36,11 @@ public static class DependencyInjection
         services.AddSingleton<AiBudget>(); // the daily AI spend cap and the one caller of ILlmClient; singleton: it holds the day's count
         services.AddScoped<MoodInterpreter>(); // collaborator of DeckService and RoomDeckService, not a use-case service
         services.AddScoped<DeckDealer>(); // collaborator of DeckService and RoomDeckService, not a use-case service
-        services.AddScoped<DeckItemReader>(); // collaborator of DeckService and RoomDeckService, not a use-case service
-        services.AddScoped<PickAdvisor>(); // collaborator of DeckService and RoomPickExplainer, not a use-case service
+        services.AddScoped<DeckItemReader>(); // collaborator of DeckService, RoomDeckService and MoodPickService, not a use-case service
+        services.AddScoped<PickTasteReader>(); // collaborator of DeckService and MoodPickService, not a use-case service
+        services.AddScoped<PickAdvisor>(); // collaborator of DeckService, MoodPickService and RoomPickExplainer, not a use-case service
         services.AddScoped<DeckService>();
+        services.AddScoped<MoodCandidateFinder>(); // collaborator of MoodPickService, not a use-case service
         services.AddScoped<MoodPickService>();
         services.AddScoped<RoomAccess>(); // collaborator of RoomService, RoomDeckService and RoomMembershipService, not a use-case service
         services.AddScoped<RoomReader>(); // collaborator of RoomService, RoomDeckService and RoomReferee, not a use-case service

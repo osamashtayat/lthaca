@@ -677,6 +677,65 @@ namespace Ithaca.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Ithaca.Domain.Moods.MoodTurn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("FeedbackIgnored")
+                        .HasColumnType("boolean")
+                        .HasColumnName("feedback_ignored");
+
+                    b.Property<string>("FeedbackText")
+                        .HasMaxLength(280)
+                        .HasColumnType("character varying(280)")
+                        .HasColumnName("feedback_text");
+
+                    b.PrimitiveCollection<Guid[]>("FilmIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("film_ids");
+
+                    b.Property<int>("Index")
+                        .HasColumnType("integer")
+                        .HasColumnName("index");
+
+                    b.Property<Guid>("MoodQueryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("mood_query_id");
+
+                    b.Property<string>("Nudge")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("nudge");
+
+                    b.PrimitiveCollection<string[]>("Reasons")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("reasons");
+
+                    b.Property<bool>("ReasonsUnavailable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("reasons_unavailable");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mood_turns");
+
+                    b.HasIndex("MoodQueryId", "Index")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mood_turns_mood_query_id_index");
+
+                    b.ToTable("mood_turns", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_mood_turns_index", "\"index\" BETWEEN 1 AND 4");
+                        });
+                });
+
             modelBuilder.Entity("Ithaca.Domain.Rooms.Room", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1294,6 +1353,16 @@ namespace Ithaca.Infrastructure.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .HasConstraintName("fk_mood_queries_users_user_id");
+                });
+
+            modelBuilder.Entity("Ithaca.Domain.Moods.MoodTurn", b =>
+                {
+                    b.HasOne("Ithaca.Domain.Moods.MoodQuery", null)
+                        .WithMany()
+                        .HasForeignKey("MoodQueryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_mood_turns_mood_queries_mood_query_id");
                 });
 
             modelBuilder.Entity("Ithaca.Domain.Rooms.RoomMember", b =>
