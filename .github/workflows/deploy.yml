@@ -137,6 +137,7 @@ jobs:
       Tmdb__Client: Fake
       Wikidata__Client: Fake
       Email__Provider: Fake
+      RateLimits__EdgeProxyKey: build-only-not-used
       GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
