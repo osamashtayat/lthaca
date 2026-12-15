@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { notify } from '@/shared/notify'
 import { Button, SegmentedControl, ShareIcon, Sheet, shareFileOrDownload } from '@/shared/ui'
-import { resultCardContent, resultCardFileName, resultCardShareText, type ResultCardFormat } from '../resultCard'
+import { resultCardAlt, resultCardContent, resultCardFileName, resultCardShareText, type ResultCardFormat } from '../resultCard'
 import { renderResultCard } from '../resultCardImage'
 import type { RoomResult } from '../types'
 
@@ -23,6 +23,7 @@ export function ShareResult({ result }: { result: Pick<RoomResult, 'kind' | 'pic
   const [format, setFormat] = useState<ResultCardFormat>('story')
   const [card, setCard] = useState<Card | null>(null)
   const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!open || !content) return
@@ -40,7 +41,7 @@ export function ShareResult({ result }: { result: Pick<RoomResult, 'kind' | 'pic
       active = false
       if (url) URL.revokeObjectURL(url)
     }
-  }, [open, content, format])
+  }, [open, content, format, attempt])
 
   if (!content) return null
 
@@ -49,6 +50,7 @@ export function ShareResult({ result }: { result: Pick<RoomResult, 'kind' | 'pic
     setCard(null)
     setFailed(false)
     setFormat(next)
+    setAttempt((n) => n + 1)
   }
 
   const share = async () => {
@@ -75,13 +77,16 @@ export function ShareResult({ result }: { result: Pick<RoomResult, 'kind' | 'pic
             {card ? (
               <img
                 src={card.url}
-                alt={content.kind === 'match' ? `Card: our room matched on ${content.films[0]?.title ?? ''}` : `Card: ${content.headline.toLowerCase()}`}
+                alt={resultCardAlt(content)}
                 className="max-h-full max-w-full border-2 border-ink shadow-hard"
               />
             ) : failed ? (
-              <p role="alert" className="text-sm font-bold">
-                Couldn&apos;t make the picture. Try again in a moment.
-              </p>
+              <div role="alert" className="flex flex-col items-center gap-3 text-center">
+                <p className="text-sm font-bold">Couldn&apos;t make the picture.</p>
+                <Button variant="outline" onClick={() => start(format)}>
+                  Try again
+                </Button>
+              </div>
             ) : (
               <p className="text-sm text-ink-muted">Making your picture…</p>
             )}

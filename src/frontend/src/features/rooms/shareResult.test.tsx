@@ -40,6 +40,8 @@ function setShare(share: ((data: ShareData) => Promise<void>) | undefined, canSh
   Object.defineProperty(navigator, 'canShare', { configurable: true, writable: true, value: share ? () => canShare : undefined })
 }
 
+// jsdom has no object URLs: stand-ins for these tests, put back afterwards.
+const { createObjectURL, revokeObjectURL } = URL
 beforeEach(() => {
   URL.createObjectURL = vi.fn<(o: Blob) => string>(() => 'blob:card')
   URL.revokeObjectURL = vi.fn<(u: string) => void>()
@@ -49,6 +51,8 @@ afterEach(() => {
   cleanup()
   setShare(undefined)
   vi.clearAllMocks()
+  URL.createObjectURL = createObjectURL
+  URL.revokeObjectURL = revokeObjectURL
 })
 
 describe('result card content (ADR-0043)', () => {
@@ -108,7 +112,7 @@ describe('Share result on the room result', () => {
     renderResult(matchedRoom())
 
     await user.click(await screen.findByRole('button', { name: 'Share result' }))
-    expect(await screen.findByRole('img', { name: /^Card: our room matched on/ })).toBeTruthy()
+    expect(await screen.findByRole('img', { name: /^Card: Our room matched on/ })).toBeTruthy()
     expect(renderResultCard).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'match' }), 'story')
 
     await user.click(screen.getByRole('radio', { name: 'Chats' }))
@@ -145,6 +149,17 @@ describe('Share result on the room result', () => {
     await screen.findByRole('img', { name: /^Card:/ })
     await user.click(screen.getByRole('button', { name: 'Share picture' }))
     expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('offers a retry when the picture cannot be made', async () => {
+    renderResultCard.mockRejectedValueOnce(new Error('tainted'))
+    const user = userEvent.setup()
+    renderResult(matchedRoom())
+
+    await user.click(await screen.findByRole('button', { name: 'Share result' }))
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('img', { name: /^Card:/ })).toBeTruthy()
+    expect(renderResultCard).toHaveBeenCalledTimes(2)
   })
 
   it('shows no button when there is nothing to share', () => {

@@ -18,6 +18,11 @@ export function resultCardContent(result: Pick<RoomResult, 'kind' | 'picks'>): R
   return { kind: 'top', headline: films.length === 1 ? "Our room's pick" : `Our room's top ${films.length}`, films }
 }
 
+/** The picture's alt text: the headline plus the film for a match. */
+export function resultCardAlt(content: ResultCardContent): string {
+  return content.kind === 'match' ? `Card: ${content.headline} ${content.films[0]?.title ?? ''}` : `Card: ${content.headline}`
+}
+
 /** The text that travels with the image in the share sheet. */
 export function resultCardShareText(content: ResultCardContent): string {
   const first = content.films[0]?.title ?? ''

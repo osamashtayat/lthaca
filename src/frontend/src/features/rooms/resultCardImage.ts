@@ -12,21 +12,28 @@ const SIZES: Record<ResultCardFormat, { width: number; height: number }> = {
   square: { width: 1080, height: 1080 },
 }
 
-const SANS = '"Bricolage Grotesque Variable", system-ui, sans-serif'
-const MONO = '"DM Mono", ui-monospace, monospace'
-const DISPLAY = 'Shrikhand, serif'
+type Tokens = { cream: string; ink: string; inkMuted: string; pink: string; pinkText: string; beige: string; sans: string; mono: string; display: string }
 
-type Colors = { cream: string; ink: string; inkMuted: string; pink: string; pinkText: string; beige: string }
-
-function readColors(): Colors {
+/** Colours and font stacks straight from tokens.css, the only place they are defined. */
+function readTokens(): Tokens {
   const css = getComputedStyle(document.documentElement)
-  const token = (name: string) => css.getPropertyValue(`--color-${name}`).trim()
-  return { cream: token('cream'), ink: token('ink'), inkMuted: token('ink-muted'), pink: token('pink'), pinkText: token('pink-text'), beige: token('beige') }
+  const token = (name: string) => css.getPropertyValue(`--${name}`).trim()
+  return {
+    cream: token('color-cream'),
+    ink: token('color-ink'),
+    inkMuted: token('color-ink-muted'),
+    pink: token('color-pink'),
+    pinkText: token('color-pink-text'),
+    beige: token('color-beige'),
+    sans: token('font-sans'),
+    mono: token('font-mono'),
+    display: token('font-display'),
+  }
 }
 
-async function loadFonts() {
+async function loadFonts(t: Tokens) {
   // Canvas text only uses a web font once it has loaded; the app imports these, so this is usually instant.
-  await Promise.all([`400 100px ${DISPLAY}`, `800 80px ${SANS}`, `500 40px ${MONO}`].map((font) => document.fonts.load(font).catch(() => [])))
+  await Promise.all([`400 100px ${t.display}`, `800 80px ${t.sans}`, `500 40px ${t.mono}`].map((font) => document.fonts.load(font).catch(() => [])))
 }
 
 function loadPoster(path: string | null): Promise<HTMLImageElement | null> {
@@ -75,7 +82,7 @@ function drawLines(ctx: Ctx, lines: string[], x: number, y: number, lineHeight: 
   return y + (lines.length - 1) * lineHeight
 }
 
-function drawPoster(ctx: Ctx, c: Colors, image: HTMLImageElement | null, x: number, y: number, w: number, h: number) {
+function drawPoster(ctx: Ctx, c: Tokens, image: HTMLImageElement | null, x: number, y: number, w: number, h: number) {
   const offset = Math.round(w * 0.04)
   ctx.fillStyle = c.ink
   ctx.fillRect(x + offset, y + offset, w, h) // the hard shadow
@@ -87,8 +94,8 @@ function drawPoster(ctx: Ctx, c: Colors, image: HTMLImageElement | null, x: numb
   ctx.strokeRect(x, y, w, h)
 }
 
-function drawWordmark(ctx: Ctx, c: Colors, x: number, y: number, size: number, align: CanvasTextAlign) {
-  ctx.font = `400 ${size}px ${DISPLAY}`
+function drawWordmark(ctx: Ctx, c: Tokens, x: number, y: number, size: number, align: CanvasTextAlign) {
+  ctx.font = `400 ${size}px ${c.display}`
   ctx.textAlign = align
   const shadow = Math.max(3, Math.round(size * 0.04))
   ctx.fillStyle = c.pink
@@ -97,26 +104,26 @@ function drawWordmark(ctx: Ctx, c: Colors, x: number, y: number, size: number, a
   ctx.fillText('Ithaca', x, y)
 }
 
-function drawFooter(ctx: Ctx, c: Colors, width: number, height: number, band: number, size: number) {
+function drawFooter(ctx: Ctx, c: Tokens, width: number, height: number, band: number, size: number) {
   ctx.fillStyle = c.ink
   ctx.fillRect(0, height - band, width, band)
   ctx.fillStyle = c.cream
-  ctx.font = `500 ${size}px ${MONO}`
+  ctx.font = `500 ${size}px ${c.mono}`
   ctx.textAlign = 'center'
   ctx.fillText('PICK A MOVIE TOGETHER · ITHACAMOVIES.COM', width / 2, height - band / 2 + size * 0.35, width - 80)
 }
 
-function drawYear(ctx: Ctx, c: Colors, film: ResultCardFilm, x: number, y: number, size: number) {
+function drawYear(ctx: Ctx, c: Tokens, film: ResultCardFilm, x: number, y: number, size: number) {
   if (film.year == null) return
-  ctx.font = `500 ${size}px ${MONO}`
+  ctx.font = `500 ${size}px ${c.mono}`
   ctx.fillStyle = c.inkMuted
   ctx.fillText(String(film.year), x, y)
 }
 
-function drawStory(ctx: Ctx, c: Colors, content: ResultCardContent, posters: (HTMLImageElement | null)[]) {
+function drawStory(ctx: Ctx, c: Tokens, content: ResultCardContent, posters: (HTMLImageElement | null)[]) {
   const { width } = SIZES.story
   drawWordmark(ctx, c, width / 2, 220, 132, 'center')
-  ctx.font = `500 40px ${MONO}`
+  ctx.font = `500 40px ${c.mono}`
   ctx.fillStyle = c.inkMuted
   ctx.fillText(content.headline.toUpperCase(), width / 2, 340)
 
@@ -124,7 +131,7 @@ function drawStory(ctx: Ctx, c: Colors, content: ResultCardContent, posters: (HT
     const film = content.films[0]
     if (!film) return
     drawPoster(ctx, c, posters[0] ?? null, 210, 400, 660, 990)
-    ctx.font = `800 84px ${SANS}`
+    ctx.font = `800 84px ${c.sans}`
     ctx.fillStyle = c.ink
     ctx.textAlign = 'center'
     const last = drawLines(ctx, wrap(ctx, film.title, 920, 2), width / 2, 1520, 94)
@@ -136,19 +143,19 @@ function drawStory(ctx: Ctx, c: Colors, content: ResultCardContent, posters: (HT
     const top = 420 + i * 420
     drawPoster(ctx, c, posters[i] ?? null, 110, top, 240, 360)
     ctx.textAlign = 'left'
-    ctx.font = `500 38px ${MONO}`
+    ctx.font = `500 38px ${c.mono}`
     ctx.fillStyle = c.pinkText
     ctx.fillText(`PICK ${i + 1}`, 410, top + 70)
-    ctx.font = `800 60px ${SANS}`
+    ctx.font = `800 60px ${c.sans}`
     ctx.fillStyle = c.ink
     const last = drawLines(ctx, wrap(ctx, film.title, 560, 3), 410, top + 150, 68)
     drawYear(ctx, c, film, 410, last + 60, 38)
   })
 }
 
-function drawSquare(ctx: Ctx, c: Colors, content: ResultCardContent, posters: (HTMLImageElement | null)[]) {
+function drawSquare(ctx: Ctx, c: Tokens, content: ResultCardContent, posters: (HTMLImageElement | null)[]) {
   drawWordmark(ctx, c, 80, 150, 92, 'left')
-  ctx.font = `500 34px ${MONO}`
+  ctx.font = `500 34px ${c.mono}`
   ctx.fillStyle = c.inkMuted
   ctx.fillText(content.headline.toUpperCase(), 80, 225)
 
@@ -156,7 +163,7 @@ function drawSquare(ctx: Ctx, c: Colors, content: ResultCardContent, posters: (H
     const film = content.films[0]
     if (!film) return
     drawPoster(ctx, c, posters[0] ?? null, 80, 270, 400, 600)
-    ctx.font = `800 66px ${SANS}`
+    ctx.font = `800 66px ${c.sans}`
     ctx.fillStyle = c.ink
     ctx.textAlign = 'left'
     const last = drawLines(ctx, wrap(ctx, film.title, 470, 4), 540, 360, 74)
@@ -168,10 +175,10 @@ function drawSquare(ctx: Ctx, c: Colors, content: ResultCardContent, posters: (H
     const left = 80 + i * 320
     drawPoster(ctx, c, posters[i] ?? null, left, 270, 280, 420)
     ctx.textAlign = 'left'
-    ctx.font = `500 26px ${MONO}`
+    ctx.font = `500 26px ${c.mono}`
     ctx.fillStyle = c.pinkText
     ctx.fillText(`PICK ${i + 1}`, left, 750)
-    ctx.font = `800 36px ${SANS}`
+    ctx.font = `800 36px ${c.sans}`
     ctx.fillStyle = c.ink
     const last = drawLines(ctx, wrap(ctx, film.title, 290, 2), left, 800, 42)
     drawYear(ctx, c, film, left, last + 44, 26)
@@ -180,13 +187,13 @@ function drawSquare(ctx: Ctx, c: Colors, content: ResultCardContent, posters: (H
 
 export async function renderResultCard(content: ResultCardContent, format: ResultCardFormat): Promise<Blob> {
   const { width, height } = SIZES[format]
-  const [, posters] = await Promise.all([loadFonts(), Promise.all(content.films.map((f) => loadPoster(f.posterPath)))])
+  const c = readTokens()
+  const [, posters] = await Promise.all([loadFonts(c), Promise.all(content.films.map((f) => loadPoster(f.posterPath)))])
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Canvas is not available')
-  const c = readColors()
   ctx.fillStyle = c.cream
   ctx.fillRect(0, 0, width, height)
   ctx.textBaseline = 'alphabetic'
