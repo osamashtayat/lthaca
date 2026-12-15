@@ -99,6 +99,9 @@ keys or passwords.
    ```
 3. Pages → `ithaca` → **Custom domains → add `ithacamovies.com`** (Cloudflare adds the DNS record). Optional: redirect
    `www` to the apex with a Redirect Rule.
+4. Pages → `ithaca` → **Metrics → Web Analytics → Enable** (ADR-0041). Cloudflare injects its cookieless beacon on the
+   next deploy; the CSP in `deploy/pages/_headers` already allows it. Visits, referrers, countries and devices then show
+   under **Analytics & Logs → Web Analytics**. Ad blockers hide some visits, so treat the numbers as a floor.
 
 ### 5. GitHub: approval, secrets, variables
 1. **Settings → Environments → New `production`**: Required reviewers = the owner; Deployment branches = `main` only.
@@ -170,6 +173,17 @@ ssh deploy@<vps-ip> 'cd /opt/ithaca && ITHACA_REGISTRY=ghcr.io/osamashtayat ITHA
   docker compose -f docker-compose.prod.yml run --rm migrate <LastGoodMigrationName>'
 ```
 A destructive migration that can't be reverted means restoring the database (OPS-08).
+
+## Product metrics (ADR-0041)
+Daily counts from our own tables (new users, accounts, solo decks, swipes, mood queries, rooms, rooms with 2+ people,
+votes, results, matches, guests, imports), read-only. Run from a checkout on your machine; the script goes over SSH:
+```bash
+ssh deploy@<vps-ip> 'cd /opt/ithaca && docker compose -f docker-compose.prod.yml exec -T db \
+  psql -U ithaca -d ithaca -v days=14 -v tz=Asia/Amman' < scripts/metrics.sql
+```
+`days` (default 14) and `tz` (default UTC) are optional; use the `POSTGRES_USER` / `POSTGRES_DB` from `/opt/ithaca/.env`
+if you changed them. What each column counts, and its limits, is at the top of `scripts/metrics.sql`. Anonymous users are
+deleted after 30 idle days (ADR-0039), so copy numbers you want to keep.
 
 ## Moving to another VPS (ADR-0030 §4)
 Steps 2–3 on the new server, restore the latest dump (OPS-08), change the `origin` A record and `DEPLOY_HOST` /

@@ -1090,6 +1090,18 @@ lint, test, build.
   BE-30a, BE-30, FE-30), `docs/glossary.md`.
 - **Contract:** none here (BE-30a writes it). **Scope:** in: docs only. **Tests:** none (docs).
 
+### OPS-24 — Cookieless analytics: visits and a product funnel (ADR-0041) · `Done` (PR #153; the owner switches Web Analytics on, docs/deployment.md step 4.4)
+- **Objective:** see where visitors come from and what they do, without cookies, a banner or new personal data
+  (replaces L8 "none at launch").
+- **Deps:** OPS-07. **Modules:** `docs/decisions/0041-…`, `docs/decisions/README.md`, `deploy/pages/_headers` (CSP),
+  `scripts/metrics.sql`, `docs/deployment.md`, `docs/backlog.md` (L8, L5 texts), `src/frontend/src/app/pages/PrivacyPage.tsx`
+  (one line, owner-approved 2026-12-15).
+- **Contract:** none. **Scope:** in: Cloudflare Web Analytics on the Pages project (the owner switches it on; the CSP
+  allows its beacon); a read-only SQL report of daily counts from our own tables (visitors, accounts, decks by mode,
+  swipes, mood queries, rooms, matches, imports); the Privacy line. Out: custom events, a dashboard page, any new table.
+- **Acceptance:** the CSP admits the beacon; `scripts/metrics.sql` runs on a migrated database; the Privacy page names
+  the service. **Tests:** frontend tests and the CI Docker smoke; the SQL run once against a local database.
+
 ### OPS-25 — Away members leave rooms: decision and tasks (ADR-0042) · `Done`
 - **Objective:** record the owner's decision (2026-12-15) that a member with no live connection for 3 minutes leaves the
   room with the rules of Leave and can come back into the same membership; plan BE-32 and FE-32.
@@ -1394,7 +1406,7 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
 | L5 | Terms and Privacy texts | **Decided (2026-11-16): the short texts under "L5 texts" below**, drafted by an agent and kept by the owner (not legal advice). The owner fills [name or company], [email] and [date] before launch ([country] dropped with the "Where." point, 2026-12-10) |
 | L6 | Catalog size at launch | Enough for varied decks, e.g. several thousand films (843 today). Not a prerequisite for the Letterboxd import (ADR-0024 Q4, decided) |
 | L7 | Error tracking: logs only or an error service | **Decided (2026-11-16): Sentry** (EU region, org `osama-vz`, projects `ithaca-server` and `ithaca-frontend`) for errors, logs, traces, cron check-ins and masked error replays; users reported by internal id only; an uptime monitor on `/api/health/ready` (OPS-09). Alerts by email. ADR-0028 |
-| L8 | Analytics at launch? | None at launch (no cookie banner needed); decide later |
+| L8 | Analytics at launch? | **Decided (2026-12-15): cookieless only, no banner.** Cloudflare Web Analytics on the Pages project for visits and referrers; `scripts/metrics.sql` for the product funnel from our own tables. ADR-0041, OPS-24 |
 | P-02 | Google / Apple sign-in at launch? | Not required for launch; email works |
 
 ### L5 texts
@@ -1425,6 +1437,7 @@ email: Resend; errors: Sentry, EU) ready for anyone who asks. The TMDB sentence 
    - an AI provider for mood text and pick reasons, with no account details attached;
    - an email provider for password resets;
    - an error-tracking service that sees an internal id, never your name or email.
+   - a web-analytics service that counts visits without cookies and never learns who you are (ADR-0041).
 5. **Deleting.** Delete your account in Profile and your data goes with it. A guest's data goes when they leave the room.
 6. **Contact.** Questions or requests: [email]
 
