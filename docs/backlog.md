@@ -1030,6 +1030,18 @@ lint, test, build.
   BE-30a, BE-30, FE-30), `docs/glossary.md`.
 - **Contract:** none here (BE-30a writes it). **Scope:** in: docs only. **Tests:** none (docs).
 
+### OPS-24 — Cookieless analytics: visits and a product funnel (ADR-0041) · `In progress`
+- **Objective:** see where visitors come from and what they do, without cookies, a banner or new personal data
+  (replaces L8 "none at launch").
+- **Deps:** OPS-07. **Modules:** `docs/decisions/0041-…`, `docs/decisions/README.md`, `deploy/pages/_headers` (CSP),
+  `scripts/metrics.sql`, `docs/deployment.md`, `docs/backlog.md` (L8, L5 texts), `src/frontend/src/app/pages/PrivacyPage.tsx`
+  (one line, owner-approved 2026-12-15).
+- **Contract:** none. **Scope:** in: Cloudflare Web Analytics on the Pages project (the owner switches it on; the CSP
+  allows its beacon); a read-only SQL report of daily counts from our own tables (visitors, accounts, decks by mode,
+  swipes, mood queries, rooms, matches, imports); the Privacy line. Out: custom events, a dashboard page, any new table.
+- **Acceptance:** the CSP admits the beacon; `scripts/metrics.sql` runs on a migrated database; the Privacy page names
+  the service. **Tests:** frontend tests and the CI Docker smoke; the SQL run once against a local database.
+
 ### BE-17 — Remove the contract-stub plumbing · `Done` (PR #67)
 - **Objective:** no stubs left. **Deps:** BE-12, BE-14, BE-15, BE-16. **Modules:** `ErrorCodes.cs`,
   `ErrorStatusCodes.cs`, `problem.ts`, stub test.
