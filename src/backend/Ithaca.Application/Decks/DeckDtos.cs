@@ -1,12 +1,34 @@
+using System.ComponentModel.DataAnnotations;
 using Ithaca.Application.Films;
 using Ithaca.Application.Moods;
 using Ithaca.Domain.Decks;
+using Ithaca.Domain.Films;
 using Ithaca.Domain.Moods;
 
 namespace Ithaca.Application.Decks;
 
-/// <summary><c>POST /api/decks</c>. <see cref="Mood"/> is required iff <see cref="Source"/> is <c>mood</c> (service rule, 400 <c>errors.mood</c>).</summary>
-public sealed record CreateDeckRequest(DeckSource Source, MoodInput? Mood);
+/// <summary>
+/// <c>POST /api/decks</c>. <see cref="Mood"/> is required iff <see cref="Source"/> is <c>mood</c> (service rule, 400
+/// <c>errors.mood</c>); <see cref="Filters"/> only with <c>justSwipe</c> (400 <c>errors.filters</c>; BE-34).
+/// </summary>
+public sealed record CreateDeckRequest(DeckSource Source, MoodInput? Mood, QuickFiltersInput? Filters = null);
+
+/// <summary>
+/// Quick filters for a Just swipe deck (BE-34): runtime, a decade (its first year, e.g. 1990), the original language (ISO
+/// 639-1) and one catalog genre. Null or "any" means no limit.
+/// </summary>
+public sealed record QuickFiltersInput(
+    RuntimeLimit MaxRuntime,
+    int? Decade,
+    [StringLength(LanguageCode.Length, MinimumLength = LanguageCode.Length)] string? Language,
+    [MaxLength(QuickFilters.GenreMaxLength)] string? Genre);
+
+/// <summary>A deck's quick filters as stored: the input normalised (language lowercase).</summary>
+public sealed record QuickFiltersDto(RuntimeLimit MaxRuntime, int? Decade, string? Language, string? Genre)
+{
+    public static QuickFiltersDto? From(QuickFilters? filters) =>
+        filters is null ? null : new(filters.MaxRuntime, filters.Decade, filters.Language, filters.Genre);
+}
 
 /// <summary><c>POST /api/decks/{deckId}/swipes</c>. <see cref="SwipeId"/> makes retries idempotent; a verdict only with "up".</summary>
 public sealed record SwipeRequest(
@@ -27,6 +49,7 @@ public sealed record DeckDto(
     DeckSource Source,
     DateTimeOffset CreatedAt,
     MoodQueryDto? Mood,
+    QuickFiltersDto? Filters,
     IReadOnlyList<DeckItemDto> Items,
     int SwipeCount,
     int YesCount);

@@ -45,6 +45,18 @@ public sealed class DeckService(
             return AuthErrors.Unauthenticated;
         }
 
+        if (request.Filters is not null && request.Source != DeckSource.JustSwipe)
+        {
+            return DeckErrors.FiltersOnlyWithJustSwipe;
+        }
+
+        var now = time.GetUtcNow();
+        var filters = request.Filters is { } f ? QuickFilters.Create(f.MaxRuntime, f.Decade, f.Language, f.Genre, now) : null;
+        if (filters?.Genre is { } genre && !await CatalogGenres.ExistsAsync(db, genre, ct))
+        {
+            return DeckErrors.UnknownGenre;
+        }
+
         MoodQuery? mood = null;
         TasteProfile? taste = null;
         switch (request.Source, request.Mood)
@@ -73,10 +85,9 @@ public sealed class DeckService(
                 break;
         }
 
-        var now = time.GetUtcNow();
-        var deck = Deck.Create(userId, request.Source, mood?.Id, now);
+        var deck = Deck.Create(userId, request.Source, mood?.Id, now, filters);
         db.Decks.Add(deck);
-        await DealAsync(deck.Id, userId, dealt: 0, MoodSignals(mood), mood, taste, now, ct);
+        await DealAsync(deck.Id, userId, dealt: 0, MoodSignals(mood), LimitsOf(mood, filters), taste, now, ct);
         await db.SaveChangesAsync(ct);
 
         return await DeckDtoAsync(deck.Id, userId, ct) ?? throw new InvalidOperationException("The deck just created is missing.");
@@ -106,12 +117,13 @@ public sealed class DeckService(
         }
 
         var mood = await MoodOfAsync(deckId, ct);
+        var limits = LimitsOf(mood, await FiltersOfAsync(deckId, ct));
         var taste = source == DeckSource.Taste ? await tastes.ProfileAsync(userId, ct) : null;
         var signals = MoodSignals(mood).Concat(await SignalsAsync(deckId, userId, ct)).ToList();
         for (var attempt = 1; ; attempt++)
         {
             var dealt = await db.DeckItems.CountAsync(i => i.DeckId == deckId, ct);
-            var added = await DealAsync(deckId, userId, dealt, signals, mood, taste, time.GetUtcNow(), ct);
+            var added = await DealAsync(deckId, userId, dealt, signals, limits, taste, time.GetUtcNow(), ct);
             if (added.Count == 0)
             {
                 return Array.Empty<DeckItemDto>();
@@ -281,7 +293,7 @@ public sealed class DeckService(
     /// here: the caller saves once.
     /// </summary>
     private Task<List<DeckItem>> DealAsync(
-        Guid deckId, Guid userId, int dealt, IReadOnlyList<SignalRow> signals, MoodQuery? mood, TasteProfile? taste, DateTimeOffset now, CancellationToken ct)
+        Guid deckId, Guid userId, int dealt, IReadOnlyList<SignalRow> signals, DeckFilter limits, TasteProfile? taste, DateTimeOffset now, CancellationToken ct)
     {
         var count = Math.Min(Deck.BatchSize, Deck.MaxItems - dealt);
         if (count <= 0)
@@ -293,7 +305,7 @@ public sealed class DeckService(
         var model = taste?.EmbeddingModel ?? signals.Where(s => s.Embedding is not null).GroupBy(s => s.EmbeddingModel).MaxBy(g => g.Count())?.Key;
         var seen = db.UserFilms.Where(u => u.UserId == userId && u.Seen).Select(u => u.FilmId);
         return dealer.DealAsync(
-            deckId, dealt, count, [DeckFilter.FromMood(mood)], seen, signals.Select(s => s.ToDeckSignal(model)).ToList(), model, taste, now, ct);
+            deckId, dealt, count, [limits], seen, signals.Select(s => s.ToDeckSignal(model)).ToList(), model, taste, now, ct);
     }
 
     /// <summary>This deck's swipes (full weight) and the user's most recent library rows (<see cref="DeckSignals"/>).</summary>
@@ -370,7 +382,7 @@ public sealed class DeckService(
     {
         var deck = await db.Decks.AsNoTracking()
             .Where(d => d.Id == deckId && d.UserId == userId)
-            .Select(d => new { d.Id, d.Source, d.CreatedAt })
+            .Select(d => new { d.Id, d.Source, d.CreatedAt, d.FilterMaxRuntime, d.FilterDecade, d.FilterLanguage, d.FilterGenre })
             .SingleOrDefaultAsync(ct);
         if (deck is null)
         {
@@ -380,7 +392,12 @@ public sealed class DeckService(
         var mood = await MoodOfAsync(deckId, ct);
         var items = await ItemDtosAsync(db.DeckItems.Where(i => i.DeckId == deckId), userId, ct);
         return new DeckDto(
-            deck.Id, deck.Source, deck.CreatedAt, mood is null ? null : MoodQueryDtos.From(mood), items,
+            deck.Id,
+            deck.Source,
+            deck.CreatedAt,
+            mood is null ? null : MoodQueryDtos.From(mood),
+            QuickFiltersDto.From(QuickFilters.FromStored(deck.FilterMaxRuntime, deck.FilterDecade, deck.FilterLanguage, deck.FilterGenre)),
+            items,
             items.Count(i => i.Swipe is not null), items.Count(i => i.Swipe?.Direction == SwipeDirection.Right));
     }
 
@@ -389,6 +406,20 @@ public sealed class DeckService(
             .Where(d => d.Id == deckId && d.MoodQueryId != null)
             .Join(db.MoodQueries.AsNoTracking(), d => d.MoodQueryId, m => m.Id, (d, m) => m)
             .SingleOrDefaultAsync(ct);
+
+    /// <summary>A Just swipe deck's quick filters (BE-34); null when it has none.</summary>
+    private async Task<QuickFilters?> FiltersOfAsync(Guid deckId, CancellationToken ct)
+    {
+        var stored = await db.Decks.AsNoTracking()
+            .Where(d => d.Id == deckId)
+            .Select(d => new { d.FilterMaxRuntime, d.FilterDecade, d.FilterLanguage, d.FilterGenre })
+            .SingleAsync(ct);
+        return QuickFilters.FromStored(stored.FilterMaxRuntime, stored.FilterDecade, stored.FilterLanguage, stored.FilterGenre);
+    }
+
+    /// <summary>What every batch is limited to: a mood deck's mood, a Just swipe deck's quick filters, else nothing.</summary>
+    private static DeckFilter LimitsOf(MoodQuery? mood, QuickFilters? filters) =>
+        mood is not null ? DeckFilter.FromMood(mood) : DeckFilter.FromQuickFilters(filters);
 
     /// <summary>A deck's mood genres as one strong signal, so batches and the top 3 lean towards them.</summary>
     private static List<SignalRow> MoodSignals(MoodQuery? mood) =>

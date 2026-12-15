@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Ithaca.Domain.Films;
 using Ithaca.Domain.Moods;
 
 namespace Ithaca.Application.Moods;
@@ -10,7 +11,7 @@ namespace Ithaca.Application.Moods;
 public sealed record MoodInput(
     [MaxLength(MoodQuery.MaxMoods)] IReadOnlyList<Mood> Moods,
     RuntimeLimit MaxRuntime,
-    [StringLength(MoodQuery.LanguageLength, MinimumLength = MoodQuery.LanguageLength)] string? Language,
+    [StringLength(LanguageCode.Length, MinimumLength = LanguageCode.Length)] string? Language,
     [MaxLength(MoodQuery.TextMaxLength)] string? Text);
 
 /// <summary>The filters we derived from a <c>MoodQuery</c>: mood-parse.v2's validated output after our own checks.</summary>

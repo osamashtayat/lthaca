@@ -1,5 +1,6 @@
 using Ithaca.Domain.Common;
 using Ithaca.Domain.Errors;
+using Ithaca.Domain.Moods;
 
 namespace Ithaca.Domain.Decks;
 
@@ -54,7 +55,19 @@ public sealed class Deck
 
     public DateTimeOffset CreatedAt { get; private set; }
 
-    public static Deck Create(Guid userId, DeckSource source, Guid? moodQueryId, DateTimeOffset now)
+    /// <summary>The <see cref="QuickFilters"/> of a Just swipe deck (BE-34): its runtime limit, or null when it has none.</summary>
+    public RuntimeLimit? FilterMaxRuntime { get; private set; }
+
+    /// <summary>See <see cref="QuickFilters.Decade"/>.</summary>
+    public int? FilterDecade { get; private set; }
+
+    /// <summary>See <see cref="QuickFilters.Language"/>.</summary>
+    public string? FilterLanguage { get; private set; }
+
+    /// <summary>See <see cref="QuickFilters.Genre"/>.</summary>
+    public string? FilterGenre { get; private set; }
+
+    public static Deck Create(Guid userId, DeckSource source, Guid? moodQueryId, DateTimeOffset now, QuickFilters? filters = null)
     {
         if (userId == Guid.Empty)
         {
@@ -66,7 +79,18 @@ public sealed class Deck
             throw new DomainException(ErrorCodes.Validation, "A deck by mood needs its mood query, and only it has one.", "mood");
         }
 
-        return new Deck(userId, null, source, moodQueryId, now);
+        if (filters is not null && source != DeckSource.JustSwipe)
+        {
+            throw new DomainException(ErrorCodes.Validation, "Quick filters only go with a Just swipe deck.", "filters");
+        }
+
+        return new Deck(userId, null, source, moodQueryId, now)
+        {
+            FilterMaxRuntime = filters?.MaxRuntime,
+            FilterDecade = filters?.Decade,
+            FilterLanguage = filters?.Language,
+            FilterGenre = filters?.Genre,
+        };
     }
 
     /// <summary>An anonymous user's solo deck moves to the account they signed in to (ADR-0039).</summary>

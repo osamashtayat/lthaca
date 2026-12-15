@@ -315,7 +315,17 @@ type MoodInput  = {
   language: string | null;       // ISO 639-1, null = any
   text: string | null;           // "Describe it your way", ≤ 280 chars — user text goes to the LLM, nothing else (docs/ai.md)
 }
-type CreateDeckRequest = { source: DeckSource; mood: MoodInput | null }   // mood required iff source = "mood" (400 errors.mood)
+type CreateDeckRequest = {
+  source: DeckSource; mood: MoodInput | null;   // mood required iff source = "mood" (400 errors.mood)
+  filters?: QuickFiltersInput | null;           // + BE-34: only with "justSwipe" (400 errors.filters)
+}
+type QuickFiltersInput = {        // + BE-34, glossary: Quick filters; null / "any" = no limit
+  maxRuntime: RuntimeLimit;
+  decade: number | null;          // the decade's first year, e.g. 1990 = the 1990s (1900 to the current decade)
+  language: string | null;        // ISO 639-1, the film's original language
+  genre: string | null;           // one of GET /api/films/genres
+}
+type QuickFiltersDto = QuickFiltersInput   // as stored: language lowercase
 type MoodQueryDto = MoodInput & {
   id: string; filters: MoodFiltersDto;
   textIgnored: boolean;   // true: the text wasn't used, so only the chips were (ADR-0022)
@@ -329,6 +339,7 @@ type MoodFiltersDto = {           // the validated output of mood-parse (MoodPar
 type DeckDto = {
   id: string; source: DeckSource; createdAt: string;
   mood: MoodQueryDto | null;
+  filters: QuickFiltersDto | null;   // + BE-34: a Just swipe deck's quick filters; null when none
   items: DeckItemDto[];           // every item so far, in position order; unswiped ones have swipe = null
   swipeCount: number; yesCount: number;   // "14 swipes · 5 yeses"
 }
@@ -369,6 +380,16 @@ Rules (server-side; the UI never decides them):
   - Swipe retries: the same `swipeId` on the same card → 204, nothing changes; a `swipeId` already used for another card,
     or a new one for a swiped card → 409 `deck.already_swiped`.
   - Top 3: right swipes ordered by genre fit with the deck's swipes and the library, then TMDB popularity, then deck order.
+- As built (BE-34, quick filters on `justSwipe`):
+  - `filters` with any other source → 400 `errors.filters`, nothing created. Also 400 `errors.filters`: a `decade` that
+    isn't the first year of a decade from 1900 to now, a `language` that isn't two letters, a `genre` that isn't in
+    `GET /api/films/genres`.
+  - Filters that limit nothing (`maxRuntime: "any"` and the rest null or blank) are no filters: `DeckDto.filters` is null.
+  - Saved on the deck; every batch deals only films that pass all of them (a film missing the needed value doesn't pass),
+    the sampler and adaptation otherwise unchanged. Runtime as in mood decks (`under90` → < 90 min, `upTo2h` → ≤ 120);
+    `decade` 1990 → released 1990–1999; `language` the film's original language; `genre` one of the film's genres.
+  - Nothing passes → the deck is created with `items: []` and `POST …/items` returns `[]`.
+  - A deck's filters never change; new filters start a new deck.
 - As built (BE-09, `mood`; the full flow is in docs/ai.md → Mood flow):
   - `source: "mood"` without `mood` → 400 `errors.mood`. Chips are de-duplicated; `language` is stored lowercase.
   - Chips map to genres by a server-side table; `maxRuntime` (`under90` → < 90 min, `upTo2h` → ≤ 120) and `language`

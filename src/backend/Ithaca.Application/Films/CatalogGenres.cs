@@ -17,4 +17,11 @@ public static class CatalogGenres
             .OrderBy(g => g)
             .ToListAsync(ct);
     }
+
+    /// <summary>True when <paramref name="genre"/> is one of <see cref="ListAsync"/>'s genres.</summary>
+    public static Task<bool> ExistsAsync(IAppDbContext db, string genre, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.Films.AnyAsync(f => f.IsAvailable && f.Genres.Contains(genre), ct);
+    }
 }

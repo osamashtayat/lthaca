@@ -1,11 +1,13 @@
+using Ithaca.Domain.Decks;
 using Ithaca.Domain.Moods;
 
 namespace Ithaca.Application.Decks;
 
 /// <summary>
 /// The hard limits on which films a deck may deal: a mood's filters (any included genre, no excluded genre, runtime, years,
-/// language) and hard nos. A solo deck by mood uses its <see cref="MoodQuery"/> (<see cref="FromMood"/>); a room combines its
-/// members' moods and hard nos (<see cref="ForRoom"/>). Applied by <see cref="DeckDealer"/>.
+/// language) and hard nos. A solo deck by mood uses its <see cref="MoodQuery"/> (<see cref="FromMood"/>), a Just swipe deck
+/// its quick filters (<see cref="FromQuickFilters"/>); a room combines its members' moods and hard nos
+/// (<see cref="ForRoom"/>). Applied by <see cref="DeckDealer"/>.
 /// </summary>
 public sealed record DeckFilter(
     IReadOnlyList<string> IncludeGenres,
@@ -35,6 +37,19 @@ public sealed record DeckFilter(
                 MinReleaseYear = mood.MinReleaseYear,
                 MaxReleaseYear = mood.MaxReleaseYear,
                 Language = mood.Language,
+            };
+
+    /// <summary>A Just swipe deck's <see cref="QuickFilters"/> (BE-34): one genre, runtime, a decade and a language.</summary>
+    public static DeckFilter FromQuickFilters(QuickFilters? filters) =>
+        filters is null
+            ? None
+            : None with
+            {
+                IncludeGenres = filters.Genre is { } genre ? [genre] : [],
+                MaxRuntimeMinutes = filters.MaxRuntime.MaxMinutes(),
+                MinReleaseYear = filters.MinReleaseYear,
+                MaxReleaseYear = filters.MaxReleaseYear,
+                Language = filters.Language,
             };
 
     /// <summary>
