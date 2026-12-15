@@ -1092,3 +1092,14 @@ Rules (server-side; the UI never decides them):
     `darker` steer the search; `different` asks the AI for a change of direction. Narrowing can leave an inverted year
     range, which is dropped (as in §5).
   - A turn has fewer than 3 picks only when fewer candidates are left; `[]` when none are.
+
+## 16. Search engines (BE-31, ADR-0040)
+
+| Method & path | Access | Body | Success | Errors |
+|---|---|---|---|---|
+| `GET /api/seo/sitemap.xml` | anon | — | 200 `application/xml` (sitemaps.org `urlset`), `Cache-Control: public, max-age=3600` | — |
+
+- Lists the public static pages (`/`, `/browse`, `/rooms`, `/terms`, `/privacy`, no `lastmod`) and `/films/{tmdbId}` for
+  every available film (`is_available`, A14), ordered by TMDB id, `lastmod` = the date of the film's last sync (UTC).
+  URLs use `Seo:SiteUrl` (an absolute https origin, checked at startup). Private screens are never listed.
+- Not for the SPA: the Worker serves it at `https://ithacamovies.com/sitemap.xml` (OPS-23), and `robots.txt` names it.
