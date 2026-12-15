@@ -762,6 +762,17 @@ lint, test, build.
   room shows the full message; against the real API once BE-32 is Done. **Tests:** the auto-rejoin path, a single try
   (no loop), the first-visit join form unchanged.
 
+### FE-35 — Your own vote counts once in the live progress · `In progress`
+- **Objective:** "LIVE · N SWIPING" and your own "N OF M" never count your vote twice.
+- **Deps:** none (bug fix; no contract change). **Modules:** `src/features/rooms/api/` (`useCastVote`, `roomCache`).
+- **Problem:** the server publishes `voteCast` (with the voter's `votedCount`) before it answers `POST …/votes`, and
+  `useCastVote` then added +1 locally, so the voter showed one card ahead; the monotonic `Math.max` guard kept it there.
+- **Scope:** in: after a vote succeeds, raise your own `votedCount` to at least the number of cards in the cached deck
+  with a recorded vote that is no longer in flight (never increment). Out: a retried vote with another direction
+  (bug-hunt #10), the hub reconnect (FE-34).
+- **Acceptance:** event before or after the response, two fast swipes with one in flight, and a failed vote all leave
+  your count exact. **Tests:** those cases on `roomCache` and `useCastVote`.
+
 ## Library
 
 ### BE-05 — My Cinema: UserFilm and catalog retention (ADR-0019) · `Done` (PR #18)
