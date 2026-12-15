@@ -32,3 +32,6 @@ public sealed record CastVoteRequest(
     Guid DeckItemId,
     SwipeDirection Direction,
     SeenVerdict? SeenVerdict);
+
+/// <summary><c>PUT /api/rooms/{code}/result/watching</c>: one of the result's films (ADR-0044).</summary>
+public sealed record WatchingRequest([Range(1, int.MaxValue)] int TmdbId);

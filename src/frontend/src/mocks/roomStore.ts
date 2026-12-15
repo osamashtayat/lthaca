@@ -367,6 +367,8 @@ export function blendMockRoom(code: string) {
     rejectCount: 0,
     canRefresh: false,
     meRejected: false,
+    watchingTmdbId: null,
+    nextRoomCode: null,
   }
   room.status = 'result'
   persist()
@@ -390,6 +392,8 @@ export function matchMockRoom(code: string, tmdbId: number) {
     rejectCount: 0,
     canRefresh: false,
     meRejected: false,
+    watchingTmdbId: null,
+    nextRoomCode: null,
   }
   room.status = 'result'
   persist()
@@ -431,6 +435,8 @@ export function finishMockRoom(code: string): RoomResultDto | undefined {
       rejectCount: 0,
       canRefresh: false,
       meRejected: false,
+      watchingTmdbId: null,
+      nextRoomCode: null,
     }
     room.status = 'result'
     persist()

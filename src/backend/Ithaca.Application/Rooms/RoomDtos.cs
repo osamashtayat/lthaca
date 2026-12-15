@@ -97,6 +97,8 @@ public sealed record RoomPickDto(
 /// closed; <c>RoomResultRules.CanRefresh</c>). The server's answer; the client shows the button to the host only. Other kinds: false.
 /// </param>
 /// <param name="MeRejected">Blend: the caller said "None of these" this round. Other kinds: false.</param>
+/// <param name="WatchingTmdbId">The film the host said the group is watching, one of <see cref="Picks"/> (ADR-0044); null until then.</param>
+/// <param name="NextRoomCode">The room that runs this one back, once the host made it (ADR-0044); null until then.</param>
 public sealed record RoomResultDto(
     RoomResultKind Kind,
     IReadOnlyList<RoomPickDto> Picks,
@@ -106,4 +108,9 @@ public sealed record RoomResultDto(
     int Round,
     int RejectCount,
     bool CanRefresh,
-    bool MeRejected);
+    bool MeRejected,
+    int? WatchingTmdbId,
+    string? NextRoomCode);
+
+/// <summary><c>POST /api/rooms/{code}/rematch</c>: the room that runs this one back (ADR-0044); everyone joins it by code.</summary>
+public sealed record RoomRematchDto(string Code);

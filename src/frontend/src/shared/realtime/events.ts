@@ -21,6 +21,8 @@ export type RoomEventPayloads = {
   deckExtended: { roomId: string; fromPosition: number; deckSize: number }
   roomMatched: { roomId: string; tmdbId: number | null }
   resultRejected: { roomId: string; rejectCount: number; memberCount: number }
+  roomWatching: { roomId: string; tmdbId: number }
+  roomRematched: { roomId: string; code: string }
   roomClosed: { roomId: string }
 }
 

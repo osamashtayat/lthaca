@@ -10,6 +10,8 @@
     "deckExtended": "A new batch of deck items was added (group Just swipe). Payload: { roomId, fromPosition, deckSize }",
     "roomMatched": "The room reached a match, best compromise or taste blend (a taste room straight from start, or the host's refresh, ADR-0036). Payload: { roomId, tmdbId } (tmdbId: the match or the result's #1; null when there is no pick)",
     "resultRejected": "A member said \"None of these\" to a taste room's blend result, or took it back (ADR-0036). Payload: { roomId, rejectCount, memberCount } (present members who said it this round, of present members; never who)",
+    "roomWatching": "The host said which of the result's films the group is watching, or changed it (ADR-0044). Payload: { roomId, tmdbId }",
+    "roomRematched": "The host ran the room back: a new room with the same name and mode that everyone can join by its code (ADR-0044). Payload: { roomId, code }",
     "roomClosed": "The host closed the room. Payload: { roomId }"
   }
 }

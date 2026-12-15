@@ -184,6 +184,64 @@ public sealed class RoomResultService(
         return await ResultAsync(roomId, memberId, explain: false, ct) is { } result ? result : RoomErrors.NoResult;
     }
 
+    /// <summary>
+    /// "We're watching this" (ADR-0044): the host names one of the result's films (any kind of result) as the one the group
+    /// is watching; changing it is allowed. Idempotent: the same film again changes and publishes nothing; a change
+    /// publishes <c>roomWatching</c> after the commit. 409 <c>room.closed</c> once closed, <c>room.no_result</c> before the
+    /// room is decided; 400 <c>validation</c> (<c>tmdbId</c>) for a film that isn't one of the result's. Nobody's library
+    /// changes: each member saves it to their own watchlist (owner, 2026-12-15).
+    /// </summary>
+    public async Task<Result<RoomResultDto>> WatchAsync(string code, WatchingRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var host = await access.HostAsync(code, ct);
+        if (!host.IsSuccess)
+        {
+            return host.Error;
+        }
+
+        var (roomId, memberId, _) = host.Value;
+        var room = await db.Rooms.SingleAsync(r => r.Id == roomId, ct);
+        if (room.Status == RoomStatus.Closed)
+        {
+            return RoomErrors.Closed;
+        }
+
+        if (room.Status != RoomStatus.Result)
+        {
+            return RoomErrors.NoResult;
+        }
+
+        var picks = room.ResultPicks;
+        var deckFilms = await db.DeckItems.AsNoTracking().Where(i => picks.Contains(i.Id)).Select(i => i.FilmId).ToListAsync(ct);
+        var candidates = deckFilms.Concat(room.ResultRecommendations).ToList();
+        var filmId = await db.Films.AsNoTracking()
+            .Where(f => f.TmdbId == request.TmdbId && candidates.Contains(f.Id))
+            .Select(f => (Guid?)f.Id)
+            .SingleOrDefaultAsync(ct);
+        if (filmId is not { } watched)
+        {
+            return Error.Validation("tmdbId", "Pick one of this room's films.");
+        }
+
+        if (room.Watch(watched))
+        {
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (Exception e) when (WriteConflicts.IsWriteConflict(e))
+            {
+                // An extend, a refresh or a close changed the room at the same moment: what it left decides the answer.
+                return await StatusAsync(roomId, ct) == RoomStatus.Closed ? RoomErrors.Closed : RoomErrors.NoResult;
+            }
+
+            await events.PublishAsync(roomId, RoomEvents.RoomWatching, new RoomWatchingEvent(roomId, request.TmdbId), ct);
+        }
+
+        return await ResultAsync(roomId, memberId, explain: false, ct) is { } result ? result : RoomErrors.NoResult;
+    }
+
     /// <summary>The caller's present membership of a room whose result is a blend, with its current round.</summary>
     private async Task<Result<(Guid RoomId, Guid MemberId, int Round)>> BlendTargetAsync(string code, CancellationToken ct)
     {
@@ -201,6 +259,17 @@ public sealed class RoomResultService(
     /// <summary>The contract's check order (§6): closed first, then "not a blend".</summary>
     private static Error? CheckBlend(RoomStatus status, RoomResultKind? kind) =>
         status == RoomStatus.Closed ? RoomErrors.Closed : kind == RoomResultKind.Blend ? null : RoomErrors.NoResult;
+
+    /// <summary>The film the group is watching and the room that runs this one back (ADR-0044), each null until set.</summary>
+    private async Task<(int? WatchingTmdbId, string? NextRoomCode)> NextStepsAsync(Guid roomId, CancellationToken ct)
+    {
+        var watching = await db.Rooms.AsNoTracking()
+            .Where(r => r.Id == roomId && r.WatchingFilmId != null)
+            .Join(db.Films, r => r.WatchingFilmId, f => (Guid?)f.Id, (r, f) => (int?)f.TmdbId)
+            .SingleOrDefaultAsync(ct);
+        var next = await db.Rooms.AsNoTracking().Where(r => r.PreviousRoomId == roomId).Select(r => r.Code).SingleOrDefaultAsync(ct);
+        return (watching, next);
+    }
 
     private Task<RoomStatus> StatusAsync(Guid roomId, CancellationToken ct) =>
         db.Rooms.AsNoTracking().Where(r => r.Id == roomId).Select(r => r.Status).SingleAsync(ct);
@@ -237,10 +306,11 @@ public sealed class RoomResultService(
         }
 
         var (rejects, present) = await rejections.CountAsync(roomId, blend.ResultRound, ct);
+        var (watching, next) = await NextStepsAsync(roomId, ct);
         return new RoomResultDto(
             RoomResultKind.Blend, picks, memberCount, decidedAt, CanExtend: false, blend.ResultRound, rejects,
             RoomResultRules.CanRefresh(blend.Status, RoomResultKind.Blend, rejects, present),
-            await rejections.HasRejectedAsync(roomId, memberId, blend.ResultRound, ct));
+            await rejections.HasRejectedAsync(roomId, memberId, blend.ResultRound, ct), watching, next);
     }
 
     /// <summary>
@@ -306,8 +376,9 @@ public sealed class RoomResultService(
         }
 
         var canExtend = RoomResultRules.CanExtend(room.Status, kind, await reader.DeckItemsOf(roomId).CountAsync(ct));
+        var (watching, next) = await NextStepsAsync(roomId, ct);
         return new RoomResultDto(
             kind, dtos.Select((p, i) => p with { Reason = reasons[i] }).ToList(), members.Length, decidedAt, canExtend,
-            Round: 1, RejectCount: 0, CanRefresh: false, MeRejected: false); // refresh is blend-only (ADR-0036)
+            Round: 1, RejectCount: 0, CanRefresh: false, MeRejected: false, watching, next); // refresh is blend-only (ADR-0036)
     }
 }

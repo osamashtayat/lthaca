@@ -19,6 +19,8 @@ public static class RoomEvents
     public const string DeckExtended = "deckExtended";
     public const string RoomMatched = "roomMatched";
     public const string ResultRejected = "resultRejected";
+    public const string RoomWatching = "roomWatching";
+    public const string RoomRematched = "roomRematched";
     public const string RoomClosed = "roomClosed";
 
     /// <summary>The SignalR group holding every connection of one room.</summary>
@@ -57,3 +59,9 @@ public sealed record RoomMatchedEvent(Guid RoomId, int? TmdbId);
 /// who. Published after a rejection is added or taken back (BE-28).
 /// </summary>
 public sealed record ResultRejectedEvent(Guid RoomId, int RejectCount, int MemberCount);
+
+/// <summary><c>roomWatching</c> (ADR-0044): the film the host said the group is watching, one of the result's films.</summary>
+public sealed record RoomWatchingEvent(Guid RoomId, int TmdbId);
+
+/// <summary><c>roomRematched</c> (ADR-0044): the code of the room that runs this one back; members join it by code.</summary>
+public sealed record RoomRematchedEvent(Guid RoomId, string Code);

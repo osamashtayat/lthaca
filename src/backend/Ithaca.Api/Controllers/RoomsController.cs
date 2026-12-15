@@ -171,6 +171,26 @@ public sealed class RoomsController(RoomService rooms, RoomDeckService swiping, 
     public async Task<ActionResult<RoomResultDto>> Refresh(string code, CancellationToken ct) =>
         this.ToActionResult(await results.RefreshAsync(code, ct));
 
+    [HttpPut("{code}/result/watching")]
+    [ProducesResponseType<RoomResultDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RoomResultDto>> Watch(string code, WatchingRequest request, CancellationToken ct) =>
+        this.ToActionResult(await results.WatchAsync(code, request, ct));
+
+    [HttpPost("{code}/rematch")]
+    [ProducesResponseType<RoomRematchDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)] // taste.not_ready (§12)
+    public async Task<ActionResult<RoomRematchDto>> Rematch(string code, CancellationToken ct) =>
+        this.ToActionResult(await rooms.RematchAsync(code, ct));
+
     [HttpPost("{code}/leave")]
     [IssueXsrfToken]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

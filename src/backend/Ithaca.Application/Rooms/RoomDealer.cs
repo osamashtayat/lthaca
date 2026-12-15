@@ -20,13 +20,16 @@ public sealed class RoomDealer(IAppDbContext db, TasteProfileReader tastes, Tast
     /// <summary>
     /// A round for the room from its present members' moods (mood rooms) and hard nos; topped up by the sampler, hard nos
     /// still excluded, when the moods leave too few films. The combined mood genres also lean the picks (one strong signal).
-    /// Taste rooms don't swipe (<see cref="BlendAsync"/>).
+    /// A room that runs another back never deals the films that room was shown (ADR-0044). Taste rooms don't swipe
+    /// (<see cref="BlendAsync"/>).
     /// </summary>
     public async Task<List<DeckItem>> DealAsync(Guid deckId, Guid roomId, RoomMode mode, int dealt, int count, DateTimeOffset now, CancellationToken ct)
     {
         var (filters, filter) = await FiltersAsync(roomId, mode, ct);
         IReadOnlyList<DeckSignal> signals = filter.IncludeGenres.Count > 0 ? [new DeckSignal(filter.IncludeGenres, null, null, DeckSignals.MoodWeight)] : [];
-        return await dealer.DealAsync(deckId, dealt, count, filters, excludedFilms: null, signals, embeddingModel: null, taste: null, now, ct);
+        var previous = await PreviousRoomFilmsAsync(roomId, ct);
+        var excluded = previous.Count > 0 ? db.Films.Where(f => previous.Contains(f.Id)).Select(f => f.Id) : null;
+        return await dealer.DealAsync(deckId, dealt, count, filters, excluded, signals, embeddingModel: null, taste: null, now, ct);
     }
 
     /// <summary>
@@ -35,7 +38,8 @@ public sealed class RoomDealer(IAppDbContext db, TasteProfileReader tastes, Tast
     /// and recommended like solo By taste (<see cref="TasteFinder"/>), the best <see cref="RoomResultRules.MaxBlendPicks"/>.
     /// Never a film a present user has seen, liked, rated or dismissed, nor a film a present guest picked, nor one any
     /// present member's hard nos rule out. <c>because</c> names pooled films, never whose they are. Empty when nobody's
-    /// taste counts. A refresh (ADR-0036) passes the films the room has been shown as <paramref name="excludedFilms"/>.
+    /// taste counts. A refresh (ADR-0036) passes the films the room has been shown as <paramref name="excludedFilms"/>; a
+    /// room that runs another back also leaves out the films that room was shown (ADR-0044).
     /// </summary>
     public async Task<IReadOnlyList<BlendPick>> BlendAsync(Guid roomId, IReadOnlyCollection<Guid>? excludedFilms, CancellationToken ct)
     {
@@ -71,9 +75,9 @@ public sealed class RoomDealer(IAppDbContext db, TasteProfileReader tastes, Tast
             films = films.Where(f => !pickedByGuests.Contains(f.Id));
         }
 
-        if (excludedFilms is { Count: > 0 })
+        var shown = (excludedFilms ?? []).Concat(await PreviousRoomFilmsAsync(roomId, ct)).Distinct().ToList();
+        if (shown.Count > 0)
         {
-            var shown = excludedFilms.ToList();
             films = films.Where(f => !shown.Contains(f.Id));
         }
 
@@ -122,6 +126,28 @@ public sealed class RoomDealer(IAppDbContext db, TasteProfileReader tastes, Tast
             : [];
         var filter = DeckFilter.ForRoom(memberMoods, hardNos);
         return (filter.IsOnlyHardNos ? [filter] : [filter, filter.OnlyHardNos()], filter);
+    }
+
+    /// <summary>
+    /// Every film the room this one runs back was shown (ADR-0044): its deck and its result's films outside the deck
+    /// (a close call's recommendations, every round of a taste blend). Empty for a room that runs nothing back.
+    /// </summary>
+    private async Task<IReadOnlyList<Guid>> PreviousRoomFilmsAsync(Guid roomId, CancellationToken ct)
+    {
+        var previous = await db.Rooms.AsNoTracking()
+            .Where(r => r.Id == roomId && r.PreviousRoomId != null)
+            .Join(db.Rooms, r => r.PreviousRoomId, p => (Guid?)p.Id, (r, p) => new { p.Id, p.ResultRecommendations, p.ResultShownFilms })
+            .SingleOrDefaultAsync(ct);
+        if (previous is null)
+        {
+            return [];
+        }
+
+        var deck = await db.DeckItems.AsNoTracking()
+            .Where(i => db.Decks.Any(d => d.Id == i.DeckId && d.RoomId == previous.Id))
+            .Select(i => i.FilmId)
+            .ToListAsync(ct);
+        return [.. deck.Concat(previous.ResultRecommendations).Concat(previous.ResultShownFilms).Distinct()];
     }
 
     private IQueryable<Guid> PresentUserIds(Guid roomId) =>

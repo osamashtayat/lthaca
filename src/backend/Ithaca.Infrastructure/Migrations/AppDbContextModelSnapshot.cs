@@ -772,6 +772,10 @@ namespace Ithaca.Infrastructure.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("name");
 
+                    b.Property<Guid?>("PreviousRoomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("previous_room_id");
+
                     b.PrimitiveCollection<int[]>("ResultBecause")
                         .IsRequired()
                         .HasColumnType("integer[]")
@@ -832,6 +836,10 @@ namespace Ithaca.Infrastructure.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
 
+                    b.Property<Guid?>("WatchingFilmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("watching_film_id");
+
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -844,6 +852,10 @@ namespace Ithaca.Infrastructure.Migrations
                     b.HasIndex("Code")
                         .IsUnique()
                         .HasDatabaseName("ux_rooms_code");
+
+                    b.HasIndex("PreviousRoomId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_rooms_previous_room_id");
 
                     b.ToTable("rooms", (string)null);
                 });
@@ -1380,6 +1392,15 @@ namespace Ithaca.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_mood_turns_mood_queries_mood_query_id");
+                });
+
+            modelBuilder.Entity("Ithaca.Domain.Rooms.Room", b =>
+                {
+                    b.HasOne("Ithaca.Domain.Rooms.Room", null)
+                        .WithMany()
+                        .HasForeignKey("PreviousRoomId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_rooms_rooms_previous_room_id");
                 });
 
             modelBuilder.Entity("Ithaca.Domain.Rooms.RoomMember", b =>

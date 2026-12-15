@@ -405,6 +405,8 @@ match or best compromise. A taste room doesn't swipe: its start decides at once 
 | `PUT /api/rooms/{code}/result/rejection` | member | — | 204 ("None of these", idempotent; ADR-0036) | 401, 403, 404, 409 `room.closed` / `room.no_result` |
 | `DELETE /api/rooms/{code}/result/rejection` | member | — | 204 (taken back, idempotent) | 401, 403, 404, 409 `room.closed` / `room.no_result` |
 | `POST /api/rooms/{code}/result/refresh` | host | — | 200 `RoomResultDto` (the new round) | 401, 403 `room.not_host`, 404, 409 `room.closed` / `room.no_result` / `room.refresh_not_allowed` / `room.no_more_films` |
+| `PUT /api/rooms/{code}/result/watching` | host | `WatchingRequest` | 200 `RoomResultDto` ("We're watching this", ADR-0044) | 400, 401, 403 `room.not_host`, 404, 409 `room.closed` / `room.no_result` |
+| `POST /api/rooms/{code}/rematch` | host (account) | — | 200 `RoomRematchDto` ("Run it back", ADR-0044) | 401, 403 `room.not_host` / `auth.forbidden`, 404, 409 `room.closed` / `room.no_result`, 422 `taste.not_ready` |
 | `POST /api/rooms/{code}/leave` | member | — | 204 | 401, 403, 404 |
 | `POST /api/rooms/{code}/close` | host | — | 204 | 401, 403 `room.not_host`, 404 |
 
@@ -437,7 +439,12 @@ type RoomResultDto = {
   rejectCount: number;              // present members who said "None of these" this round (never who)
   canRefresh: boolean;              // the host may ask for other films now (rejectCount * 2 >= present members, not closed)
   meRejected: boolean;              // the caller said "None of these" this round
+  // Next steps (ADR-0044), every kind:
+  watchingTmdbId: number | null;    // the film the host said the group is watching, one of `picks`; null until then
+  nextRoomCode: string | null;      // the room that runs this one back, once the host made it; null until then
 }
+type WatchingRequest = { tmdbId: number }   // one of the result's picks
+type RoomRematchDto  = { code: string }     // the next room; everyone (the host included) joins it by code
 type RoomPickDto = {
   rank: number; film: FilmSummaryDto;
   yesCount: number; noCount: number;
@@ -603,6 +610,26 @@ the room, removed when the member leaves and when a refresh starts the next roun
 shown films excluded; it carries the room's concurrency token, so a refresh racing another refresh or a close answers
 409 with what the winner left (`room.refresh_not_allowed` or `room.closed`). Known gap (ADR-0036): a rejection sent as
 the host refreshes counts towards the new round.
+
+**Next steps on a result (ADR-0044, BE-33):** what the group does once the room is decided, any result kind.
+- **Watching** (`PUT …/result/watching`, host): names one of the result's films as the one the group is watching; the host
+  may change it. Check order after the host check: 409 `room.closed`, `room.no_result` (not decided), then 400
+  `validation` with `errors.tmdbId` when the film isn't one of the result's picks. The same film again changes and
+  publishes nothing; a change publishes `roomWatching { roomId, tmdbId }` after its commit. Answers the result with
+  `watchingTmdbId`. An extend or a refresh (a new result) clears it. Nobody's library changes: each member saves the film
+  with the §7 `/watchlist` pair (owner, 2026-12-15).
+- **Run it back** (`POST …/rematch`, host): the host needs an account, as creating a room does (`auth.forbidden` for a
+  guest or anonymous host); a taste room's host needs enough history (422 `taste.not_ready`, as create). Then 409
+  `room.closed`, `room.no_result`. Makes a new `lobby` room with the same name and mode (`startsAt: null`), the host its
+  first member, and publishes `roomRematched { roomId, code }` to the old room after the commit. Everyone else joins the
+  new room with `POST …/join` (a guest's cookie names the old room, so they join as a new guest with a name; the app
+  sends their old one). Idempotent: once a room was run back, every call (any host, or a double tap that lost the race)
+  answers the same `code` and publishes nothing; at most one room runs a given room back. The old room keeps its result,
+  with `nextRoomCode`. The new room's deck, its extend round and a taste room's blend never deal a film the old room was
+  shown (its deck, its close call's recommendations, every blend round).
+- **As built (BE-33):** `rooms.watching_film_id` (no FK, like the result's films) and `rooms.previous_room_id` (FK
+  `ON DELETE SET NULL`, unique `ux_rooms_previous_room_id`, which makes the double tap safe). Where to watch on the result
+  is P-01's, not here.
 
 **As built (BE-13):** AI reasons on picks (owner's decisions of 2026-11-16; docs/ai.md → AI picks).
 - **Solo top 3:** our own order of the right swipes as before; the best 20 that have Wikidata facts go to

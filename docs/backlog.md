@@ -1442,7 +1442,7 @@ email: Resend; errors: Sentry, EU) ready for anyone who asks. The TMDB sentence 
 | P-01 | **Where to watch**: "Watch on Mubi / Rent on Apple TV / Open in Letterboxd" (details, top 3, match), "On my services", "New on Netflix, Mubi & Prime". Source: TMDB watch providers (data by JustWatch, which requires JustWatch attribution); Letterboxd link by TMDB id. | Out of scope for now; new attribution and terms to check (ADR-0017). |
 | P-02 | Google / Apple sign-in ("Continue with Google" on the Welcome board) | ADR-0012 says "later". |
 | P-03 | Personal "WHY" note on film details | Needs BE-03, BE-14 and a new prompt. |
-| P-04 | Room extras: Nudge / invited seats, "Restart with the same friends", tiebreak, "Swipe 6 more", "Run it back", shared watchlist ("FROM SAMI") | Invites and nudges border on notifications (ADR-0014). |
+| P-04 | Room extras: Nudge / invited seats, tiebreak, "Swipe 6 more", shared watchlist ("FROM SAMI"). ("Restart with the same friends" / "Run it back": ADR-0044, BE-33, FE-36.) | Invites and nudges border on notifications (ADR-0014). |
 | P-05 | ~~Anonymous solo "Just swipe"~~ | Rejected by the owner (A3), then accepted in a wider form (2026-12-10): ADR-0039, BE-30a, BE-30, FE-30. |
 | P-06 | "Learning" chips on the solo deck (+ Mysteries, − Horror) | Needs a contract for deck signals. |
 | P-07 | **Public list pages** from our catalog for search: "Feel-good films for a group night", genre and mood lists, "films like X" from embeddings; indexable, each with a "Swipe these with friends" button. | Needs the owner's approval and content rules; ADR-0040 consequences. |

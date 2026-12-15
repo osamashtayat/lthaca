@@ -101,6 +101,15 @@ public sealed class Room
     /// </summary>
     public string?[]? ResultReasons { get; private set; }
 
+    /// <summary>
+    /// The film the host said the group is watching (ADR-0044), one of the result's films; null until then. Cleared when the
+    /// result changes (an extend or a refresh).
+    /// </summary>
+    public Guid? WatchingFilmId { get; private set; }
+
+    /// <summary>The room this one runs back (ADR-0044), or null. At most one room runs back a given room.</summary>
+    public Guid? PreviousRoomId { get; private set; }
+
     /// <summary>New members may join in the lobby and while swiping ("late arrivals can still hop in"), not once finished or closed.</summary>
     public bool AcceptsJoins => AcceptsJoinsIn(Status);
 
@@ -132,6 +141,42 @@ public sealed class Room
         }
 
         return new Room(code, trimmed, mode, startsAt, now);
+    }
+
+    /// <summary>
+    /// The host runs the room back (ADR-0044): a new lobby with this room's name and mode, linked to this room so its deal
+    /// can leave out the films this room was shown. Only a decided room that isn't closed; null otherwise.
+    /// </summary>
+    public Room? RunBack(string code, DateTimeOffset now)
+    {
+        if (Status != RoomStatus.Result)
+        {
+            return null;
+        }
+
+        var next = Create(code, Name, Mode, startsAt: null, now);
+        next.PreviousRoomId = Id;
+        return next;
+    }
+
+    /// <summary>
+    /// The host names the film the group is watching (ADR-0044); that it is one of the result's films is the caller's check.
+    /// False when it was already that film (nothing changed, nothing to announce). Only a decided room that isn't closed.
+    /// </summary>
+    public bool Watch(Guid filmId)
+    {
+        if (Status != RoomStatus.Result || filmId == Guid.Empty)
+        {
+            throw new DomainException(ErrorCodes.Validation, "Only a decided room's film can be the one the group is watching.");
+        }
+
+        if (WatchingFilmId == filmId)
+        {
+            return false;
+        }
+
+        WatchingFilmId = filmId;
+        return true;
     }
 
     /// <summary>The host starts swiping. False unless the room was in the lobby (nothing changed).</summary>
@@ -249,6 +294,7 @@ public sealed class Room
         ResultMatches = [.. picks.Select(p => p.Match)];
         ResultBecause = [.. picks.SelectMany(p => p.BecauseTmdbIds.Concat(Enumerable.Repeat(0, RoomResultRules.MaxBlendBecause - p.BecauseTmdbIds.Count)))];
         ResultMembers = [.. memberIds];
+        WatchingFilmId = null; // new films: the group hasn't picked one of them yet (ADR-0044)
     }
 
     /// <summary>
@@ -295,6 +341,7 @@ public sealed class Room
         ResultMembers = [];
         ResultVotes = [];
         ResultReasons = null;
+        WatchingFilmId = null;
         return true;
     }
 

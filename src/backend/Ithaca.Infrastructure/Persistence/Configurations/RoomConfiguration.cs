@@ -9,6 +9,9 @@ internal sealed class RoomConfiguration : IEntityTypeConfiguration<Room>
 {
     public const string CodeIndex = "ux_rooms_code";
 
+    /// <summary>At most one room runs back a given room (ADR-0044): a double tap on "Run it back" hits this.</summary>
+    public const string PreviousRoomIndex = "ux_rooms_previous_room_id";
+
     public void Configure(EntityTypeBuilder<Room> builder)
     {
         builder.ToTable("rooms");
@@ -29,6 +32,9 @@ internal sealed class RoomConfiguration : IEntityTypeConfiguration<Room>
         builder.PrimitiveCollection(r => r.ResultMembers).IsRequired();
         builder.PrimitiveCollection(r => r.ResultVotes).IsRequired();
         builder.PrimitiveCollection(r => r.ResultReasons); // null until the AI explained the picks (BE-13)
+        builder.Property(r => r.WatchingFilmId); // a film id like the result's (no FK, ADR-0044)
+        builder.HasIndex(r => r.PreviousRoomId).IsUnique().HasDatabaseName(PreviousRoomIndex);
+        builder.HasOne<Room>().WithMany().HasForeignKey(r => r.PreviousRoomId).OnDelete(DeleteBehavior.SetNull);
 
         // Postgres' xmin as an optimistic concurrency token (no column of ours): a start that races a close (or the last
         // member leaving) can't overwrite the other's status; the loser sees a write conflict and decides again (BE-11).

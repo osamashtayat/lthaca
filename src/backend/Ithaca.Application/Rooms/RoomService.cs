@@ -309,6 +309,85 @@ public sealed class RoomService(
         return Result.Success();
     }
 
+    /// <summary>
+    /// "Run it back with the same friends" (ADR-0044). Host only, and the host needs an account, as creating a room does
+    /// (<c>auth.forbidden</c>); a taste room's host needs enough history (<c>taste.not_ready</c>). Only a decided room:
+    /// 409 <c>room.closed</c> once closed, <c>room.no_result</c> before. Makes a new lobby with this room's name and mode,
+    /// the host its first member, linked to this room so its deal leaves out the films this room was shown, and publishes
+    /// <c>roomRematched</c> to this room after the commit; everyone else joins the new room by its code. Idempotent: once the
+    /// room was run back (also by an earlier host, or a double tap that lost the race) it answers that room's code and
+    /// publishes nothing. This room keeps its result.
+    /// </summary>
+    public async Task<Result<RoomRematchDto>> RematchAsync(string code, CancellationToken ct)
+    {
+        var host = await access.HostAsync(code, ct);
+        if (!host.IsSuccess)
+        {
+            return host.Error;
+        }
+
+        var (roomId, _, actor) = host.Value;
+        if (!actor.IsAccount)
+        {
+            return AuthErrors.Forbidden;
+        }
+
+        var room = await db.Rooms.AsNoTracking().SingleAsync(r => r.Id == roomId, ct);
+        if (room.Status == RoomStatus.Closed)
+        {
+            return RoomErrors.Closed;
+        }
+
+        if (room.Status != RoomStatus.Result)
+        {
+            return RoomErrors.NoResult;
+        }
+
+        if (await NextRoomCodeAsync(roomId, ct) is { } existing)
+        {
+            return new RoomRematchDto(existing);
+        }
+
+        if (room.Mode == RoomMode.Taste && !await tastes.IsReadyAsync(actor.Id, ct))
+        {
+            return TasteErrors.NotReady;
+        }
+
+        for (var attempt = 1; ; attempt++)
+        {
+            var now = time.GetUtcNow();
+            var next = room.RunBack(RoomCode.New(), now)!;
+            var member = RoomMember.ForUser(next.Id, actor.Id, seat: 1, now);
+            db.Rooms.Add(next);
+            db.RoomMembers.Add(member);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                await events.PublishAsync(roomId, RoomEvents.RoomRematched, new RoomRematchedEvent(roomId, next.Code), ct);
+                return new RoomRematchDto(next.Code);
+            }
+            catch (Exception e) when (WriteConflicts.IsWriteConflict(e))
+            {
+                db.RoomMembers.Remove(member);
+                db.Rooms.Remove(next);
+                if (await NextRoomCodeAsync(roomId, ct) is { } won)
+                {
+                    return new RoomRematchDto(won); // a concurrent "Run it back" made it first
+                }
+
+                if (attempt >= CreateAttempts)
+                {
+                    throw;
+                }
+
+                // Another room took this code a moment ago: draw another.
+            }
+        }
+    }
+
+    private Task<string?> NextRoomCodeAsync(Guid roomId, CancellationToken ct) =>
+        db.Rooms.AsNoTracking().Where(r => r.PreviousRoomId == roomId).Select(r => r.Code).SingleOrDefaultAsync(ct);
+
     /// <summary>The lowest seat no present member holds, or null when the room is full.</summary>
     private async Task<int?> FreeSeatAsync(Guid roomId, CancellationToken ct)
     {
