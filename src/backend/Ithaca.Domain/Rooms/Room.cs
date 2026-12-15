@@ -145,13 +145,13 @@ public sealed class Room
 
     /// <summary>
     /// The host runs the room back (ADR-0044): a new lobby with this room's name and mode, linked to this room so its deal
-    /// can leave out the films this room was shown. Only a decided room that isn't closed; null otherwise.
+    /// can leave out the films this room was shown. Only a decided room that isn't closed (the caller's check).
     /// </summary>
-    public Room? RunBack(string code, DateTimeOffset now)
+    public Room RunBack(string code, DateTimeOffset now)
     {
         if (Status != RoomStatus.Result)
         {
-            return null;
+            throw new DomainException(ErrorCodes.Validation, "Only a decided room can be run back.");
         }
 
         var next = Create(code, Name, Mode, startsAt: null, now);

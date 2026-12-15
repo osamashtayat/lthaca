@@ -267,8 +267,7 @@ public sealed class RoomResultService(
             .Where(r => r.Id == roomId && r.WatchingFilmId != null)
             .Join(db.Films, r => r.WatchingFilmId, f => (Guid?)f.Id, (r, f) => (int?)f.TmdbId)
             .SingleOrDefaultAsync(ct);
-        var next = await db.Rooms.AsNoTracking().Where(r => r.PreviousRoomId == roomId).Select(r => r.Code).SingleOrDefaultAsync(ct);
-        return (watching, next);
+        return (watching, await reader.NextRoomCodeAsync(roomId, ct));
     }
 
     private Task<RoomStatus> StatusAsync(Guid roomId, CancellationToken ct) =>

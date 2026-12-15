@@ -29,6 +29,10 @@ public sealed class RoomReader(IAppDbContext db, TasteProfileReader tastes)
     public IQueryable<DeckItem> DeckItemsOf(Guid roomId) =>
         db.DeckItems.AsNoTracking().Where(i => db.Decks.Any(d => d.Id == i.DeckId && d.RoomId == roomId));
 
+    /// <summary>The code of the room that runs this one back (ADR-0044), or null.</summary>
+    public Task<string?> NextRoomCodeAsync(Guid roomId, CancellationToken ct) =>
+        db.Rooms.AsNoTracking().Where(r => r.PreviousRoomId == roomId).Select(r => r.Code).SingleOrDefaultAsync(ct);
+
     /// <summary>The room's shared deck, or <see cref="Guid.Empty"/> before the host starts.</summary>
     public Task<Guid> DeckIdAsync(Guid roomId, CancellationToken ct) =>
         db.Decks.AsNoTracking().Where(d => d.RoomId == roomId).Select(d => d.Id).SingleOrDefaultAsync(ct);

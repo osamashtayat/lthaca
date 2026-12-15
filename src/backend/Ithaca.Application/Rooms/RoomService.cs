@@ -343,7 +343,7 @@ public sealed class RoomService(
             return RoomErrors.NoResult;
         }
 
-        if (await NextRoomCodeAsync(roomId, ct) is { } existing)
+        if (await reader.NextRoomCodeAsync(roomId, ct) is { } existing)
         {
             return new RoomRematchDto(existing);
         }
@@ -353,24 +353,25 @@ public sealed class RoomService(
             return TasteErrors.NotReady;
         }
 
+        string nextCode;
         for (var attempt = 1; ; attempt++)
         {
             var now = time.GetUtcNow();
-            var next = room.RunBack(RoomCode.New(), now)!;
+            var next = room.RunBack(RoomCode.New(), now);
             var member = RoomMember.ForUser(next.Id, actor.Id, seat: 1, now);
             db.Rooms.Add(next);
             db.RoomMembers.Add(member);
             try
             {
                 await db.SaveChangesAsync(ct);
-                await events.PublishAsync(roomId, RoomEvents.RoomRematched, new RoomRematchedEvent(roomId, next.Code), ct);
-                return new RoomRematchDto(next.Code);
+                nextCode = next.Code;
+                break;
             }
             catch (Exception e) when (WriteConflicts.IsWriteConflict(e))
             {
                 db.RoomMembers.Remove(member);
                 db.Rooms.Remove(next);
-                if (await NextRoomCodeAsync(roomId, ct) is { } won)
+                if (await reader.NextRoomCodeAsync(roomId, ct) is { } won)
                 {
                     return new RoomRematchDto(won); // a concurrent "Run it back" made it first
                 }
@@ -383,10 +384,10 @@ public sealed class RoomService(
                 // Another room took this code a moment ago: draw another.
             }
         }
-    }
 
-    private Task<string?> NextRoomCodeAsync(Guid roomId, CancellationToken ct) =>
-        db.Rooms.AsNoTracking().Where(r => r.PreviousRoomId == roomId).Select(r => r.Code).SingleOrDefaultAsync(ct);
+        await events.PublishAsync(roomId, RoomEvents.RoomRematched, new RoomRematchedEvent(roomId, nextCode), ct);
+        return new RoomRematchDto(nextCode);
+    }
 
     /// <summary>The lowest seat no present member holds, or null when the room is full.</summary>
     private async Task<int?> FreeSeatAsync(Guid roomId, CancellationToken ct)

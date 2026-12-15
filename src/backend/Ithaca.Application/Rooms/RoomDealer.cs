@@ -28,6 +28,7 @@ public sealed class RoomDealer(IAppDbContext db, TasteProfileReader tastes, Tast
         var (filters, filter) = await FiltersAsync(roomId, mode, ct);
         IReadOnlyList<DeckSignal> signals = filter.IncludeGenres.Count > 0 ? [new DeckSignal(filter.IncludeGenres, null, null, DeckSignals.MoodWeight)] : [];
         var previous = await PreviousRoomFilmsAsync(roomId, ct);
+        // As a query: the dealer composes it into its own (a list can't be one).
         var excluded = previous.Count > 0 ? db.Films.Where(f => previous.Contains(f.Id)).Select(f => f.Id) : null;
         return await dealer.DealAsync(deckId, dealt, count, filters, excluded, signals, embeddingModel: null, taste: null, now, ct);
     }
@@ -88,7 +89,8 @@ public sealed class RoomDealer(IAppDbContext db, TasteProfileReader tastes, Tast
     /// <summary>
     /// Up to <see cref="RoomResultRules.MaxRecommendations"/> films outside the deck nearest to the films the group said yes
     /// to, each counted by its yes votes (the vectors of the model most of them use). Within the room's limits, never a film
-    /// a present user has seen. None when nobody said yes or the films have no vectors.
+    /// a present user has seen, nor one the room this one runs back was shown (ADR-0044). None when nobody said yes or the
+    /// films have no vectors.
     /// </summary>
     public async Task<IReadOnlyList<Guid>> RecommendAsync(Guid deckId, Guid roomId, RoomMode mode, IReadOnlyList<CardTally> cards, CancellationToken ct)
     {
@@ -113,7 +115,14 @@ public sealed class RoomDealer(IAppDbContext db, TasteProfileReader tastes, Tast
         }
 
         var (filters, _) = await FiltersAsync(roomId, mode, ct);
-        return await dealer.NearestAsync(deckId, filters, SeenBy(PresentUserIds(roomId)), liked, RoomResultRules.MaxRecommendations, ct);
+        var previous = await PreviousRoomFilmsAsync(roomId, ct);
+        var excluded = SeenBy(PresentUserIds(roomId));
+        if (previous.Count > 0)
+        {
+            excluded = excluded.Concat(db.Films.Where(f => previous.Contains(f.Id)).Select(f => f.Id));
+        }
+
+        return await dealer.NearestAsync(deckId, filters, excluded, liked, RoomResultRules.MaxRecommendations, ct);
     }
 
     /// <summary>The room's filter from present members' moods and hard nos, then (if it does more) the hard nos alone.</summary>

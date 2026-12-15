@@ -189,6 +189,18 @@ public sealed class RoomNextStepsEndpointTests(PostgresFixture postgres) : IAsyn
         _events.Of(room.Id, RoomEvents.RoomRematched).ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task RunItBack_IsRefused_OnceTheRoomIsClosed()
+    {
+        var room = await StartedRoomAsync(guests: 1);
+        using var _ = room;
+        var host = room.Members[0];
+        (await PostAsync(host.Client, $"/api/rooms/{room.Code}/finish")).Dispose();
+        (await PostAsync(host.Client, $"/api/rooms/{room.Code}/close")).Dispose();
+
+        await (await PostAsync(host.Client, $"/api/rooms/{room.Code}/rematch")).ShouldBeProblem(HttpStatusCode.Conflict, "room.closed");
+    }
+
     private async Task<StartedRoom> StartedRoomAsync(int guests)
     {
         var host = await BrowserClient.RegisteredAsync(_factory, Ct, "Ada");
