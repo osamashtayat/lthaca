@@ -46,5 +46,5 @@ const items: LegalItem[] = [
 
 /** `/privacy`: the Privacy Policy (L5). */
 export function PrivacyPage() {
-  return <LegalPage title="Privacy Policy" items={items} />
+  return <LegalPage title="Privacy Policy" path="/privacy" items={items} />
 }
