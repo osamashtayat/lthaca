@@ -1291,7 +1291,7 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
 - **Acceptance:** the XML validates against the sitemaps.org schema; unavailable films are left out.
 - **Tests:** slice test (seeded films → URLs and `lastmod`; an unavailable film absent), contract test.
 
-### OPS-23 — Film and room tags at the edge, noindex headers, sitemap route (ADR-0040) · `Todo`
+### OPS-23 — Film and room tags at the edge, noindex headers, sitemap route (ADR-0040) · `In progress`
 - **Objective:** shared film and room links show real previews; film pages carry their own tags before JavaScript;
   private screens stay out of search. Closes #84.
 - **Deps:** OPS-07, BE-31, FE-31. **Modules:** `deploy/cloudflare-worker/` (routes, `HTMLRewriter`, test),
