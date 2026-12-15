@@ -246,7 +246,7 @@ lint, test, build.
   likes; against the real API once BE-30 is Done. **Tests:** the guard mints a session and doesn't redirect; `/profile`
   still redirects; sign-in refetches the library; anonymous user on an `Account` 401 → sign-in.
 
-### FE-33 — Shareable result card (ADR-0043) · `In progress`
+### FE-33 — Shareable result card (ADR-0043) · `Done`
 - **Objective:** after a room result, people share a picture of it to WhatsApp or Instagram Stories in two taps.
 - **Deps:** FE-11, FE-25. **Modules:** `src/features/rooms/` (a share button and sheet on `RoomResultPage`, the card
   drawing), `src/shared/ui/share.ts` (sharing a file), docs/decisions/0043.

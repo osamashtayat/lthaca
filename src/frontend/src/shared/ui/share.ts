@@ -54,3 +54,38 @@ export async function shareOrCopy(payload: SharePayload): Promise<ShareOutcome> 
 
   return legacyCopy(payload.url) ? 'copied' : 'failed'
 }
+
+export type ShareFileOutcome = 'shared' | 'downloaded' | 'cancelled'
+
+/** Saves a file through a temporary link: the fallback where the browser can't share files. */
+function download(file: File) {
+  const url = URL.createObjectURL(file)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = file.name
+  link.className = 'sr-only'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  // Revoke after the click has started the download.
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/**
+ * Shares a file (a result card image) via the OS share sheet where the browser can share files (most phones), so it
+ * can go straight to WhatsApp or Instagram Stories; downloads it everywhere else (most desktops). ADR-0043.
+ */
+export async function shareFileOrDownload(file: File, payload: { title: string; text?: string }): Promise<ShareFileOutcome> {
+  const data: ShareData = { files: [file], ...payload }
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && navigator.canShare?.(data)) {
+    try {
+      await navigator.share(data)
+      return 'shared'
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled'
+      // A share sheet that refuses (e.g. not allowed in this context) falls through to the download.
+    }
+  }
+  download(file)
+  return 'downloaded'
+}
