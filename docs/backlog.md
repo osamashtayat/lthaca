@@ -762,7 +762,7 @@ lint, test, build.
   room shows the full message; against the real API once BE-32 is Done. **Tests:** the auto-rejoin path, a single try
   (no loop), the first-visit join form unchanged.
 
-### FE-34 — Live updates survive a locked phone · `In progress`
+### FE-34 — Live updates survive a locked phone · `Done`
 - **Objective:** a room screen keeps getting updates after the phone was locked or the network dropped (bug hunt
   2026-12-15, #2): today the hub gives up after its 0/2/10/30 s retries, a failed first connect never retries, and
   there is no polling fallback.

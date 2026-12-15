@@ -14,6 +14,8 @@ import {
 
 export const COALESCE_MS = 200
 export const RECONNECT_JITTER_MS = 400
+/** How often a visible room screen refetches while the hub isn't live (no events reach it). */
+export const OFFLINE_POLL_MS = 10_000
 
 type InvalidateTarget = 'room' | 'progress' | 'deck' | 'all'
 
@@ -25,6 +27,9 @@ type InvalidateTarget = 'room' | 'progress' | 'deck' | 'all'
  *   for membership, host handoff and status while bursts collapse into a single `GET /rooms/{code}`.
  * - Reconnect: refetches every room query after a small random jitter (0–400ms) in case events were missed while
  *   disconnected; initial connect does not double-fetch.
+ * - Not live (hub down, or not in the room's group): while the page is visible, refetches the room and progress every
+ *   `OFFLINE_POLL_MS`, and at once when the page comes back into view (a phone unlocked). Stops as soon as the hub is live
+ *   again, so a connected screen never polls; never polls when realtime is off (mock API).
  */
 export function useRoomLive(code: string, enabled: boolean) {
   const queryClient = useQueryClient()
@@ -121,5 +126,33 @@ export function useRoomLive(code: string, enabled: boolean) {
     roomClosed: refetchRoom,
   }
 
-  return useRoomHub({ enabled, room: key, handlers, onSynced: handleSynced })
+  const hub = useRoomHub({ enabled, room: key, handlers, onSynced: handleSynced })
+
+  const pollRef = useRef(scheduleInvalidate)
+  useEffect(() => {
+    pollRef.current = scheduleInvalidate
+  })
+  const polling = enabled && hub.available && !hub.live
+  useEffect(() => {
+    if (!polling) return
+    const visible = () => document.visibilityState === 'visible'
+    const id = setInterval(() => {
+      if (!visible()) return
+      pollRef.current('room', 0)
+      pollRef.current('progress', 0)
+    }, OFFLINE_POLL_MS)
+    // A full refetch follows once the hub is back (`onSynced(true)`); until then room and progress are enough.
+    const onVisible = () => {
+      if (!visible()) return
+      pollRef.current('room', 0)
+      pollRef.current('progress', 0)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [polling])
+
+  return hub
 }
