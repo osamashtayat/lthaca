@@ -4,6 +4,7 @@ using Ithaca.Application.Catalog;
 using Ithaca.Application.Common;
 using Ithaca.Application.Email;
 using Ithaca.Application.Imports;
+using Ithaca.Application.Rooms;
 using Ithaca.Application.Seo;
 using Ithaca.Application.Taste;
 using Ithaca.Application.Tmdb;
@@ -53,6 +54,8 @@ public static class DependencyInjection
         services.AddValidatedOptions<ImportOptions>(configuration);
         services.AddHostedService<ImportJobRunner>();
         services.AddHostedService<AnonymousPurgeJob>();
+        services.AddValidatedOptions<RoomPresenceOptions>(configuration);
+        services.AddHostedService<RoomPresenceJob>();
         services.AddValidatedOptions<TasteOptions>(configuration);
         services.AddValidatedOptions<SeoOptions>(configuration);
         return services;

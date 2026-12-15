@@ -66,6 +66,7 @@ builder.Services.AddSignalR(options =>
     })
     .AddJsonProtocol(options => JsonSetup.Configure(options.PayloadSerializerOptions));
 builder.Services.AddSingleton<RoomConnectionRegistry>();
+builder.Services.AddSingleton<IRoomPresence>(sp => sp.GetRequiredService<RoomConnectionRegistry>()); // ADR-0042
 builder.Services.AddSingleton<IRoomEventPublisher, SignalRRoomEventPublisher>();
 
 var app = builder.Build();
