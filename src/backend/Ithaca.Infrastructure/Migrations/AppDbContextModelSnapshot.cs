@@ -34,6 +34,25 @@ namespace Ithaca.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<int?>("FilterDecade")
+                        .HasColumnType("integer")
+                        .HasColumnName("filter_decade");
+
+                    b.Property<string>("FilterGenre")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("filter_genre");
+
+                    b.Property<string>("FilterLanguage")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasColumnName("filter_language");
+
+                    b.Property<string>("FilterMaxRuntime")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("filter_max_runtime");
+
                     b.Property<Guid?>("MoodQueryId")
                         .HasColumnType("uuid")
                         .HasColumnName("mood_query_id");

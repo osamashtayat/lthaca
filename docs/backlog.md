@@ -335,7 +335,7 @@ lint, test, build.
 - **Tests:** card renders the overview and none when null; "More" opens and closes the sheet; a press on "More" doesn't
   swipe.
 
-### BE-34 — Quick filters on Just swipe: contract and dealing · `In progress`
+### BE-34 — Quick filters on Just swipe: contract and dealing · `Done` (PR #161)
 - **Objective:** roadmap I3 (owner approved the plan 2026-12-15): a Just swipe deck can be limited by runtime, decade,
   original language and one genre, so people swipe only what fits tonight.
 - **Deps:** BE-08, BE-09. **Modules:** `Domain/Decks` (filters on `Deck`), `Application/Decks` (`DeckFilter`,

@@ -1,6 +1,7 @@
 using Ithaca.Domain.Decks;
-using Ithaca.Domain.Rooms;
+using Ithaca.Domain.Films;
 using Ithaca.Domain.Moods;
+using Ithaca.Domain.Rooms;
 using Ithaca.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -25,6 +26,9 @@ internal sealed class DeckConfiguration : IEntityTypeConfiguration<Deck>
         builder.HasKey(d => d.Id);
         builder.Property(d => d.Id).ValueGeneratedNever();
         builder.Property(d => d.Source).HasConversion<string>().HasMaxLength(20);
+        builder.Property(d => d.FilterMaxRuntime).HasConversion<string>().HasMaxLength(20);
+        builder.Property(d => d.FilterLanguage).HasMaxLength(LanguageCode.Length);
+        builder.Property(d => d.FilterGenre).HasMaxLength(QuickFilters.GenreMaxLength);
         builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(d => d.UserId).OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(d => d.UserId).HasDatabaseName("ix_decks_user_id");
         builder.HasOne<Room>().WithMany().HasForeignKey(d => d.RoomId).OnDelete(DeleteBehavior.Cascade);

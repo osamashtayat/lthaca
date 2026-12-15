@@ -70,6 +70,7 @@ export function mockDeckDto(deckId: string): DeckDto | undefined {
     source: deck.mood ? 'mood' : 'justSwipe',
     createdAt: deck.createdAt,
     mood: deck.mood,
+    filters: null,
     items: Array.from({ length: deck.served }, (_, i) => itemAt(deck, i + 1)),
     swipeCount: swipes.length,
     yesCount: swipes.filter((s) => s.direction === 'right').length,
