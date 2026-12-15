@@ -4,6 +4,7 @@ using Ithaca.Application.Catalog;
 using Ithaca.Application.Common;
 using Ithaca.Application.Email;
 using Ithaca.Application.Imports;
+using Ithaca.Application.Owner;
 using Ithaca.Application.Rooms;
 using Ithaca.Application.Seo;
 using Ithaca.Application.Taste;
@@ -58,6 +59,7 @@ public static class DependencyInjection
         services.AddHostedService<RoomPresenceJob>();
         services.AddValidatedOptions<TasteOptions>(configuration);
         services.AddValidatedOptions<SeoOptions>(configuration);
+        services.AddValidatedOptions<OwnerOptions>(configuration);
         return services;
     }
 

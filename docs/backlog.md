@@ -1412,6 +1412,30 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
   Google's Rich Results Test sees a valid `Movie`; `/sitemap.xml` serves the XML.
 - **Tests:** `node --test` in the Worker folder: film rewrite, room rewrite, 404 path, API-down fallback, sitemap route.
 
+### BE-35 — Owner metrics endpoint behind a server-side key (ADR-0046) · `Done` (PR #164)
+- **Objective:** the owner reads the daily product metrics of the OPS-24 metrics script (PR #153) through the API;
+  anyone else gets the 404 of an unknown address.
+- **Deps:** none. **Modules:** `Ithaca.Application/Owner/` (`OwnerMetricsService`, `OwnerOptions`), `OwnerController`,
+  config (`Owner:MetricsKey`, `Owner:TimeZone`), contract (`docs/api-contract.md` §17, `contracts/openapi.json`).
+- **Contract:** new `GET /api/owner/metrics/{days}` with `X-Owner-Key` → `OwnerMetricsDto`; 404 `not_found` otherwise.
+- **Scope:** in: key check (constant time, ≥ 32 characters or empty = off), counts per day in the owner's time zone with
+  a total, `.env` templates; a Result's generic `not_found` is written by `UseStatusCodePages`, like an unknown address. Out: the page (FE-38), roles or an admin area.
+- **Acceptance:** no key, a wrong key, no configured key or a bad `days` → 404 `not_found` like `/api/no-such-endpoint`;
+  the right key → one row per day, newest first, today included, days cut in Amman time, and a total.
+- **Tests:** slice tests for each 404 case (body and headers equal to an unknown address's), day cutting around Amman
+  midnight, decks/rooms/guests, totals; contract test.
+
+### FE-38 — Owner metrics page and a real Page Not Found (ADR-0046) · `Todo`
+- **Objective:** the owner opens `/owner` on their phone and sees the daily metrics table; everyone else sees Page Not
+  Found, the same screen as any unknown address.
+- **Deps:** BE-35. **Modules:** `src/features/owner/`, `src/app/pages/NotFoundPage.tsx`, `src/app/routes.tsx`, mocks.
+- **Contract:** §17. **Scope:** in: key from `#key=` stored on the device and removed from the address bar; the API's
+  404 or no key → Page Not Found; 7/14/30-day switch; a table that scrolls sideways with the date pinned and a total
+  row; "Forget key"; `noindex`; a designed not-found screen with ways back (Tonight, Just swipe, Rooms). Out: charts.
+- **Acceptance:** at 375px the table is readable and scrolls sideways; without a key or with a wrong one the page is
+  exactly Page Not Found; the key never stays in the address bar.
+- **Tests:** page tests for no key, wrong key (404), right key (rows and total), forgetting the key; not-found page test.
+
 ### OPS-11 — Pre-launch quality pass · `Todo`
 - **Objective:** check the finished app the way users will meet it.
 - **Deps:** OPS-07, FE-12. **Modules:** tests, `docs/`.

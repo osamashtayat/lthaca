@@ -36,7 +36,25 @@ public static class ResultExtensions
         return result.IsSuccess ? controller.NoContent() : controller.ToProblem(result.Error);
     }
 
-    private static ObjectResult ToProblem(this ControllerBase controller, Error error) => controller.HttpContext.ToProblemResult(error);
+    /// <summary>
+    /// The generic <c>not_found</c> (no feature code) is left to <c>UseStatusCodePages</c>, which writes the 404 of an
+    /// unknown address, so a hidden endpoint can't be told apart from one that doesn't exist (ADR-0046). Feature codes
+    /// such as <c>film.not_found</c> keep their own problem.
+    /// </summary>
+    private static ActionResult ToProblem(this ControllerBase controller, Error error) =>
+        error.Code == ErrorCodes.NotFound ? controller.HttpContext.BareNotFound() : controller.HttpContext.ToProblemResult(error);
+
+    /// <summary>
+    /// A 404 with no body: not <c>NotFound()</c>, which <c>[ApiController]</c> would turn into its own problem; the empty
+    /// response is filled by <c>UseStatusCodePages</c> exactly as for an unknown address. Clearing the endpoint makes it
+    /// pick the same problem writer as for a request no route matched (MVC's writer would add <c>charset=utf-8</c>).
+    /// </summary>
+    private static EmptyResult BareNotFound(this HttpContext http)
+    {
+        http.Response.StatusCode = StatusCodes.Status404NotFound;
+        http.SetEndpoint(null);
+        return new EmptyResult();
+    }
 
     /// <summary>
     /// The ProblemDetails response for an error, also for filters that have no controller (antiforgery). Unmapped codes

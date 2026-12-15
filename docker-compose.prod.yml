@@ -87,6 +87,8 @@ services:
       Sentry__Dsn: ${Sentry__Dsn:-}
       # The secret our Worker sends with the client IP (BE-24); the same value as the Worker's EDGE_KEY.
       RateLimits__EdgeProxyKey: ${RateLimits__EdgeProxyKey:?Set RateLimits__EdgeProxyKey in .env}
+      # The owner's metrics page key (ADR-0046); empty = the page answers 404.
+      Owner__MetricsKey: ${Owner__MetricsKey:-}
       # The release is the commit being deployed (ADR-0028).
       Sentry__Release: ithaca-server@${ITHACA_TAG:-local}
     volumes:

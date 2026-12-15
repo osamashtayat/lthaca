@@ -1130,3 +1130,20 @@ Rules (server-side; the UI never decides them):
   every available film (`is_available`, A14), ordered by TMDB id, `lastmod` = the date of the film's last sync (UTC).
   URLs use `Seo:SiteUrl` (an absolute https origin, checked at startup). Private screens are never listed.
 - Not for the SPA: the Worker serves it at `https://ithacamovies.com/sitemap.xml` (OPS-23), and `robots.txt` names it.
+
+## 17. Owner metrics (BE-35, ADR-0046)
+
+| Method & path | Access | Body | Success | Errors |
+|---|---|---|---|---|
+| `GET /api/owner/metrics/{days}` | header `X-Owner-Key` | — | 200 `OwnerMetricsDto` | 404 `not_found` |
+
+- `days`: 1–90, how many days back, today included. Any other value doesn't match the route: 404 `not_found`.
+- The key is `Owner:MetricsKey` on the server. A missing or wrong key, or no key configured, answers the same 404
+  `not_found` problem as an unknown address, so the endpoint can't be told apart from one that doesn't exist.
+- `OwnerMetricsDto`: `{ timeZone: "Asia/Amman", days: [{ day: "2026-12-15", counts }], total: counts }`, newest day
+  first, days cut in `timeZone`. `counts` (`OwnerMetricsCountsDto`): `newUsers`, `accounts`, `soloDecks`, `swipes`,
+  `moodQueries`, `rooms`, `roomsTwoPlus`, `votes`, `results`, `matches`, `guests`, `imports`, the same counts as the
+  OPS-24 metrics script (PR #153): new users include anonymous starts (deleted after 30 idle days, so older days
+  undercount); solo decks = Just swipe decks; accounts = of those, accounts now; swipes are
+  solo, votes are room swipes; rooms two plus = rooms someone besides the host joined; results = rooms decided that day,
+  matches = of those, a real match; guests = guests who joined a room; imports = Letterboxd imports started.
