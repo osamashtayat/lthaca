@@ -51,6 +51,11 @@ export const queryKeys = {
     recommendations: (limit: number, exclude: readonly number[] = []) =>
       ['taste', 'recommendations', limit, exclude.join(',')] as const,
   },
+  owner: {
+    all: ['owner'] as const,
+    // ADR-0046: the key isn't part of the key; "Forget key" removes the whole block.
+    metrics: (days: number) => ['owner', 'metrics', days] as const,
+  },
   rooms: {
     all: ['rooms'] as const,
     // deck / progress / result sit under `detail`, so invalidating `detail(code)` (no `exact`) refetches the whole room.

@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import { isRouteErrorResponse, useRouteError } from 'react-router'
 import { reportError } from '@/shared/monitoring'
+import { NotFoundPage } from '@/shared/ui'
 import { CrashPage } from './CrashPage'
-import { NotFoundPage } from './NotFoundPage'
 
 /**
  * The router's error element: a thrown 404 is "not found", anything else is a crash. Render errors are reported by
