@@ -49,7 +49,8 @@ public static class DependencyInjection
         services.AddScoped<RoomReader>(); // collaborator of RoomService, RoomDeckService and RoomReferee, not a use-case service
         services.AddScoped<RoomRejections>(); // collaborator of RoomResultService and RoomService (ADR-0036), not a use-case service
         services.AddScoped<RoomDealer>(); // collaborator of RoomDeckService and RoomReferee, not a use-case service
-        services.AddScoped<RoomReferee>(); // collaborator of RoomDeckService, RoomService and RoomResultService, not a use-case service
+        services.AddScoped<RoomReferee>(); // collaborator of RoomDeckService, RoomService, RoomDeparture and RoomResultService, not a use-case service
+        services.AddScoped<RoomDeparture>(); // collaborator of RoomService and RoomPresenceService (ADR-0042), not a use-case service
         services.AddScoped<GuestUpgrade>(); // collaborator of SignInCompletion and AnonymousUpgrade, not a use-case service
         services.AddScoped<AnonymousUpgrade>(); // collaborator of SignInCompletion and AnonymousService, not a use-case service
         services.AddScoped<SignInCompletion>(); // collaborator of AuthService and PasswordResetService, not a use-case service
@@ -58,6 +59,7 @@ public static class DependencyInjection
         services.AddScoped<RoomPickExplainer>(); // collaborator of RoomResultService only, not a use-case service
         services.AddScoped<RoomResultService>();
         services.AddScoped<RoomMembershipService>();
+        services.AddScoped<RoomPresenceService>();
         services.AddScoped<LibraryService>();
         services.AddScoped<TasteProfileReader>(); // collaborator of TasteService, DeckService, RoomService and RoomDealer, not a use-case service
         services.AddScoped<TasteFinder>(); // collaborator of TasteService and RoomDealer, not a use-case service

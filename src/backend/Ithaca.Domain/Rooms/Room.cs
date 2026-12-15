@@ -107,6 +107,12 @@ public sealed class Room
     /// <summary>The join rule for a status alone (for reads that project the status instead of loading the room).</summary>
     public static bool AcceptsJoinsIn(RoomStatus status) => status is RoomStatus.Lobby or RoomStatus.Swiping;
 
+    /// <summary>
+    /// Someone with an earlier membership may also come back once the room is decided, to read the result (ADR-0042);
+    /// never into a closed room.
+    /// </summary>
+    public static bool AcceptsReturnsIn(RoomStatus status) => AcceptsJoinsIn(status) || status == RoomStatus.Result;
+
     public static Room Create(string code, string name, RoomMode mode, DateTimeOffset? startsAt, DateTimeOffset now)
     {
         if (RoomCode.Normalize(code) != code)
