@@ -4,6 +4,7 @@ using Ithaca.Application.Catalog;
 using Ithaca.Application.Common;
 using Ithaca.Application.Email;
 using Ithaca.Application.Imports;
+using Ithaca.Application.Seo;
 using Ithaca.Application.Taste;
 using Ithaca.Application.Tmdb;
 using Ithaca.Application.Wikidata;
@@ -53,6 +54,7 @@ public static class DependencyInjection
         services.AddHostedService<ImportJobRunner>();
         services.AddHostedService<AnonymousPurgeJob>();
         services.AddValidatedOptions<TasteOptions>(configuration);
+        services.AddValidatedOptions<SeoOptions>(configuration);
         return services;
     }
 

@@ -5608,6 +5608,25 @@
         }
       }
     },
+    "/api/seo/sitemap.xml": {
+      "get": {
+        "tags": [
+          "Seo"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/taste": {
       "get": {
         "tags": [
@@ -7936,6 +7955,9 @@
     },
     {
       "name": "Rooms"
+    },
+    {
+      "name": "Seo"
     },
     {
       "name": "Taste"
