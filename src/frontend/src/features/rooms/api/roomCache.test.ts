@@ -3,9 +3,10 @@ import type { Room, RoomDeckItem, RoomProgress } from '../types'
 import {
   applyDeckSizeToProgress,
   applyDeckSizeToRoom,
-  applyLocalVoteToProgress,
   applyVoteCast,
+  confirmedVoteCount,
   mergeDeckSlice,
+  raiseOwnVotedCount,
 } from './roomCache'
 
 const baseProgress: RoomProgress = {
@@ -74,9 +75,21 @@ describe('roomCache', () => {
     expect(unknown.missed).toBe(true)
   })
 
-  it('increments local vote count capped at deckSize', () => {
-    const next = applyLocalVoteToProgress(baseProgress, 'm-host')
-    expect(next?.members.find((m) => m.memberId === 'm-host')?.votedCount).toBe(4)
+  it('raises your own count to the confirmed votes, never lowering it and never past deckSize', () => {
+    const own = (p: RoomProgress | undefined) => p?.members.find((m) => m.memberId === 'm-host')?.votedCount
+    expect(own(raiseOwnVotedCount(baseProgress, 'm-host', 4))).toBe(4)
+    expect(own(raiseOwnVotedCount(baseProgress, 'm-host', 3))).toBe(3) // voteCast got there first: no double count
+    expect(own(raiseOwnVotedCount(baseProgress, 'm-host', 1))).toBe(3)
+    expect(own(raiseOwnVotedCount(baseProgress, 'm-host', 99))).toBe(12)
+    expect(raiseOwnVotedCount(baseProgress, undefined, 4)).toBe(baseProgress)
+  })
+
+  it('counts only accepted votes in the deck, not the ones in flight', () => {
+    const swiped = { direction: 'right', seenVerdict: null } as const
+    const items = [makeDeckItem(0, swiped), makeDeckItem(1, swiped), makeDeckItem(2, swiped), makeDeckItem(3)]
+    expect(confirmedVoteCount(items, new Set())).toBe(3)
+    expect(confirmedVoteCount(items, new Set(['item-2']))).toBe(2)
+    expect(confirmedVoteCount(undefined, new Set())).toBe(0)
   })
 
   it('merges a deck slice sorted by position without clobbering existing swipes', () => {

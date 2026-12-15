@@ -5,7 +5,7 @@ import { notify } from '@/shared/notify'
 import { queryKeys } from '@/shared/query'
 import { normalizeRoomCode } from '../roomCode'
 import type { Room, RoomDeckItem, RoomProgress, VoteDirection } from '../types'
-import { applyLocalVoteToProgress } from './roomCache'
+import { confirmedVoteCount, raiseOwnVotedCount } from './roomCache'
 
 type VoteVars = { deckItemId: string; voteId: string; direction: VoteDirection }
 
@@ -15,12 +15,20 @@ const withVote = (items: RoomDeckItem[] | undefined, id: string, direction: Vote
 /**
  * One `POST …/votes` per vote (ADR-0015). The card leaves the stack at once; a failure puts it back with a toast.
  * A card keeps one `voteId` until its vote is accepted, so asking twice can never count twice. Never retried automatically.
+ * Your own progress is raised to the votes the server accepted, never incremented: `voteCast` usually got there first.
  */
 export function useCastVote(code: string) {
   const queryClient = useQueryClient()
   const key = normalizeRoomCode(code)
   const deckKey = queryKeys.rooms.deck(key)
   const voteIds = useRef(new Map<string, string>())
+
+  /** Your `votedCount` catches up with the cards whose vote was accepted (not those still in flight). */
+  function syncOwnProgress() {
+    const meId = queryClient.getQueryData<Room>(queryKeys.rooms.detail(key))?.me.id
+    const confirmed = confirmedVoteCount(queryClient.getQueryData<RoomDeckItem[]>(deckKey), new Set(voteIds.current.keys()))
+    queryClient.setQueryData<RoomProgress>(queryKeys.rooms.progress(key), (prev) => raiseOwnVotedCount(prev, meId, confirmed))
+  }
 
   const mutation = useMutation({
     mutationFn: async (vars: VoteVars): Promise<void> => {
@@ -32,12 +40,12 @@ export function useCastVote(code: string) {
     },
     onSuccess: (_data, vars) => {
       voteIds.current.delete(vars.deckItemId)
-      const meId = queryClient.getQueryData<Room>(queryKeys.rooms.detail(key))?.me.id
-      queryClient.setQueryData<RoomProgress>(queryKeys.rooms.progress(key), (prev) => applyLocalVoteToProgress(prev, meId))
+      syncOwnProgress()
     },
     onError: (error, vars) => {
       if (error instanceof ApiError && error.code === 'room.already_voted') {
         voteIds.current.delete(vars.deckItemId) // recorded already: the card stays gone
+        syncOwnProgress()
         return
       }
       queryClient.setQueryData<RoomDeckItem[]>(deckKey, (items) => withVote(items, vars.deckItemId, null))

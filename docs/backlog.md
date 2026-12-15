@@ -762,7 +762,7 @@ lint, test, build.
   room shows the full message; against the real API once BE-32 is Done. **Tests:** the auto-rejoin path, a single try
   (no loop), the first-visit join form unchanged.
 
-### FE-35 — Your own vote counts once in the live progress · `In progress`
+### FE-35 — Your own vote counts once in the live progress · `Done` (PR #159)
 - **Objective:** "LIVE · N SWIPING" and your own "N OF M" never count your vote twice.
 - **Deps:** none (bug fix; no contract change). **Modules:** `src/features/rooms/api/` (`useCastVote`, `roomCache`).
 - **Problem:** the server publishes `voteCast` (with the voter's `votedCount`) before it answers `POST …/votes`, and
