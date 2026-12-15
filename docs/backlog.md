@@ -1278,7 +1278,7 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
   smaller than before (numbers in the PR); a Lighthouse mobile run before and after is recorded in the PR.
 - **Tests:** a test that `usePageMeta` sets title, description and canonical and restores them; existing page tests pass.
 
-### BE-31 — Sitemap from the catalog (ADR-0040) · `Todo`
+### BE-31 — Sitemap from the catalog (ADR-0040) · `In progress`
 - **Objective:** search engines can find every film page.
 - **Deps:** OPS-22. **Modules:** `Ithaca.Application/Seo/` (`SitemapService`), `SeoController`, contract
   (`docs/api-contract.md`, `contracts/openapi.json`).
