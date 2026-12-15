@@ -15,3 +15,48 @@
 /assets/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
+
+# Private screens stay out of search results (ADR-0040 §5). A header, so it works before any JavaScript runs; robots.txt
+# doesn't block these paths, or crawlers would never see it. /rooms/* also gets it from the Worker.
+
+/deck
+  X-Robots-Tag: noindex
+
+/deck/*
+  X-Robots-Tag: noindex
+
+/mood
+  X-Robots-Tag: noindex
+
+/mood/*
+  X-Robots-Tag: noindex
+
+/taste
+  X-Robots-Tag: noindex
+
+/taste/*
+  X-Robots-Tag: noindex
+
+/cinema
+  X-Robots-Tag: noindex
+
+/import
+  X-Robots-Tag: noindex
+
+/profile
+  X-Robots-Tag: noindex
+
+/rooms/*
+  X-Robots-Tag: noindex
+
+/sign-in
+  X-Robots-Tag: noindex
+
+/forgot-password
+  X-Robots-Tag: noindex
+
+/reset-password
+  X-Robots-Tag: noindex
+
+/verify-email
+  X-Robots-Tag: noindex

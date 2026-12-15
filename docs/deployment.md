@@ -6,7 +6,8 @@ OPS-09.
 
 ```
 phone ──https──▶ Cloudflare ──┬── ithacamovies.com/*          ▶ Cloudflare Pages (the SPA, deploy/pages/_headers)
-                              └── ithacamovies.com/api/*, /hubs/* ▶ Worker (deploy/cloudflare-worker)
+                              ├── ithacamovies.com/api/*, /hubs/* ▶ Worker (deploy/cloudflare-worker) ▶ origin
+                              └── /films/*, /rooms/*, /sitemap.xml ▶ the same Worker: page from Pages + head tags (ADR-0040)
                                          │ https, Full (strict)
                                          ▼
                               origin.ithacamovies.com = Hostinger KVM 2, EU (ADR-0032), port 443 open to Cloudflare only
@@ -186,6 +187,32 @@ Steps 2–3 on the new server, restore the latest dump (OPS-08), change the `ori
 | The VPS refuses direct traffic | from any machine: `curl -k --max-time 10 https://<vps-ip>/api/health` times out; `nc -vz <vps-ip> 5432` fails |
 | Site and API rollbacks rehearsed once | do one site rollback and one API rollback (Run workflow with the previous commit), then deploy `main` again |
 | Frontend errors show readable source lines in Sentry | in the browser console on the site run `setTimeout(() => { throw new Error('ithaca sentry check') })`; the event in `ithaca-frontend` shows the original `.tsx` lines |
+
+## Search and link previews (ADR-0040, OPS-23)
+
+The Worker also serves `/films/*` and `/rooms/*` (the SPA page from Pages with the film's or a room's own head tags) and
+`/sitemap.xml` (the API's `/api/seo/sitemap.xml`). `deploy/pages/_headers` sends `X-Robots-Tag: noindex` on private
+screens.
+
+| Check | How |
+|---|---|
+| Film pages carry their own tags | `curl -s https://ithacamovies.com/films/550 \| grep -E '<title>\|og:image\|ld\+json'` shows the film's title, poster and a `Movie` block |
+| Unknown films answer 404 | `curl -sI https://ithacamovies.com/films/999999999` shows `404` and `x-robots-tag: noindex` |
+| Room links preview as a room card | paste a room link into WhatsApp: "Join the movie room · Ithaca", no room name |
+| Private screens are noindex | `curl -sI https://ithacamovies.com/deck` shows `x-robots-tag: noindex` |
+| The sitemap is served | `curl -s https://ithacamovies.com/sitemap.xml \| head` shows a `urlset` with film URLs |
+| Google reads the film data | [Rich Results Test](https://search.google.com/test/rich-results) on a film URL finds a valid `Movie` |
+
+**If a film page loops or the Worker errors on `/films/*`:** the route can't reach Pages with the request itself. Set
+`PAGES_ORIGIN` in `wrangler.toml` to the project's `https://<project>.pages.dev` URL and deploy; the Worker then fetches
+pages from there.
+
+**Owner, once:** verify the domain and submit the sitemap.
+1. [Google Search Console](https://search.google.com/search-console) → Add property → **Domain** → `ithacamovies.com`;
+   copy the TXT record into Cloudflare DNS (`@`, TXT), then Verify. Sitemaps → submit `https://ithacamovies.com/sitemap.xml`.
+2. [Bing Webmaster Tools](https://www.bing.com/webmasters) → Import from Google Search Console (or the same DNS TXT
+   step), then submit the same sitemap.
+3. A few days later, Search Console → Pages shows which film pages are indexed and why others aren't.
 
 ## Troubleshooting
 - **`/api/...` returns the SPA's HTML:** the Worker routes aren't matching. Check Workers → `ithaca-api-proxy` →
