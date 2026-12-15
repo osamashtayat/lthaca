@@ -4,7 +4,7 @@ import { findMockFilm, mockFilms, mockTrailers } from './fixtures'
 import { createMockDeck, mockDeckDto, parseMockMood, mockDeckTop, nextMockBatch, recordMockSwipe } from './deckStore'
 import { createMockImport, hasActiveMockImport, listMockImports, mockImportOutcome, mockNotFound, readMockImport } from './importStore'
 import { checkMockPicks, dismissMockRecommendation, getMockRecommendations, getMockTaste, likeMockPicks, MOCK_MAX_EXCLUDED, MOCK_PICKS_INVALID, parseMockExclude } from './tasteStore'
-import { moveMockRoomMembers, blendMockRoom, castMockVote, extendMockRoom, finishMockRoom, mockRoomDeck, mockRoomProgress, mockRoomResult, setMockMemberReady, addMockRoomMember, createMockRoom, findMockRoom, mockRoomFor, removeMockRoomMember, setMockRoomStatus, MOCK_MAX_MEMBERS } from './roomStore'
+import { moveMockRoomMembers, blendMockRoom, castMockVote, extendMockRoom, finishMockRoom, mockRoomDeck, mockRoomProgress, mockRoomResult, setMockMemberReady, addMockRoomMember, createMockRoom, findMockRoom, mockRoomFor, removeMockRoomMember, returnMockMember, setMockRoomStatus, MOCK_MAX_MEMBERS } from './roomStore'
 import { getMockUserFilm, listMockUserFilms, putMockUserFilm, setMockWatchlist } from './libraryStore'
 import { createMockMoodPicks, getMockMoodPicks, refineMockMood } from './moodStore'
 import { apiPath, problem, type RequestOf, type ResponseOf } from './http'
@@ -477,6 +477,13 @@ const roomHandlers = [
     if (existing) return HttpResponse.json<ResponseOf<'/api/rooms/{code}/join', 'post', 200>>(existing)
     if (room.status === 'closed') return problem(409, 'room.closed')
     if (room.members.length >= MOCK_MAX_MEMBERS) return problem(409, 'room.full')
+    // Back after being away (ADR-0042): the same member, no name needed, also once the room has its result.
+    if (session && room.away?.some((m) => m.id === session.id)) {
+      returnMockMember(room.code, session.id)
+      const back = mockRoomFor(room.code)
+      return back ? HttpResponse.json<ResponseOf<'/api/rooms/{code}/join', 'post', 200>>(back) : problem(500, 'server.error')
+    }
+    if (room.status === 'result') return problem(409, 'room.closed')
     const name = body.displayName?.trim() ?? ''
     const isAccount = session?.kind === 'user'
     const isAnonymous = session?.kind === 'anonymous'
