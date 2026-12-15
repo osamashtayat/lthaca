@@ -45,3 +45,4 @@ ADRs marked *deviation* record where Ithaca differs from the FlowOps reference p
 | [0037](0037-password-complexity-rules.md) | New passwords require 8–128 chars, uppercase, lowercase, digit and special char with live UI checklist and confirm-password; amends ADR-0023 |
 | [0038](0038-mood-picks-not-a-deck.md) | Solo By mood ends in 3 picks Claude chooses from candidates we retrieve by the embedded mood text, refined by nudges or words for up to 4 turns; rooms keep the mood deck; amends ADR-0022 |
 | [0039](0039-anonymous-accounts.md) | Visitors use solo features as anonymous users (a real `User` with no email, same cookie); everything moves to their account on register or sign-in; purged after 30 idle days; supersedes A3 and ADR-0024 Q1 |
+| [0041](0041-cookieless-analytics.md) | Cookieless analytics: Cloudflare Web Analytics on the Pages project for visits and referrers; a read-only SQL report from our own tables for the product funnel; no cookies, no banner (L8) |

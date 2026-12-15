@@ -29,6 +29,7 @@ const items: LegalItem[] = [
           <li>an AI provider for mood text and pick reasons, with no account details attached;</li>
           <li>an email provider for password resets;</li>
           <li>an error-tracking service that sees an internal id, never your name or email.</li>
+          <li>a web-analytics service that counts visits without cookies and never learns who you are.</li>
         </ul>
       </>
     ),
