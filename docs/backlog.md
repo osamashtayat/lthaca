@@ -363,7 +363,7 @@ lint, test, build.
   `taste` → 400; unknown genre or bad language → 400.
 - **Tests:** slice tests per filter, the empty deck and each 400; `DeckFilter` mapping units; OpenAPI drift.
 
-### FE-37 — Quick filters on Just swipe: chips on the deck · `Todo`
+### FE-37 — Quick filters on Just swipe: chips on the deck · `Done` (PR #163)
 - **Objective:** the screen for BE-34: a chip row above the swipe card (Runtime, Decade, Language, Genre).
 - **Deps:** BE-34. **Modules:** `src/features/deck/`, `src/mocks/`.
 - **Contract:** §5 `filters`.

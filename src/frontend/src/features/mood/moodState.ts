@@ -17,24 +17,7 @@ export const MOOD_OPTIONS: readonly { value: Mood; label: string }[] = [
   { value: 'surprise', label: 'Surprise me' },
 ]
 
-export const RUNTIME_OPTIONS: readonly { value: RuntimeLimit; label: string }[] = [
-  { value: 'under90', label: 'Under 90' },
-  { value: 'upTo2h', label: 'Up to 2h' },
-  { value: 'any', label: 'Any' },
-]
 
-/** ISO 639-1 codes the picker offers; `null` is "any language". */
-export const LANGUAGE_OPTIONS: readonly { value: string; label: string }[] = [
-  { value: '', label: 'Any language' },
-  { value: 'en', label: 'English' },
-  { value: 'ar', label: 'Arabic' },
-  { value: 'fr', label: 'French' },
-  { value: 'es', label: 'Spanish' },
-  { value: 'de', label: 'German' },
-  { value: 'it', label: 'Italian' },
-  { value: 'ja', label: 'Japanese' },
-  { value: 'ko', label: 'Korean' },
-]
 
 export const EMPTY_MOOD_INPUT: MoodInput = { moods: [], maxRuntime: 'any', language: null, text: null }
 

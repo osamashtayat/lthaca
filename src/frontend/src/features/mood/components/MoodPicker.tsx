@@ -1,6 +1,7 @@
 import type { Ref } from 'react'
 import { MonoLabel, SegmentedControl, TextArea, ToggleChip } from '@/shared/ui'
-import { LANGUAGE_OPTIONS, MAX_MOODS, MAX_TEXT_LENGTH, MOOD_OPTIONS, RUNTIME_OPTIONS, toggleMood, type Mood, type RuntimeLimit } from '../moodState'
+import { LANGUAGE_OPTIONS, RUNTIME_OPTIONS } from '@/features/films'
+import { MAX_MOODS, MAX_TEXT_LENGTH, MOOD_OPTIONS, toggleMood, type Mood, type RuntimeLimit } from '../moodState'
 
 export type MoodPickerValue = { moods: Mood[]; maxRuntime: RuntimeLimit; language: string | null; text: string }
 
