@@ -762,7 +762,7 @@ lint, test, build.
   room shows the full message; against the real API once BE-32 is Done. **Tests:** the auto-rejoin path, a single try
   (no loop), the first-visit join form unchanged.
 
-### FE-34 — Live updates survive a locked phone · `Done`
+### FE-34 — Live updates survive a locked phone · `Done` (PR #160)
 - **Objective:** a room screen keeps getting updates after the phone was locked or the network dropped (bug hunt
   2026-12-15, #2): today the hub gives up after its 0/2/10/30 s retries, a failed first connect never retries, and
   there is no polling fallback.
@@ -775,6 +775,17 @@ lint, test, build.
 - **Acceptance:** with mocks at 375px nothing changes while connected (no polling); unit tests cover the cases below.
 - **Tests:** restart after close; retry after a failed first start; instant retry on `visibilitychange`; polling only
   while not live, stopping once live.
+
+### FE-35 — Your own vote counts once in the live progress · `Done` (PR #159)
+- **Objective:** "LIVE · N SWIPING" and your own "N OF M" never count your vote twice.
+- **Deps:** none (bug fix; no contract change). **Modules:** `src/features/rooms/api/` (`useCastVote`, `roomCache`).
+- **Problem:** the server publishes `voteCast` (with the voter's `votedCount`) before it answers `POST …/votes`, and
+  `useCastVote` then added +1 locally, so the voter showed one card ahead; the monotonic `Math.max` guard kept it there.
+- **Scope:** in: after a vote succeeds, raise your own `votedCount` to at least the number of cards in the cached deck
+  with a recorded vote that is no longer in flight (never increment). Out: a retried vote with another direction
+  (bug-hunt #10), the hub reconnect (FE-34).
+- **Acceptance:** event before or after the response, two fast swipes with one in flight, and a failed vote all leave
+  your count exact. **Tests:** those cases on `roomCache` and `useCastVote`.
 
 ## Library
 

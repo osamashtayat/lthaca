@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import { apiPath, problem, type ResponseOf } from './http'
+import { apiPath, problem, type RequestOf, type ResponseOf } from './http'
 
 /** Ready-made overrides for `server.use(...)` in tests, so test files need no `msw` import (ADR-0020). */
 export const failLibraryUpdate = () => http.put(apiPath('/api/library/{tmdbId}'), () => problem(500, 'server.error'))
@@ -13,6 +13,14 @@ export const slowUnclearMoodCreate = (ms: number) =>
 /** Refine answers 429, to see a failed "Show me others". */
 export const rateLimitedMoodRefine = () => http.post(apiPath('/api/moods/{moodId}/refine'), () => problem(429, 'rate.limited'))
 export const notHostStart = () => http.post(apiPath('/api/rooms/{code}/start'), () => problem(403, 'room.not_host'))
+/** Each room vote waits for `gate(deckItemId)` before it is accepted, so a test decides when each answer lands. */
+export const gatedRoomVote = (gate: (deckItemId: string) => Promise<void>) =>
+  http.post(apiPath('/api/rooms/{code}/votes'), async ({ request }) => {
+    const body = (await request.json()) as RequestOf<'/api/rooms/{code}/votes', 'post'>
+    await gate(body.deckItemId)
+    return new HttpResponse(null, { status: 204 })
+  })
+export const alreadyVotedRoomVote = () => http.post(apiPath('/api/rooms/{code}/votes'), () => problem(409, 'room.already_voted'))
 export const failRoomVote = () => http.post(apiPath('/api/rooms/{code}/votes'), () => problem(500, 'server.error'))
 export const spyRoomDeckSlice = (
   items: ResponseOf<'/api/rooms/{code}/deck', 'get', 200>,
