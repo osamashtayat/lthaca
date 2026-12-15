@@ -1386,17 +1386,18 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
   Google's Rich Results Test sees a valid `Movie`; `/sitemap.xml` serves the XML.
 - **Tests:** `node --test` in the Worker folder: film rewrite, room rewrite, 404 path, API-down fallback, sitemap route.
 
-### BE-35 — Owner metrics endpoint behind a server-side key (ADR-0046) · `In progress`
-- **Objective:** the owner reads the daily product metrics of `scripts/metrics.sql` (ADR-0041) through the API; anyone
-  else gets the 404 of an unknown address.
+### BE-35 — Owner metrics endpoint behind a server-side key (ADR-0046) · `Done` (PR #164)
+- **Objective:** the owner reads the daily product metrics of the OPS-24 metrics script (PR #153) through the API;
+  anyone else gets the 404 of an unknown address.
 - **Deps:** none. **Modules:** `Ithaca.Application/Owner/` (`OwnerMetricsService`, `OwnerOptions`), `OwnerController`,
   config (`Owner:MetricsKey`, `Owner:TimeZone`), contract (`docs/api-contract.md` §17, `contracts/openapi.json`).
 - **Contract:** new `GET /api/owner/metrics/{days}` with `X-Owner-Key` → `OwnerMetricsDto`; 404 `not_found` otherwise.
 - **Scope:** in: key check (constant time, ≥ 32 characters or empty = off), counts per day in the owner's time zone with
-  a total, `no-store`, `.env` templates. Out: the page (FE-38), roles or an admin area.
+  a total, `.env` templates; a Result's generic `not_found` is written by `UseStatusCodePages`, like an unknown address. Out: the page (FE-38), roles or an admin area.
 - **Acceptance:** no key, a wrong key, no configured key or a bad `days` → 404 `not_found` like `/api/no-such-endpoint`;
   the right key → one row per day, newest first, today included, days cut in Amman time, and a total.
-- **Tests:** slice tests for each 404 case, day cutting around Amman midnight, totals, `no-store`; contract test.
+- **Tests:** slice tests for each 404 case (body and headers equal to an unknown address's), day cutting around Amman
+  midnight, decks/rooms/guests, totals; contract test.
 
 ### FE-38 — Owner metrics page and a real Page Not Found (ADR-0046) · `Todo`
 - **Objective:** the owner opens `/owner` on their phone and sees the daily metrics table; everyone else sees Page Not

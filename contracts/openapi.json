@@ -2986,6 +2986,75 @@
         }
       }
     },
+    "/api/owner/metrics/{days}": {
+      "get": {
+        "tags": [
+          "Owner"
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "maximum": 90,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "X-Owner-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerMetricsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerMetricsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerMetricsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/profile": {
       "get": {
         "tags": [
@@ -6916,6 +6985,111 @@
           }
         }
       },
+      "OwnerMetricsCountsDto": {
+        "required": [
+          "newUsers",
+          "accounts",
+          "soloDecks",
+          "swipes",
+          "moodQueries",
+          "rooms",
+          "roomsTwoPlus",
+          "votes",
+          "results",
+          "matches",
+          "guests",
+          "imports"
+        ],
+        "type": "object",
+        "properties": {
+          "newUsers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "accounts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "soloDecks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "swipes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "moodQueries": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rooms": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "roomsTwoPlus": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "votes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "results": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "matches": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "guests": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "imports": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "OwnerMetricsDayDto": {
+        "required": [
+          "day",
+          "counts"
+        ],
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/OwnerMetricsCountsDto"
+          }
+        }
+      },
+      "OwnerMetricsDto": {
+        "required": [
+          "timeZone",
+          "days",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "timeZone": {
+            "type": "string"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerMetricsDayDto"
+            }
+          },
+          "total": {
+            "$ref": "#/components/schemas/OwnerMetricsCountsDto"
+          }
+        }
+      },
       "PagedResultOfFilmSummaryDto": {
         "required": [
           "items",
@@ -7949,6 +8123,9 @@
     },
     {
       "name": "Moods"
+    },
+    {
+      "name": "Owner"
     },
     {
       "name": "Profile"

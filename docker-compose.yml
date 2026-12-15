@@ -73,6 +73,7 @@ services:
       CatalogSync__EmbeddingBatchSize: ${CatalogSync__EmbeddingBatchSize:-100}
       # Error tracking (ADR-0028): empty = off. Sentry__Release names the deploy (OPS-07).
       Sentry__Dsn: ${Sentry__Dsn:-}
+      Owner__MetricsKey: ${Owner__MetricsKey:-}
       Sentry__Release: ${Sentry__Release:-}
     # Ready = the API answers and reaches the database. The runtime image has no curl, so the API probes itself.
     healthcheck:

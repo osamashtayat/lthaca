@@ -2144,6 +2144,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/metrics/{days}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-Owner-Key"?: string;
+                };
+                path: {
+                    days: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OwnerMetricsDto"];
+                        "application/json": components["schemas"]["OwnerMetricsDto"];
+                        "text/json": components["schemas"]["OwnerMetricsDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profile": {
         parameters: {
             query?: never;
@@ -4476,6 +4528,42 @@ export interface components {
             feedbackIgnored: boolean;
             reasonsUnavailable: boolean;
             picks: components["schemas"]["MoodPickDto"][];
+        };
+        OwnerMetricsCountsDto: {
+            /** Format: int32 */
+            newUsers: number;
+            /** Format: int32 */
+            accounts: number;
+            /** Format: int32 */
+            soloDecks: number;
+            /** Format: int32 */
+            swipes: number;
+            /** Format: int32 */
+            moodQueries: number;
+            /** Format: int32 */
+            rooms: number;
+            /** Format: int32 */
+            roomsTwoPlus: number;
+            /** Format: int32 */
+            votes: number;
+            /** Format: int32 */
+            results: number;
+            /** Format: int32 */
+            matches: number;
+            /** Format: int32 */
+            guests: number;
+            /** Format: int32 */
+            imports: number;
+        };
+        OwnerMetricsDayDto: {
+            /** Format: date */
+            day: string;
+            counts: components["schemas"]["OwnerMetricsCountsDto"];
+        };
+        OwnerMetricsDto: {
+            timeZone: string;
+            days: components["schemas"]["OwnerMetricsDayDto"][];
+            total: components["schemas"]["OwnerMetricsCountsDto"];
         };
         PagedResultOfFilmSummaryDto: {
             items: components["schemas"]["FilmSummaryDto"][];
