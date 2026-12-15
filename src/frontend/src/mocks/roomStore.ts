@@ -28,6 +28,8 @@ type StoredRoom = Omit<RoomDto, 'me'> & {
   /** itemId → memberId → vote. */
   votes: Record<string, Record<string, StoredVote>>
   result: RoomResultDto | null
+  /** Members the server took out while they were away (ADR-0042): they come back as the same member on join. */
+  away?: RoomMemberDto[]
 }
 const KEY = 'ithaca.mock.rooms'
 const CODE_WORDS = ['POP', 'REEL', 'CUT', 'FILM', 'SET', 'LOT']
@@ -176,6 +178,33 @@ export function removeMockRoomMember(code: string, memberId: string) {
   if (!room) return
   room.members = room.members.filter((m) => m.id !== memberId)
   persist()
+}
+
+/**
+ * ADR-0042: the server takes a member who stays away out of the room (hosting passes on), without signing them out.
+ * Scriptable from tests: `markMockMemberAway(code, memberId)`.
+ */
+export function markMockMemberAway(code: string, memberId: string) {
+  const room = findMockRoom(code)
+  const member = room?.members.find((m) => m.id === memberId)
+  if (!room || !member) return
+  room.members = room.members.filter((m) => m.id !== memberId)
+  const next = room.members[0]
+  if (member.isHost && next) next.isHost = true
+  room.away = [...(room.away ?? []).filter((m) => m.id !== memberId), { ...member, isHost: false }]
+  if (room.members.length === 0) room.status = 'closed' // the last one out closes the room
+  persist()
+}
+
+/** A member who was away comes back as the same member (votes kept), no longer host; undefined when they weren't away. */
+export function returnMockMember(code: string, memberId: string): RoomMemberDto | undefined {
+  const room = findMockRoom(code)
+  const member = room?.away?.find((m) => m.id === memberId)
+  if (!room || !member) return undefined
+  room.away = room.away?.filter((m) => m.id !== memberId)
+  room.members.push(member)
+  persist()
+  return member
 }
 
 /**

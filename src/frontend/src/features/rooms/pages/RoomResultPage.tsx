@@ -6,6 +6,7 @@ import { useExtendRoom } from '../api/useExtendRoom'
 import { useRoom } from '../api/useRoom'
 import { useRoomResult } from '../api/useRoomResult'
 import { normalizeRoomCode } from '../roomCode'
+import { isNotInRoom } from '../roomMemory'
 import type { RoomMember, RoomPick, RoomResult } from '../types'
 
 const namesOf = (ids: readonly string[], members: readonly RoomMember[]) =>
@@ -77,7 +78,7 @@ export function RoomResultPage() {
   const extend = useExtendRoom(key)
 
   if (room.isPending) return <LoadingState label="Opening the room…" />
-  if (room.isError && room.error instanceof ApiError && (room.error.status === 401 || room.error.code === 'room.not_member')) {
+  if (room.isError && isNotInRoom(room.error)) {
     return <Navigate to={`/rooms/${encodeURIComponent(key)}`} replace /> // not in this room (yet): the join page
   }
   if (room.isError) return <ErrorState error={room.error} onRetry={() => void room.refetch()} />

@@ -748,7 +748,7 @@ lint, test, build.
 - **Tests:** registry unit tests with `FakeTimeProvider`; slice tests for each acceptance line; the sweep service with a
   fake clock (no real waiting).
 
-### FE-32 — Back into the room after being away (ADR-0042) · `Todo`
+### FE-32 — Back into the room after being away (ADR-0042) · `Done`
 - **Objective:** someone who was away comes back to their room without the join form.
 - **Deps:** BE-32 (behaviour; no new shapes, so mocks can start once OPS-25 is merged). **Modules:**
   `src/features/rooms/` (`RoomLayout` / `useRoom` / `useJoinRoom`, the pages' `room.not_member` handling), `src/mocks/`
