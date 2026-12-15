@@ -1030,6 +1030,12 @@ lint, test, build.
   BE-30a, BE-30, FE-30), `docs/glossary.md`.
 - **Contract:** none here (BE-30a writes it). **Scope:** in: docs only. **Tests:** none (docs).
 
+### OPS-22 — Search and link previews: decision and tasks (ADR-0040) · `In progress`
+- **Objective:** record how Ithaca gets found in search and shows real link previews (owner, 2026-12-15: full scope,
+  film pages included), and plan the work so BE-31, FE-31 and OPS-23 can start.
+- **Deps:** none. **Modules:** `docs/decisions/0040-…`, `docs/decisions/README.md`, `docs/backlog.md`.
+- **Contract:** none here (BE-31 writes it). **Scope:** in: docs only. **Tests:** none (docs).
+
 ### BE-17 — Remove the contract-stub plumbing · `Done` (PR #67)
 - **Objective:** no stubs left. **Deps:** BE-12, BE-14, BE-15, BE-16. **Modules:** `ErrorCodes.cs`,
   `ErrorStatusCodes.cs`, `problem.ts`, stub test.
