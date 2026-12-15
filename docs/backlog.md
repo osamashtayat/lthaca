@@ -1065,7 +1065,7 @@ lint, test, build.
   BE-30a, BE-30, FE-30), `docs/glossary.md`.
 - **Contract:** none here (BE-30a writes it). **Scope:** in: docs only. **Tests:** none (docs).
 
-### OPS-25 — Away members leave rooms: decision and tasks (ADR-0042) · `In progress`
+### OPS-25 — Away members leave rooms: decision and tasks (ADR-0042) · `Done`
 - **Objective:** record the owner's decision (2026-12-15) that a member with no live connection for 3 minutes leaves the
   room with the rules of Leave and can come back into the same membership; plan BE-32 and FE-32.
 - **Deps:** none. **Modules:** `docs/decisions/0042-…`, `docs/decisions/README.md`, `docs/backlog.md`.
