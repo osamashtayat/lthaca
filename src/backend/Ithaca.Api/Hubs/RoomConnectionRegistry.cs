@@ -1,15 +1,34 @@
+using Ithaca.Application.Realtime;
+
 namespace Ithaca.Api.Hubs;
 
 /// <summary>
 /// Tracks which SignalR connections are currently in each room's group, keyed by <c>(roomId, memberId)</c>, so
-/// leaving a room or closing it evicts open connections immediately (issue #40). In-memory, valid for a single instance
-/// (ADR-0016).
+/// leaving a room or closing it evicts open connections immediately (issue #40), and when a member's last connection
+/// closed, so a member who stays away leaves (<see cref="IRoomPresence"/>, ADR-0042). In-memory, valid for a single
+/// instance (ADR-0016).
 /// </summary>
-internal sealed class RoomConnectionRegistry
+internal sealed class RoomConnectionRegistry(TimeProvider time) : IRoomPresence
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<(Guid RoomId, Guid MemberId), HashSet<string>> _byMember = [];
     private readonly Dictionary<string, HashSet<(Guid RoomId, Guid MemberId)>> _byConnection = new(StringComparer.Ordinal);
+
+    /// <summary>When each member's last connection in a room closed; cleared when they leave or the room closes.</summary>
+    private readonly Dictionary<(Guid RoomId, Guid MemberId), DateTimeOffset> _disconnectedAt = [];
+
+    public DateTimeOffset TrackingSince { get; } = time.GetUtcNow();
+
+    public MemberPresence PresenceOf(Guid roomId, Guid memberId)
+    {
+        lock (_gate)
+        {
+            var key = (roomId, memberId);
+            return _byMember.ContainsKey(key)
+                ? new MemberPresence(Connected: true, LastDisconnectedAt: null)
+                : new MemberPresence(Connected: false, _disconnectedAt.TryGetValue(key, out var at) ? at : null);
+        }
+    }
 
     public void Add(string connectionId, Guid roomId, Guid memberId)
     {
@@ -23,6 +42,7 @@ internal sealed class RoomConnectionRegistry
             }
 
             connections.Add(connectionId);
+            _disconnectedAt.Remove(key);
 
             if (!_byConnection.TryGetValue(connectionId, out var rooms))
             {
@@ -91,6 +111,7 @@ internal sealed class RoomConnectionRegistry
         lock (_gate)
         {
             var key = (roomId, memberId);
+            _disconnectedAt.Remove(key);
             if (!_byMember.Remove(key, out var connections))
             {
                 return [];
@@ -109,6 +130,11 @@ internal sealed class RoomConnectionRegistry
     {
         lock (_gate)
         {
+            foreach (var key in _disconnectedAt.Keys.Where(k => k.RoomId == roomId).ToList())
+            {
+                _disconnectedAt.Remove(key);
+            }
+
             List<(Guid RoomId, Guid MemberId)>? keys = null;
             foreach (var key in _byMember.Keys)
             {
@@ -149,7 +175,9 @@ internal sealed class RoomConnectionRegistry
             connections.Remove(connectionId);
             if (connections.Count == 0)
             {
+                // The member's last connection in this room closed: away from now on, until one opens again.
                 _byMember.Remove(key);
+                _disconnectedAt[key] = time.GetUtcNow();
             }
         }
     }

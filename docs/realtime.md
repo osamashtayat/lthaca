@@ -37,6 +37,11 @@ broadcasts immediately. Group name per room: `RoomEvents.GroupFor(roomId)` → `
   (`RoomService.LeaveAsync`, `ProfileService.DeleteAccountAsync`), `IRoomEventPublisher.RemoveMemberAsync` evicts their
   open connections from the group before publishing `memberLeft`; when a room closes, `ClearRoomAsync` evicts all
   remaining connections after publishing `roomClosed`.
+- Presence (ADR-0042, BE-32): the same registry records when a member's last connection in a room closed and implements
+  `IRoomPresence`. `RoomPresenceJob` runs `RoomPresenceService.SweepAsync` every `Rooms:SweepInterval` (30 s): a present
+  member of a `lobby` or `swiping` room with no connection for `Rooms:AwayAfter` (3 min) leaves through `RoomDeparture`,
+  the one leave path shared with `POST …/leave` (so `memberLeft`, host handoff, the referee and `roomClosed` follow), without
+  being signed out. The registry starts empty after a restart, so members already in a room count from the start.
 - Publishers: `memberJoined`/`memberLeft`/`roomClosed` BE-10; `memberReady` (after `PUT …/mood` in mood rooms, and
   after `PUT …/taste` makes a member ready in taste rooms, BE-14c, ADR-0029),
   `roomStarted` (after `POST …/start`, not in taste rooms), `voteCast`, `deckExtended` BE-11; `roomMatched` BE-12 (and
