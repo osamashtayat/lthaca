@@ -762,6 +762,20 @@ lint, test, build.
   room shows the full message; against the real API once BE-32 is Done. **Tests:** the auto-rejoin path, a single try
   (no loop), the first-visit join form unchanged.
 
+### FE-34 — Live updates survive a locked phone · `In progress`
+- **Objective:** a room screen keeps getting updates after the phone was locked or the network dropped (bug hunt
+  2026-12-15, #2): today the hub gives up after its 0/2/10/30 s retries, a failed first connect never retries, and
+  there is no polling fallback.
+- **Deps:** none (no contract change). **Modules:** `src/shared/realtime/` (`useRoomHub`), `src/features/rooms/api/useRoomLive.ts`,
+  `docs/realtime.md`.
+- **Scope:** in: keep reconnecting while mounted (5, 15, 30 s, then every 60 s) after SignalR's quick retries end or the
+  first start fails; no tries while the page is hidden; try at once when it becomes visible or the browser goes online;
+  rejoin the room and refetch after such a restart; while the screen is visible and not live, refetch the room every
+  10 s and once on becoming visible. Out: rejoining a room the server left the member out of (FE-32), any server change.
+- **Acceptance:** with mocks at 375px nothing changes while connected (no polling); unit tests cover the cases below.
+- **Tests:** restart after close; retry after a failed first start; instant retry on `visibilitychange`; polling only
+  while not live, stopping once live.
+
 ## Library
 
 ### BE-05 — My Cinema: UserFilm and catalog retention (ADR-0019) · `Done` (PR #18)
