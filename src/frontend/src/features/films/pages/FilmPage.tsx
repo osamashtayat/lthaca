@@ -1,10 +1,26 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { notify } from '@/shared/notify'
+import { usePageMeta } from '@/shared/seo'
 import { BackIcon, Chip, ErrorState, IconButton, LoadingState, Poster, ShareIcon, shareOrCopy, tmdbImageUrl } from '@/shared/ui'
 import { useFilm } from '../api/useFilm'
+import type { Film } from '../types'
 import { FilmActions } from '../components/FilmActions'
 import { TrailerSheet } from '../components/TrailerSheet'
+
+/**
+ * Tags for search and previews (ADR-0040 §1), for crawlers that run the SPA. Bots that don't get the Worker's fuller
+ * description (year, genres, runtime and overview; OPS-23) in the HTML instead.
+ */
+function filmMeta(tmdbId: number, f: Pick<Film, 'title' | 'releaseYear' | 'overview'> | undefined) {
+  if (!f) return { path: `/films/${tmdbId}` }
+  const overview = f.overview?.trim()
+  return {
+    title: f.releaseYear ? `${f.title} (${f.releaseYear})` : f.title,
+    description: overview && overview.length > 155 ? `${overview.slice(0, 154).trimEnd()}…` : overview || undefined,
+    path: `/films/${tmdbId}`,
+  }
+}
 
 /** Film details (design board A): backdrop hero, poster, facts, your list and rating, trailer sheet, back and share. */
 export function FilmPage() {
@@ -12,6 +28,7 @@ export function FilmPage() {
   const film = useFilm(tmdbId)
   const navigate = useNavigate()
   const [trailerOpen, setTrailerOpen] = useState(false)
+  usePageMeta(filmMeta(tmdbId, film.data))
 
   if (film.isPending) return <LoadingState label="Loading film…" />
   if (film.isError) return <ErrorState error={film.error} onRetry={() => void film.refetch()} />

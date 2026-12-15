@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { isUser, useCurrentUser } from '@/features/auth'
 import { useGenres } from '@/features/films'
+import { usePageMeta } from '@/shared/seo'
 import { Button, ErrorState, LoadingState, MonoLabel, Poster, ToggleChip, tmdbImageUrl } from '@/shared/ui'
 import { useBrowseFilms } from '../api/useBrowseFilms'
 import { filtersFromParams, hasFilters, MAX_SEARCH_LENGTH, NO_FILTERS, paramsFromFilters, type BrowseFilters } from '../browseFilters'
@@ -18,6 +19,11 @@ export function BrowsePage() {
   const filters = filtersFromParams(params)
   const genres = useGenres()
   const signedIn = isUser(useCurrentUser().data)
+  usePageMeta({
+    title: 'Browse films',
+    description: "Search Ithaca's films by title or genre, see what's trending this week, and pick tonight's movie.",
+    path: '/browse',
+  })
   const films = useBrowseFilms(filters)
 
   function update(next: Partial<BrowseFilters>, replace = false) {

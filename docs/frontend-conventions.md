@@ -16,6 +16,8 @@ src/shared/notify/  notify.ts (toasts), Toaster.tsx — the only files importing
 src/shared/monitoring/ the only files importing @sentry/react (lint error elsewhere; ADR-0028): init.ts (side-effect
                     import, must stay FIRST in main.tsx), errorTracking.ts (init, scrubbing, user, reportError, traced
                     router), lazyIntegrations.ts (tracing, its own chunk loaded when idle; keep it lazy), CrashBoundary
+src/shared/seo/     usePageMeta (ADR-0040): every public page sets its title, description and canonical with it;
+                    it updates index.html's tags, never adds copies
 src/shared/styles/  tokens.css (design tokens), global.css (base styles)
 src/mocks/          MSW mock API for the dev server and Vitest (ADR-0020); src/test/setup.ts starts it in Vitest
 src/features/<f>/   api/ (hooks) · components/ · pages/ · types.ts · index.ts (public surface)
