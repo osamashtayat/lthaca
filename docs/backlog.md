@@ -729,6 +729,39 @@ lint, test, build.
 - **Acceptance / Tests:** with mocks: a close call renders deck and recommended picks; the host extends and lands on
   swiping at "15 OF 30"; a non-host follows on `deckExtended`; no button after a match.
 
+### BE-32 — Away members leave rooms on their own (ADR-0042) · `Todo`
+- **Objective:** a room is never stuck because someone closed the tab: after 3 minutes without a live connection a
+  member leaves with the rules of Leave, and comes back into the same membership when they return.
+- **Deps:** OPS-25. **Modules:** `Api/Hubs` (`RoomConnectionRegistry`: when each `(room, member)` lost its last
+  connection; `RoomHub`), a presence `BackgroundService` in the Api or Infrastructure (schedules and calls one service),
+  `Application/Rooms` (one shared leave path used by `RoomService.LeaveAsync` and the away sweep; `JoinAsync` brings back
+  an earlier membership), an options class `Rooms` (`AwayAfter` 3 min, sweep interval 30 s) with `AddValidatedOptions`,
+  docs/realtime.md, docs/api-contract.md §6 (text only: no new shapes or codes).
+- **Contract:** §6 Host, Join and Leave as ADR-0042 decisions 2–4; `memberLeft` already covers a disconnect.
+- **Scope:** in: ADR-0042 decisions 1–6; fix issue #39 in the shared leave path (the room closes when the last two
+  leave at once). Out: screens (FE-32); the hub's give-up-after-45-s reconnect (separate frontend work).
+- **Acceptance:** a host away > `AwayAfter` → the next member hosts (`memberLeft` with `newHostMemberId`); every member
+  away → the room closes (`roomClosed`); a reconnect within `AwayAfter` changes nothing; the last away member of a swiping
+  room lets the referee decide; a returning guest (same cookie) or user rejoins the same member id with votes kept,
+  without `displayName`, also once the room is `result`; a decided room's members are never swept; two last members
+  leaving at once close the room.
+- **Tests:** registry unit tests with `FakeTimeProvider`; slice tests for each acceptance line; the sweep service with a
+  fake clock (no real waiting).
+
+### FE-32 — Back into the room after being away (ADR-0042) · `Todo`
+- **Objective:** someone who was away comes back to their room without the join form.
+- **Deps:** BE-32 (behaviour; no new shapes, so mocks can start once OPS-25 is merged). **Modules:**
+  `src/features/rooms/` (`RoomLayout` / `useRoom` / `useJoinRoom`, the pages' `room.not_member` handling), `src/mocks/`
+  (join brings back an earlier membership, without a name).
+- **Contract:** §6 Join as amended by BE-32.
+- **Scope:** in: when a room the member had open answers `room.not_member`, call join once without a name; on success
+  `notify` "You were away, so you left the room. You're back in." and carry on where the room is (lobby, swipe or
+  result); on `room.full` / `room.closed` the usual message; a first visit to a room still shows the join form. Out: any
+  presence logic in the client (the server decides).
+- **Acceptance:** at 375px with mocks: a member removed while away reloads the room and is back in with a toast; a full
+  room shows the full message; against the real API once BE-32 is Done. **Tests:** the auto-rejoin path, a single try
+  (no loop), the first-visit join form unchanged.
+
 ## Library
 
 ### BE-05 — My Cinema: UserFilm and catalog retention (ADR-0019) · `Done` (PR #18)
@@ -1031,6 +1064,12 @@ lint, test, build.
 - **Deps:** none. **Modules:** `docs/decisions/0039-…`, `docs/decisions/README.md`, `docs/backlog.md` (P-05, L5 texts,
   BE-30a, BE-30, FE-30), `docs/glossary.md`.
 - **Contract:** none here (BE-30a writes it). **Scope:** in: docs only. **Tests:** none (docs).
+
+### OPS-25 — Away members leave rooms: decision and tasks (ADR-0042) · `In progress`
+- **Objective:** record the owner's decision (2026-12-15) that a member with no live connection for 3 minutes leaves the
+  room with the rules of Leave and can come back into the same membership; plan BE-32 and FE-32.
+- **Deps:** none. **Modules:** `docs/decisions/0042-…`, `docs/decisions/README.md`, `docs/backlog.md`.
+- **Contract:** none here (BE-32 amends §6 text). **Scope:** in: docs only. **Tests:** none (docs).
 
 ### OPS-22 — Search and link previews: decision and tasks (ADR-0040) · `Done`
 - **Objective:** record how Ithaca gets found in search and shows real link previews (owner, 2026-12-15: full scope,
