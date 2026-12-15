@@ -5,6 +5,7 @@ import { Button, ErrorState, LoadingState, MonoLabel, Poster, TicketCard, tmdbIm
 import { useExtendRoom } from '../api/useExtendRoom'
 import { useRoom } from '../api/useRoom'
 import { useRoomResult } from '../api/useRoomResult'
+import { ShareResult } from '../components/ShareResult'
 import { normalizeRoomCode } from '../roomCode'
 import { isNotInRoom } from '../roomMemory'
 import type { RoomMember, RoomPick, RoomResult } from '../types'
@@ -147,6 +148,12 @@ export function RoomResultPage() {
             </li>
           ))}
         </ol>
+      )}
+
+      {picks.length > 0 && (
+        <div className="flex flex-col items-start">
+          <ShareResult result={result.data} />
+        </div>
       )}
 
       {canExtend && (

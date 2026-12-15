@@ -9,23 +9,28 @@ import { queryKeys } from '@/shared/query'
 import type { RoomEventHandlers } from '@/shared/realtime'
 import type { Room, RoomDeckItem, RoomMember, RoomProgress } from '../types'
 
-const captured: { handlers: RoomEventHandlers; onSynced: (isReconnect: boolean) => void } = {
+const captured: { handlers: RoomEventHandlers; onSynced: (isReconnect: boolean) => void; live: boolean; available: boolean } = {
   handlers: {},
   onSynced: () => undefined,
+  live: true,
+  available: true,
 }
 vi.mock('@/shared/realtime', () => ({
   useRoomHub: ({ handlers, onSynced }: { handlers: RoomEventHandlers; onSynced: (isReconnect: boolean) => void }) => {
     captured.handlers = handlers
     captured.onSynced = onSynced
-    return { status: 'connected' }
+    return { status: captured.live ? 'connected' : 'disconnected', live: captured.live, available: captured.available }
   },
 }))
 
-import { COALESCE_MS, RECONNECT_JITTER_MS, useRoomLive } from './useRoomLive'
+import { COALESCE_MS, OFFLINE_POLL_MS, RECONNECT_JITTER_MS, useRoomLive } from './useRoomLive'
 
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  vi.restoreAllMocks()
+  captured.live = true
+  captured.available = true
 })
 
 const host: RoomMember = {
@@ -226,5 +231,68 @@ describe('useRoomLive', () => {
     vi.advanceTimersByTime(RECONNECT_JITTER_MS)
     expect(spy).toHaveBeenCalledTimes(1)
     expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.detail('POP-428') }) // no `exact`: deck, progress and result too
+  })
+
+  it('never polls while the hub is live', () => {
+    vi.useFakeTimers()
+    const client = new QueryClient()
+    const spy = vi.spyOn(client, 'invalidateQueries')
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    renderHook(() => useRoomLive('pop-428', true), { wrapper })
+    vi.advanceTimersByTime(OFFLINE_POLL_MS * 3)
+    document.dispatchEvent(new Event('visibilitychange'))
+    vi.advanceTimersByTime(COALESCE_MS)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('polls room and progress while not live and visible, and stops once live again', () => {
+    vi.useFakeTimers()
+    captured.live = false
+    const client = new QueryClient()
+    const spy = vi.spyOn(client, 'invalidateQueries')
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    const { rerender } = renderHook(() => useRoomLive('pop-428', true), { wrapper })
+
+    vi.advanceTimersByTime(OFFLINE_POLL_MS + 1)
+    expect(spy).toHaveBeenCalledTimes(2)
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.detail('POP-428'), exact: true })
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.progress('POP-428') })
+
+    captured.live = true
+    rerender()
+    vi.advanceTimersByTime(OFFLINE_POLL_MS * 3)
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not poll when realtime is off (mock API)', () => {
+    vi.useFakeTimers()
+    captured.live = false
+    captured.available = false
+    const client = new QueryClient()
+    const spy = vi.spyOn(client, 'invalidateQueries')
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    renderHook(() => useRoomLive('pop-428', true), { wrapper })
+    vi.advanceTimersByTime(OFFLINE_POLL_MS * 3)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('skips polls while hidden and refetches room and progress when the page comes back', () => {
+    vi.useFakeTimers()
+    captured.live = false
+    let visibility: DocumentVisibilityState = 'hidden'
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+    const client = new QueryClient()
+    const spy = vi.spyOn(client, 'invalidateQueries')
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    renderHook(() => useRoomLive('pop-428', true), { wrapper })
+
+    vi.advanceTimersByTime(OFFLINE_POLL_MS * 3)
+    expect(spy).not.toHaveBeenCalled()
+
+    visibility = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    vi.advanceTimersByTime(1)
+    expect(spy).toHaveBeenCalledTimes(2)
+    expect(spy).toHaveBeenCalledWith({ queryKey: queryKeys.rooms.detail('POP-428'), exact: true })
   })
 })

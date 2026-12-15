@@ -81,7 +81,7 @@ backend and can start at once (FE-01 after the owner approves the asset). Ops: O
 | Lane | Order | Notes |
 |---|---|---|
 | Backend | BE-01 → BE-09a → BE-02 → BE-03 → BE-04 → BE-05 → BE-06 → **BE-20** → BE-07 → BE-08 → BE-09 → BE-10 → BE-11 → BE-12 → BE-13 → BE-14a → BE-14 → BE-15a → BE-15 → BE-16a → BE-16 → BE-17 → BE-14b → BE-14c → BE-25a → BE-25 → BE-26 → BE-28a → BE-28 → BE-30a → BE-30 | BE-09a is a tiny contract task done early so FE-06 isn't blocked; BE-20 (half stars) goes next because it changes merged work; BE-15a needs only OPS-12 and may be pulled earlier; BE-06/BE-07 need only BE-01; the `a` contract tasks are small and may be pulled earlier so FE-13–15 can start |
-| Frontend | FE-01 (when approved) · FE-02 → FE-03 → FE-04 → FE-05 → FE-06 → FE-07 → FE-08 → FE-09 → **FE-20** → FE-10 → FE-11 → FE-12 → FE-13 → FE-14 → FE-15 → FE-23 → FE-24 → FE-25 → FE-27 → FE-28 → FE-30 | all on mocks; FE-27 needs only BE-28a and FE-24, so it may go before FE-25 |
+| Frontend | FE-01 (when approved) · FE-02 → FE-03 → FE-04 → FE-05 → FE-06 → FE-07 → FE-08 → FE-09 → **FE-20** → FE-10 → FE-11 → FE-12 → FE-13 → FE-14 → FE-15 → FE-23 → FE-24 → FE-25 → FE-27 → FE-28 → FE-30 → FE-33 | all on mocks; FE-27 needs only BE-28a and FE-24, so it may go before FE-25 |
 
 With a second agent per side, tasks with no path between them can also run in parallel (BE-05 ‖ BE-06, FE-07 ‖ FE-08).
 Two backend tasks that add EF migrations merge one at a time: the later one deletes its migration, updates from `main`,
@@ -245,6 +245,20 @@ lint, test, build.
 - **Acceptance:** at 375px with mocks, signed out: swipe, like, mood picks, import; register → My Cinema shows the
   likes; against the real API once BE-30 is Done. **Tests:** the guard mints a session and doesn't redirect; `/profile`
   still redirects; sign-in refetches the library; anonymous user on an `Account` 401 → sign-in.
+
+### FE-33 — Shareable result card (ADR-0043) · `Done` (PR #158)
+- **Objective:** after a room result, people share a picture of it to WhatsApp or Instagram Stories in two taps.
+- **Deps:** FE-11, FE-25. **Modules:** `src/features/rooms/` (a share button and sheet on `RoomResultPage`, the card
+  drawing), `src/shared/ui/share.ts` (sharing a file), docs/decisions/0043.
+- **Contract:** none. **Scope:** in: a "Share result" button on every result with picks; a sheet with a 9:16 (Stories)
+  or 1:1 (chats) preview; the card is drawn in the browser on a canvas with tokens and fonts: a match shows its poster,
+  title and year and "Our room matched on …"; a close call or blend shows up to 3 posters as "Our room's top 3"; the
+  wordmark and ithacamovies.com; never member names, votes or the room name. Shares the PNG with the OS share sheet
+  (Web Share with files) and downloads it where that isn't supported. Out: server-made images, mood picks and the solo
+  top 3 (can reuse the card later), any other change to the result page.
+- **Acceptance:** at 375px with mocks, a match and a close call each make a card in both sizes; share opens the sheet
+  on a phone and downloads on desktop. **Tests:** the button shows only with picks; share passes a PNG file; the fallback
+  downloads; the card text has no member names.
 
 ## Catalog & AI
 
@@ -787,6 +801,31 @@ lint, test, build.
 - **Acceptance:** at 375px with mocks: a member removed while away reloads the room and is back in with a toast; a full
   room shows the full message; against the real API once BE-32 is Done. **Tests:** the auto-rejoin path, a single try
   (no loop), the first-visit join form unchanged.
+
+### FE-34 — Live updates survive a locked phone · `Done` (PR #160)
+- **Objective:** a room screen keeps getting updates after the phone was locked or the network dropped (bug hunt
+  2026-12-15, #2): today the hub gives up after its 0/2/10/30 s retries, a failed first connect never retries, and
+  there is no polling fallback.
+- **Deps:** none (no contract change). **Modules:** `src/shared/realtime/` (`useRoomHub`), `src/features/rooms/api/useRoomLive.ts`,
+  `docs/realtime.md`.
+- **Scope:** in: keep reconnecting while mounted (5, 15, 30 s, then every 60 s) after SignalR's quick retries end or the
+  first start fails; no tries while the page is hidden; try at once when it becomes visible or the browser goes online;
+  rejoin the room and refetch after such a restart; while the screen is visible and not live, refetch the room every
+  10 s and once on becoming visible. Out: rejoining a room the server left the member out of (FE-32), any server change.
+- **Acceptance:** with mocks at 375px nothing changes while connected (no polling); unit tests cover the cases below.
+- **Tests:** restart after close; retry after a failed first start; instant retry on `visibilitychange`; polling only
+  while not live, stopping once live.
+
+### FE-35 — Your own vote counts once in the live progress · `Done` (PR #159)
+- **Objective:** "LIVE · N SWIPING" and your own "N OF M" never count your vote twice.
+- **Deps:** none (bug fix; no contract change). **Modules:** `src/features/rooms/api/` (`useCastVote`, `roomCache`).
+- **Problem:** the server publishes `voteCast` (with the voter's `votedCount`) before it answers `POST …/votes`, and
+  `useCastVote` then added +1 locally, so the voter showed one card ahead; the monotonic `Math.max` guard kept it there.
+- **Scope:** in: after a vote succeeds, raise your own `votedCount` to at least the number of cards in the cached deck
+  with a recorded vote that is no longer in flight (never increment). Out: a retried vote with another direction
+  (bug-hunt #10), the hub reconnect (FE-34).
+- **Acceptance:** event before or after the response, two fast swipes with one in flight, and a failed vote all leave
+  your count exact. **Tests:** those cases on `roomCache` and `useCastVote`.
 
 ## Library
 

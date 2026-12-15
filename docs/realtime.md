@@ -69,14 +69,21 @@ broadcasts immediately. Group name per room: `RoomEvents.GroupFor(roomId)` → `
 
 ## Client rules
 - `useRoomHub({ enabled, handlers })` is the only hub access. It opens one connection while mounted, auto-reconnects
-  (0, 2, 10, 30 s) and reports `connecting | connected | reconnecting | disconnected`.
+  (0, 2, 10, 30 s) and reports `connecting | connected | reconnecting | disconnected`. It never gives up while mounted
+  (FE-34): after those retries, or when a start fails, it starts again after 5, 15, 30 s and then every 60 s; it doesn't
+  try while the page is hidden and tries at once on `visibilitychange` to visible or `online` (a phone unlocked).
+  `live` is true only while connected and, with `room`, joined to the group (a failed `JoinRoom` is tried again when the page
+  comes back into view); `available` is false when realtime is off (mock API). Any connect after the first one, including
+  one that follows a failed first start, calls `onSynced(true)`.
 - `useRoomHub({ room: code, onSynced })` also invokes `JoinRoom(code)` after the first connect and after every reconnect (the
   server drops group membership with the connection), then calls `onSynced(isReconnect)`.
 - Rooms mount one persistent `useRoomLive(code, enabled)` inside `RoomLayout` (wrapping `/rooms/:code`, `/swipe`, and
   `/result`), disconnecting automatically once `status === 'closed'`. Hot-path events (`voteCast`, `deckExtended`) patch
   TanStack Query's cache directly (with incremental `?fromPosition=N` deck fetches); rare lobby/lifecycle events use a
   200 ms coalesced room refetch; `onSynced(true)` refetches all room queries after a short random jitter (0–400 ms) so
-  a server restart doesn't thundering-herd, while initial connect (`onSynced(false)`) does not double-fetch.
+  a server restart doesn't thundering-herd, while initial connect (`onSynced(false)`) does not double-fetch. While the hub is `available` but not `live` and the page
+  is visible, it refetches the room and progress every 10 s and when the page comes back into view (the full refetch
+  follows `onSynced(true)`); a live screen, or one on the mock API, never polls.
 - Votes and swipes are HTTP mutations (retry 0) with a client-generated id, never hub calls (ADR-0015).
 - Scaling out needs a SignalR backplane first (ADR-0016).
 

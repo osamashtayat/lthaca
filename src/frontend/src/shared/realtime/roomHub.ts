@@ -4,6 +4,12 @@ import { ROOM_HUB_PATH } from './events'
 /** SignalR's quick retries after a dropped connection. */
 const AUTOMATIC_RECONNECT_MS = [0, 2_000, 10_000, 30_000]
 
+/**
+ * Once SignalR's quick retries are spent (or the first start fails), `useRoomHub` starts the connection again after these
+ * delays, repeating the last one while mounted. Phones drop the socket on every lock, so giving up is never right.
+ */
+export const RESTART_DELAYS_MS = [5_000, 15_000, 30_000, 60_000]
+
 /** Builds (does not start) a connection to RoomHub. Same origin; the dev proxy / nginx forwards /hubs with websockets. */
 export function createRoomHubConnection(): HubConnection {
   return new HubConnectionBuilder()
