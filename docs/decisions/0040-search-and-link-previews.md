@@ -27,11 +27,12 @@ catalog film (843 today, several thousand at launch, L6). Everything else is one
 static pages.
 
 ## Decision
-1. **Page tags in the SPA (FE-31).** Each public page renders its own `<title>`, `<meta name="description">` and
-   `<link rel="canonical">` with React 19's built-in head tags (no new library), from one small component in
-   `src/shared/seo`. Titles end in " · Ithaca". The not-found page renders `<meta name="robots" content="noindex">`.
-   Tonight (`/`) renders `WebSite` JSON-LD. This is for Google, which renders the SPA; bots that don't render get
-   decision 3 for films and rooms and the site-wide tags for the rest.
+1. **Page tags in the SPA (FE-31).** Each public page calls one hook from `src/shared/seo` that sets its title,
+   description, `og:title`, `og:description` and canonical URL by updating the tags `index.html` already has (and adding
+   the canonical), and puts the site-wide values back when the page is left. Titles end in " · Ithaca". The not-found
+   page adds `<meta name="robots" content="noindex">`. `index.html` gains `WebSite` JSON-LD (the site name). This is for
+   Google, which renders the SPA; bots that don't render get decision 3 for films and rooms and the site-wide tags for
+   the rest.
 2. **robots.txt (FE-31)** in `public/`: allow everything except `/api/` and `/hubs/`, and name the sitemap. Private
    screens are **not** disallowed there: a crawler must fetch them to see their `noindex`.
 3. **Film and room tags at the edge (OPS-23).** The Worker also takes the routes `ithacamovies.com/films/*` and
@@ -76,7 +77,8 @@ static pages.
   public pages; the head is all crawlers need.
 - **Prerendering at build time:** can't cover a catalog that changes nightly, and would rebuild the site for every
   sync.
-- **A head library (react-helmet-async):** React 19 hoists `<title>`, `<meta>` and `<link>` itself.
+- **React 19 `<title>`/`<meta>` in components, or a head library (react-helmet-async):** they add second copies next
+  to the static tags in `index.html` (which non-rendering bots need), and browsers and crawlers read the first one.
 - **Slugs in film URLs (`/films/550-fight-club`):** a small ranking gain, but the slug rule would live in three places
   (C#, the Worker, the SPA) and old shared links would need redirects. Revisit with P-07.
 - **Room previews with the room's name or host:** leaks who is in a room to anyone holding the link preview.

@@ -1268,15 +1268,15 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
 ### FE-31 — Page tags, robots.txt and a lighter first load (ADR-0040) · `Todo`
 - **Objective:** each public page has its own title, description and canonical URL; crawlers find the sitemap; phones
   load less before the first screen.
-- **Deps:** OPS-22. **Modules:** `src/shared/seo/` (one `PageMeta` component), public pages (Tonight, Browse, Rooms,
+- **Deps:** OPS-22. **Modules:** `src/shared/seo/` (one `usePageMeta` hook), public pages (Tonight, Browse, Rooms,
   film details, Terms, Privacy, not found), `src/app/routes.tsx`, `index.html`, `public/robots.txt`.
-- **Contract:** none. **Scope:** in: React 19 head tags through `PageMeta` (titles end in " · Ithaca"); `noindex` on
-  the not-found page; `WebSite` JSON-LD on Tonight; `robots.txt` (allow all but `/api/` and `/hubs/`, `Sitemap:
+- **Contract:** none. **Scope:** in: a `usePageMeta` hook that updates `index.html`'s tags (titles end in " · Ithaca")
+  and restores them on leave; `noindex` on the not-found page; `WebSite` JSON-LD in `index.html`; `robots.txt` (allow all but `/api/` and `/hubs/`, `Sitemap:
   https://ithacamovies.com/sitemap.xml`); lazy routes except Tonight; `preconnect` to `image.tmdb.org`. Out: Worker and
   `_headers` (OPS-23), the sitemap (BE-31), any new library.
 - **Acceptance:** each public page shows its own title in the tab; the not-found page has `noindex`; the main bundle is
   smaller than before (numbers in the PR); a Lighthouse mobile run before and after is recorded in the PR.
-- **Tests:** a test that `PageMeta` renders title, description and canonical; existing page tests pass.
+- **Tests:** a test that `usePageMeta` sets title, description and canonical and restores them; existing page tests pass.
 
 ### BE-31 — Sitemap from the catalog (ADR-0040) · `Todo`
 - **Objective:** search engines can find every film page.
