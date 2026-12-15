@@ -36,7 +36,8 @@ static pages.
 2. **robots.txt (FE-31)** in `public/`: allow everything except `/api/` and `/hubs/`, and name the sitemap. Private
    screens are **not** disallowed there: a crawler must fetch them to see their `noindex`.
 3. **Film and room tags at the edge (OPS-23).** The Worker also takes the routes `ithacamovies.com/films/*` and
-   `ithacamovies.com/rooms/*`. It fetches the page from Pages and rewrites the head with `HTMLRewriter`:
+   `ithacamovies.com/rooms/*`. It fetches the page from Pages and rewrites the head (as built in OPS-23: a plain rewrite of our own
+   `index.html` tags rather than `HTMLRewriter`, so the Worker test runs in Node against the real file):
    - **Films:** title "Title (Year) · Ithaca", a description built from year, genres, runtime and the overview
      (cut at ≈155 characters), `og:title`, `og:description`, `og:image` (TMDB poster, w500), `og:url`, `canonical`
      and `Movie` JSON-LD (`name`, `datePublished`, `genre`, `image`, `description`, `duration`, `url`). Data comes from
