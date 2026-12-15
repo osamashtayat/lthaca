@@ -763,7 +763,7 @@ lint, test, build.
   room shows the full message; against the real API once BE-32 is Done. **Tests:** the auto-rejoin path, a single try
   (no loop), the first-visit join form unchanged.
 
-### BE-33 — Room result next steps: "We're watching this" and "Run it back" (ADR-0044) · `In progress`
+### BE-33 — Room result next steps: "We're watching this" and "Run it back" (ADR-0044) · `Done` (PR #162)
 - **Objective:** a room's result leads somewhere: the host names the film the group is watching, and can start the next
   round with the same friends without a new share link.
 - **Deps:** BE-12, BE-26, BE-32. **Modules:** `Domain/Rooms` (`Room.Watch`, `Room.PreviousRoomId`), `Application/Rooms`
