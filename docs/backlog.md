@@ -729,7 +729,7 @@ lint, test, build.
 - **Acceptance / Tests:** with mocks: a close call renders deck and recommended picks; the host extends and lands on
   swiping at "15 OF 30"; a non-host follows on `deckExtended`; no button after a match.
 
-### BE-32 — Away members leave rooms on their own (ADR-0042) · `Todo`
+### BE-32 — Away members leave rooms on their own (ADR-0042) · `In progress`
 - **Objective:** a room is never stuck because someone closed the tab: after 3 minutes without a live connection a
   member leaves with the rules of Leave, and comes back into the same membership when they return.
 - **Deps:** OPS-25. **Modules:** `Api/Hubs` (`RoomConnectionRegistry`: when each `(room, member)` lost its last
