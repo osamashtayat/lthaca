@@ -1265,7 +1265,7 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
   through the Worker (B1 chosen), which can inject per-room and per-film tags; generic tags first. Out: SEO pages.
 - **Acceptance:** a pasted link shows the Ithaca card in WhatsApp and iMessage.
 
-### FE-31 — Page tags, robots.txt and a lighter first load (ADR-0040) · `In progress`
+### FE-31 — Page tags, robots.txt and a lighter first load (ADR-0040) · `Done`
 - **Objective:** each public page has its own title, description and canonical URL; crawlers find the sitemap; phones
   load less before the first screen.
 - **Deps:** OPS-22. **Modules:** `src/shared/seo/` (one `usePageMeta` hook), public pages (Tonight, Browse, Rooms,

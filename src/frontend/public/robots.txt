@@ -1,0 +1,6 @@
+# ADR-0040 §2. Private screens are not disallowed here: crawlers must fetch them to see their noindex header.
+User-agent: *
+Disallow: /api/
+Disallow: /hubs/
+
+Sitemap: https://ithacamovies.com/sitemap.xml
