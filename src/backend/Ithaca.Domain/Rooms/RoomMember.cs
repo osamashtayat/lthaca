@@ -99,7 +99,7 @@ public sealed class RoomMember
 
     public void Leave(DateTimeOffset now) => LeftAt ??= now;
 
-    /// <summary>A user who left comes back to the same membership, in a free seat.</summary>
+    /// <summary>A member who left (or was away, ADR-0042) comes back to the same membership, in a free seat.</summary>
     public void Rejoin(int seat, DateTimeOffset now)
     {
         EnsureSeat(seat);

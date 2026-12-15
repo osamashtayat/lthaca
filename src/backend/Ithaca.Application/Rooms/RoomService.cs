@@ -21,10 +21,9 @@ public sealed class RoomService(
     RoomAccess access,
     RoomReader reader,
     ISessionManager sessions,
-    RoomReferee referee,
+    RoomDeparture departure,
     TasteProfileReader tastes,
     TastePickApplier picks,
-    RoomRejections rejections,
     IRoomEventPublisher events,
     TimeProvider time)
 {
@@ -37,7 +36,7 @@ public sealed class RoomService(
     /// </summary>
     private const int JoinAttempts = Room.MaxMembers + 1;
 
-    /// <summary>Tries at closing a room when a concurrent start changed it first (rooms carry a concurrency token).</summary>
+    /// <summary>Tries at closing a room when a concurrent start (or a leave) changed it first (rooms carry a concurrency token).</summary>
     private const int WriteAttempts = 3;
 
     /// <summary>
@@ -96,9 +95,11 @@ public sealed class RoomService(
     }
 
     /// <summary>
-    /// Idempotent: a present member gets the room again (no event). A signed-in user joins as themself (the name is
-    /// ignored); anyone else (anonymous, or a guest of another room, A1) becomes a new <see cref="Guest"/> and gets a guest
-    /// session for this room only. Joins are open in the lobby and while swiping.
+    /// Idempotent: a present member gets the room again (no event). Someone with an earlier membership of this room (a
+    /// user or anonymous user, or the guest whose session names this room) comes back as that member, votes kept, without a
+    /// name, also once the room is decided, to read its result (ADR-0042). Otherwise a signed-in account joins as themself
+    /// (the name is ignored), an anonymous user with a name, and anyone else (no session, or a guest of another room, A1)
+    /// becomes a new <see cref="Guest"/> with a session for this room only. New members join in the lobby and while swiping.
     /// </summary>
     public async Task<Result<RoomDto>> JoinAsync(string code, JoinRoomRequest request, CancellationToken ct)
     {
@@ -121,7 +122,7 @@ public sealed class RoomService(
                 return await reader.RoomDtoAsync(roomId, existing.Id, ct);
             }
 
-            if (!Room.AcceptsJoinsIn(room.Status))
+            if (existing is null ? !Room.AcceptsJoinsIn(room.Status) : !Room.AcceptsReturnsIn(room.Status))
             {
                 return RoomErrors.Closed;
             }
@@ -132,12 +133,17 @@ public sealed class RoomService(
             }
 
             var now = time.GetUtcNow();
-            if (actor is not { IsAccount: true } && string.IsNullOrEmpty(name))
+            if (existing is not null)
+            {
+                // Back after leaving or being away (ADR-0042): the same member, so the votes and the mood answer follow.
+                member = existing;
+                member.Rejoin(seat, now);
+            }
+            else if (actor is not { IsAccount: true } && string.IsNullOrEmpty(name))
             {
                 return Error.Validation("displayName", "Enter your name to join.");
             }
-
-            if (actor is { IsUser: true })
+            else if (actor is { IsUser: true })
             {
                 // An anonymous user joins like a guest, with a name, but keeps its session and solo data (ADR-0039); the
                 // name is staged and saved with the membership.
@@ -146,8 +152,7 @@ public sealed class RoomService(
                     return AuthErrors.Unauthenticated;
                 }
 
-                member = existing ?? db.RoomMembers.Add(RoomMember.ForUser(roomId, actor.Id, seat, now)).Entity;
-                member.Rejoin(seat, now);
+                member = db.RoomMembers.Add(RoomMember.ForUser(roomId, actor.Id, seat, now)).Entity;
             }
             else
             {
@@ -248,10 +253,9 @@ public sealed class RoomService(
     }
 
     /// <summary>
-    /// The caller leaves (the host too: the next longest-present member hosts). The last one out closes the room; otherwise
-    /// <see cref="RoomReferee"/> checks whether the members left now have a result. A guest's
-    /// session ends with it (owner's rule, BE-10): coming back means joining as a new guest. The leaver's "None of these"
-    /// goes with them (ADR-0036).
+    /// The caller leaves (the host too: the next longest-present member hosts), through <see cref="RoomDeparture"/>: the
+    /// last one out closes the room, otherwise the members left may now have a result; their "None of these" goes with
+    /// them (ADR-0036). A guest's session ends with it (owner's rule, BE-10): coming back means joining as a new guest.
     /// </summary>
     public async Task<Result> LeaveAsync(string code, CancellationToken ct)
     {
@@ -262,49 +266,10 @@ public sealed class RoomService(
         }
 
         var (roomId, memberId, actor) = membership.Value;
-        var now = time.GetUtcNow();
-        var member = await db.RoomMembers.SingleAsync(m => m.Id == memberId, ct);
-        member.Leave(now);
-        bool closes;
-        for (var attempt = 1; ; attempt++)
-        {
-            closes = !await db.RoomMembers.AnyAsync(m => m.RoomId == roomId && m.LeftAt == null && m.Id != memberId, ct)
-                && (await db.Rooms.SingleAsync(r => r.Id == roomId, ct)).Close(now);
-            try
-            {
-                await db.SaveChangesAsync(ct);
-                break;
-            }
-            catch (Exception e) when (WriteConflicts.IsWriteConflict(e) && closes && attempt < WriteAttempts)
-            {
-                // The host started the room at the same moment (rooms carry a concurrency token): read it again, close again.
-                await db.Rooms.Entry(await db.Rooms.SingleAsync(r => r.Id == roomId, ct)).ReloadAsync(ct);
-            }
-        }
+        await departure.LeaveAsync(roomId, memberId, ct);
         if (actor.IsGuest)
         {
             await sessions.SignOutAsync();
-        }
-
-        // A leaver stops counting as a "None of these" (ADR-0036); the others' count and the host's refresh follow.
-        var dropped = await rejections.DropAsync(memberId, ct);
-        await events.RemoveMemberAsync(roomId, memberId, ct);
-        var newHostMemberId = closes ? null : await access.FindHostIdAsync(roomId, ct);
-        await events.PublishAsync(roomId, RoomEvents.MemberLeft, new MemberLeftEvent(roomId, memberId, newHostMemberId), ct);
-        if (closes)
-        {
-            await events.PublishAsync(roomId, RoomEvents.RoomClosed, new RoomEvent(roomId), ct);
-            await events.ClearRoomAsync(roomId, ct);
-        }
-        else
-        {
-            if (dropped)
-            {
-                await rejections.PublishAsync(roomId, ct);
-            }
-
-            // Without the one who left, the rest may now agree or be done (owner, 2026-11-15; BE-12).
-            await referee.DecideIfDueAsync(roomId, ct);
         }
 
         return Result.Success();

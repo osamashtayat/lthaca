@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { isUser, RoomCodeForm, useCurrentUser } from '@/features/auth'
+import { usePageMeta } from '@/shared/seo'
 import { ButtonLink, MonoLabel, SegmentedControl, TicketCard } from '@/shared/ui'
 import { dayLabelFor, greetingFor } from '../greeting'
 
@@ -17,6 +18,8 @@ export function TonightPage({ now: given }: { now?: Date }) {
   const [now] = useState(() => given ?? new Date())
   const session = useCurrentUser()
   const [who, setWho] = useState<Who>('solo')
+  // The site-wide title and description in index.html are this page's.
+  usePageMeta({ path: '/' })
 
   // An anonymous user's name is the one typed to join a room, often empty (api-contract §4).
   const name = isUser(session.data) && session.data.displayName ? session.data.displayName : null

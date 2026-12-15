@@ -480,12 +480,18 @@ Rules (all in services; see docs/realtime.md for when each event is published):
   403 `room.not_member` anywhere else.
 - **Host** (owner's rule): the member present longest. The creator hosts while in the room; when the host leaves, hosting
   passes to the next longest-present member, guest or user. The last member to leave closes the room (`roomClosed`;
-  known gap: two last members leaving at the same moment can leave it open, issue #39).
-- **Join:** a present member gets 200 and no event (idempotent, even once closed). Otherwise `room.closed` once the
-  room is `result` or `closed`, then `room.full` with 8 present members. A user joins under their account name
-  (`displayName` ignored) and, after leaving, comes back as the same member (no longer host). Anyone else, including a
-  guest of another room (A1), needs `displayName` (400 `validation` on `displayName`) and becomes a new guest with a
-  session for this room only. Join answers with a fresh `XSRF-TOKEN`.
+  also when the last two leave at the same moment, issue #39, BE-32).
+- **Away** (ADR-0042, BE-32): a present member of a `lobby` or `swiping` room with no live hub connection for 3 minutes
+  (`Rooms:AwayAfter`) leaves with the rules of Leave (`memberLeft`, hosting passes on, the room may now be decided, the
+  last one out closes it), but is not signed out. A member who never connected to the hub is never away; after a
+  restart, everyone already in a room gets the full 3 minutes to reconnect. A decided room keeps its members.
+- **Join:** a present member gets 200 and no event (idempotent, even once closed). Someone with an earlier membership
+  of this room (a user or anonymous user, or the guest whose session names this room, e.g. after being away) comes back
+  as the same member, votes and mood answer kept, no longer host, without `displayName`, and may do so also once the
+  room is `result` (to read it; ADR-0042). Otherwise `room.closed` once the room is `result` or `closed`, then
+  `room.full` with 8 present members. A user joins under their account name (`displayName` ignored). Anyone else,
+  including a guest of another room (A1), needs `displayName` (400 `validation` on `displayName`) and becomes a new
+  guest with a session for this room only. Join answers with a fresh `XSRF-TOKEN`.
 - **Leave** (owner's rule): a guest's session ends with it (cookie cleared, fresh `XSRF-TOKEN`; `GET /api/auth/me` →
   401); coming back means joining as a new guest. A user stays signed in.
 - **Close** is host-only and idempotent (204 again); members still `GET` the room (`status: "closed"`), nobody joins.
@@ -1092,3 +1098,14 @@ Rules (server-side; the UI never decides them):
     `darker` steer the search; `different` asks the AI for a change of direction. Narrowing can leave an inverted year
     range, which is dropped (as in §5).
   - A turn has fewer than 3 picks only when fewer candidates are left; `[]` when none are.
+
+## 16. Search engines (BE-31, ADR-0040)
+
+| Method & path | Access | Body | Success | Errors |
+|---|---|---|---|---|
+| `GET /api/seo/sitemap.xml` | anon | — | 200 `application/xml` (sitemaps.org `urlset`), `Cache-Control: public, max-age=3600` | — |
+
+- Lists the public static pages (`/`, `/browse`, `/rooms`, `/terms`, `/privacy`, no `lastmod`) and `/films/{tmdbId}` for
+  every available film (`is_available`, A14), ordered by TMDB id, `lastmod` = the date of the film's last sync (UTC).
+  URLs use `Seo:SiteUrl` (an absolute https origin, checked at startup). Private screens are never listed.
+- Not for the SPA: the Worker serves it at `https://ithacamovies.com/sitemap.xml` (OPS-23), and `robots.txt` names it.

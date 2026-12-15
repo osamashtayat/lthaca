@@ -25,18 +25,33 @@ export function applyVoteCast(
   return { next: { ...progress, deckSize, members }, missed: false }
 }
 
-/** Bumps the caller's own `votedCount` locally after `POST …/votes` succeeds (capped at `deckSize`). */
-export function applyLocalVoteToProgress(
+/**
+ * Raises the caller's own `votedCount` to at least `atLeast` (capped at `deckSize`), never lowering it. The server's
+ * `voteCast` for the same vote usually arrives before the HTTP answer, so the caller never increments: it only makes
+ * sure its count has caught up with the votes the server confirmed (FE-35).
+ */
+export function raiseOwnVotedCount(
   progress: RoomProgress | undefined,
   memberId: string | undefined,
+  atLeast: number,
 ): RoomProgress | undefined {
   if (!progress || !memberId) return progress
   return {
     ...progress,
     members: progress.members.map((m) =>
-      m.memberId === memberId ? { ...m, votedCount: Math.min(progress.deckSize, m.votedCount + 1) } : m,
+      m.memberId === memberId
+        ? { ...m, votedCount: Math.max(m.votedCount, Math.min(progress.deckSize, atLeast)) }
+        : m,
     ),
   }
+}
+
+/**
+ * Cards in the cached deck with a vote the server has accepted: a swipe that is not one of the `pending` (in-flight)
+ * ones. A partly loaded deck only undercounts, which `raiseOwnVotedCount` ignores.
+ */
+export function confirmedVoteCount(items: RoomDeckItem[] | undefined, pending: ReadonlySet<string>): number {
+  return items?.filter((i) => i.swipe !== null && !pending.has(i.id)).length ?? 0
 }
 
 /**

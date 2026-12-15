@@ -66,7 +66,9 @@ Rules are in AGENTS.md §2; this page explains how to follow them. Copy the film
   (`PageRequest` is the base of every list query; `PagedResult<T>` is the response).
 - Writes: load, call entity methods, `SaveChangesAsync` **once**, then publish realtime. Exception: a resumable batch job
   (e.g. `CatalogSyncService`) may save once per batch; say so in the service's doc comment. Exception: `RoomReferee`
-  decides a room with its own save after the triggering request's commit (ADR-0026).
+  decides a room with its own save after the triggering request's commit (ADR-0026). Exception: `RoomDeparture` closes
+  an empty room with its own save after the leave's commit, so the last two leaving at once can't both miss it (issue
+  #39, ADR-0042).
 - Configurations: `Infrastructure/Persistence/Configurations/<Entity>Configuration.cs`, explicit table and index names,
   snake_case via `EFCore.NamingConventions`. Vectors: `HasColumnType($"vector({N})")` + converter from `float[]` + HNSW index.
 - Migrations: `/new-migration` or AGENTS.md §1. Generated files are `generated_code` in `.editorconfig`; never edit an

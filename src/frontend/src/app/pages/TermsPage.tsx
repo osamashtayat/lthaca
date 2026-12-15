@@ -39,5 +39,5 @@ const items: LegalItem[] = [
 
 /** `/terms`: the Terms of Use (L5). */
 export function TermsPage() {
-  return <LegalPage title="Terms of Use" items={items} />
+  return <LegalPage title="Terms of Use" path="/terms" items={items} />
 }

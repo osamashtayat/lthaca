@@ -10,6 +10,7 @@ import { useRoom } from '../api/useRoom'
 import { useRoomDeck } from '../api/useRoomDeck'
 import { useRoomProgress } from '../api/useRoomProgress'
 import { normalizeRoomCode } from '../roomCode'
+import { isNotInRoom } from '../roomMemory'
 
 /**
  * "Group — swipe": the shared deck. Right = I'd watch it, left = not for me, up = I've seen it (the result shows who
@@ -30,7 +31,7 @@ export function RoomSwipePage() {
   const finish = useFinishRoom(key)
 
   if (room.isPending || session.isPending) return <LoadingState label="Opening the room…" />
-  if (room.isError && room.error instanceof ApiError && (room.error.status === 401 || room.error.code === 'room.not_member')) {
+  if (room.isError && isNotInRoom(room.error)) {
     return <Navigate to={`/rooms/${encodeURIComponent(key)}`} replace />
   }
   if (room.isError) return <ErrorState error={room.error} onRetry={() => void room.refetch()} />

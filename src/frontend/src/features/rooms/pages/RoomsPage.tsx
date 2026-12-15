@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { isAccount, useCurrentUser } from '@/features/auth'
 import { serverFieldError, toUserMessage } from '@/shared/api'
+import { usePageMeta } from '@/shared/seo'
 import { Button, LoadingState, SegmentedControl, TextField, TicketCard } from '@/shared/ui'
 import { useCreateRoom } from '../api/useCreateRoom'
 import { MODE_OPTIONS, normalizeRoomCode, parseRoomMode } from '../roomCode'
@@ -13,6 +14,11 @@ export function RoomsPage() {
   const navigate = useNavigate()
   const session = useCurrentUser()
   const create = useCreateRoom()
+  usePageMeta({
+    title: 'Movie night with friends',
+    description: 'Open a room, share the link, and everyone swipes until you all agree on one film. Friends join without an account.',
+    path: '/rooms',
+  })
   const [params] = useSearchParams()
   const [name, setName] = useState('')
   const [mode, setMode] = useState<RoomMode>(() => parseRoomMode(params.get('mode')))

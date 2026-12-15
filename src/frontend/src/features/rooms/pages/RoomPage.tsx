@@ -9,9 +9,7 @@ import { Lobby } from '../components/Lobby'
 import { MoodStep } from '../components/MoodStep'
 import { TasteStep } from '../components/TasteStep'
 import { normalizeRoomCode } from '../roomCode'
-
-/** The caller is simply not in this room (yet): no session, or a session that belongs to someone else's room. */
-const isNotMember = (error: unknown) => error instanceof ApiError && (error.status === 401 || error.code === 'room.not_member')
+import { isNotInRoom } from '../roomMemory'
 
 /**
  * `/rooms/:code` — the way in and the lobby. A member sees the lobby (live), anyone else the preview with a join form.
@@ -28,7 +26,7 @@ export function RoomPage() {
   const [skipped, setSkipped] = useState(false)
 
   if (room.isPending || session.isPending) return <LoadingState label="Opening the room…" />
-  if (room.isError && isNotMember(room.error)) return <JoinRoom code={key} isAccount={isAccount(session.data)} />
+  if (room.isError && isNotInRoom(room.error)) return <JoinRoom code={key} isAccount={isAccount(session.data)} />
   if (room.isError) return <ErrorState error={room.error} onRetry={() => void room.refetch()} />
 
   const { status } = room.data

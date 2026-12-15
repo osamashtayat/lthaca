@@ -7,6 +7,7 @@ import { resetMockImports } from '@/mocks/importStore'
 import { resetMockTaste } from '@/mocks/tasteStore'
 import { resetMockRooms } from '@/mocks/roomStore'
 import { server } from '@/mocks/server'
+import { roomMemory } from '@/features/rooms/roomMemory'
 
 // jsdom (used by component tests, opted in per file) doesn't implement the modal <dialog> API; this minimal stand-in
 // sets `open` and fires `close` like the browser does. It does not model focus trapping.
@@ -35,6 +36,7 @@ afterEach(() => {
   resetMockRooms()
   resetMockTaste()
   resetMockImports()
+  roomMemory.clear()
 })
 
 afterAll(() => server.close())

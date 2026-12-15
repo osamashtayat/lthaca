@@ -8,6 +8,7 @@ using Ithaca.Application.Imports;
 using Ithaca.Application.Library;
 using Ithaca.Application.Moods;
 using Ithaca.Application.Rooms;
+using Ithaca.Application.Seo;
 using Ithaca.Application.Taste;
 using Ithaca.Application.Users;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<WikidataEnricher>(); // collaborator of CatalogSyncService only, not a use-case service
         services.AddScoped<FilmEmbedder>(); // collaborator of CatalogSyncService only, not a use-case service
         services.AddScoped<FilmTrailerService>();
+        services.AddScoped<SitemapService>();
         services.AddScoped<AuthService>();
         services.AddScoped<AnonymousService>();
         services.AddSingleton<AiBudget>(); // the daily AI spend cap and the one caller of ILlmClient; singleton: it holds the day's count
@@ -47,7 +49,8 @@ public static class DependencyInjection
         services.AddScoped<RoomReader>(); // collaborator of RoomService, RoomDeckService and RoomReferee, not a use-case service
         services.AddScoped<RoomRejections>(); // collaborator of RoomResultService and RoomService (ADR-0036), not a use-case service
         services.AddScoped<RoomDealer>(); // collaborator of RoomDeckService and RoomReferee, not a use-case service
-        services.AddScoped<RoomReferee>(); // collaborator of RoomDeckService, RoomService and RoomResultService, not a use-case service
+        services.AddScoped<RoomReferee>(); // collaborator of RoomDeckService, RoomService, RoomDeparture and RoomResultService, not a use-case service
+        services.AddScoped<RoomDeparture>(); // collaborator of RoomService and RoomPresenceService (ADR-0042), not a use-case service
         services.AddScoped<GuestUpgrade>(); // collaborator of SignInCompletion and AnonymousUpgrade, not a use-case service
         services.AddScoped<AnonymousUpgrade>(); // collaborator of SignInCompletion and AnonymousService, not a use-case service
         services.AddScoped<SignInCompletion>(); // collaborator of AuthService and PasswordResetService, not a use-case service
@@ -56,6 +59,7 @@ public static class DependencyInjection
         services.AddScoped<RoomPickExplainer>(); // collaborator of RoomResultService only, not a use-case service
         services.AddScoped<RoomResultService>();
         services.AddScoped<RoomMembershipService>();
+        services.AddScoped<RoomPresenceService>();
         services.AddScoped<LibraryService>();
         services.AddScoped<TasteProfileReader>(); // collaborator of TasteService, DeckService, RoomService and RoomDealer, not a use-case service
         services.AddScoped<TasteFinder>(); // collaborator of TasteService and RoomDealer, not a use-case service

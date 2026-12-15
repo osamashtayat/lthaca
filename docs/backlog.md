@@ -40,6 +40,8 @@ flowchart LR
   BE29a --> FE29[FE-29 mood picks screens]
   OPS21[OPS-21 anonymous accounts decision] --> BE30a[BE-30a anonymous contract] --> BE30[BE-30 anonymous accounts]
   BE30a --> FE30[FE-30 try without signing in]
+  OPS22[OPS-22 search decision] --> BE31[BE-31 sitemap] & FE31[FE-31 page tags + lighter load]
+  BE31 & FE31 --> OPS23[OPS-23 edge tags + noindex]
   OPS12[OPS-12 import + half-star decision] --> BE15a[BE-15a import contract] --> BE15[BE-15 import]
   BE05 --> OPS12
   BE05 --> BE20[BE-20 half-star ratings] --> BE15
@@ -79,7 +81,7 @@ backend and can start at once (FE-01 after the owner approves the asset). Ops: O
 | Lane | Order | Notes |
 |---|---|---|
 | Backend | BE-01 → BE-09a → BE-02 → BE-03 → BE-04 → BE-05 → BE-06 → **BE-20** → BE-07 → BE-08 → BE-09 → BE-10 → BE-11 → BE-12 → BE-13 → BE-14a → BE-14 → BE-15a → BE-15 → BE-16a → BE-16 → BE-17 → BE-14b → BE-14c → BE-25a → BE-25 → BE-26 → BE-28a → BE-28 → BE-30a → BE-30 | BE-09a is a tiny contract task done early so FE-06 isn't blocked; BE-20 (half stars) goes next because it changes merged work; BE-15a needs only OPS-12 and may be pulled earlier; BE-06/BE-07 need only BE-01; the `a` contract tasks are small and may be pulled earlier so FE-13–15 can start |
-| Frontend | FE-01 (when approved) · FE-02 → FE-03 → FE-04 → FE-05 → FE-06 → FE-07 → FE-08 → FE-09 → **FE-20** → FE-10 → FE-11 → FE-12 → FE-13 → FE-14 → FE-15 → FE-23 → FE-24 → FE-25 → FE-27 → FE-28 → FE-30 | all on mocks; FE-27 needs only BE-28a and FE-24, so it may go before FE-25 |
+| Frontend | FE-01 (when approved) · FE-02 → FE-03 → FE-04 → FE-05 → FE-06 → FE-07 → FE-08 → FE-09 → **FE-20** → FE-10 → FE-11 → FE-12 → FE-13 → FE-14 → FE-15 → FE-23 → FE-24 → FE-25 → FE-27 → FE-28 → FE-30 → FE-33 | all on mocks; FE-27 needs only BE-28a and FE-24, so it may go before FE-25 |
 
 With a second agent per side, tasks with no path between them can also run in parallel (BE-05 ‖ BE-06, FE-07 ‖ FE-08).
 Two backend tasks that add EF migrations merge one at a time: the later one deletes its migration, updates from `main`,
@@ -243,6 +245,20 @@ lint, test, build.
 - **Acceptance:** at 375px with mocks, signed out: swipe, like, mood picks, import; register → My Cinema shows the
   likes; against the real API once BE-30 is Done. **Tests:** the guard mints a session and doesn't redirect; `/profile`
   still redirects; sign-in refetches the library; anonymous user on an `Account` 401 → sign-in.
+
+### FE-33 — Shareable result card (ADR-0043) · `Done` (PR #158)
+- **Objective:** after a room result, people share a picture of it to WhatsApp or Instagram Stories in two taps.
+- **Deps:** FE-11, FE-25. **Modules:** `src/features/rooms/` (a share button and sheet on `RoomResultPage`, the card
+  drawing), `src/shared/ui/share.ts` (sharing a file), docs/decisions/0043.
+- **Contract:** none. **Scope:** in: a "Share result" button on every result with picks; a sheet with a 9:16 (Stories)
+  or 1:1 (chats) preview; the card is drawn in the browser on a canvas with tokens and fonts: a match shows its poster,
+  title and year and "Our room matched on …"; a close call or blend shows up to 3 posters as "Our room's top 3"; the
+  wordmark and ithacamovies.com; never member names, votes or the room name. Shares the PNG with the OS share sheet
+  (Web Share with files) and downloads it where that isn't supported. Out: server-made images, mood picks and the solo
+  top 3 (can reuse the card later), any other change to the result page.
+- **Acceptance:** at 375px with mocks, a match and a close call each make a card in both sizes; share opens the sheet
+  on a phone and downloads on desktop. **Tests:** the button shows only with picks; share passes a PNG file; the fallback
+  downloads; the card text has no member names.
 
 ## Catalog & AI
 
@@ -727,6 +743,50 @@ lint, test, build.
 - **Acceptance / Tests:** with mocks: a close call renders deck and recommended picks; the host extends and lands on
   swiping at "15 OF 30"; a non-host follows on `deckExtended`; no button after a match.
 
+### BE-32 — Away members leave rooms on their own (ADR-0042) · `Done`
+- **Objective:** a room is never stuck because someone closed the tab: after 3 minutes without a live connection a
+  member leaves with the rules of Leave, and comes back into the same membership when they return.
+- **Deps:** OPS-25. **Modules:** `Api/Hubs` (`RoomConnectionRegistry`: when each `(room, member)` lost its last
+  connection; `RoomHub`), a presence `BackgroundService` in the Api or Infrastructure (schedules and calls one service),
+  `Application/Rooms` (one shared leave path used by `RoomService.LeaveAsync` and the away sweep; `JoinAsync` brings back
+  an earlier membership), an options class `Rooms` (`AwayAfter` 3 min, sweep interval 30 s) with `AddValidatedOptions`,
+  docs/realtime.md, docs/api-contract.md §6 (text only: no new shapes or codes).
+- **Contract:** §6 Host, Join and Leave as ADR-0042 decisions 2–4; `memberLeft` already covers a disconnect.
+- **Scope:** in: ADR-0042 decisions 1–6; fix issue #39 in the shared leave path (the room closes when the last two
+  leave at once). Out: screens (FE-32); the hub's give-up-after-45-s reconnect (separate frontend work).
+- **Acceptance:** a host away > `AwayAfter` → the next member hosts (`memberLeft` with `newHostMemberId`); every member
+  away → the room closes (`roomClosed`); a reconnect within `AwayAfter` changes nothing; the last away member of a swiping
+  room lets the referee decide; a returning guest (same cookie) or user rejoins the same member id with votes kept,
+  without `displayName`, also once the room is `result`; a decided room's members are never swept; two last members
+  leaving at once close the room.
+- **Tests:** registry unit tests with `FakeTimeProvider`; slice tests for each acceptance line; the sweep service with a
+  fake clock (no real waiting).
+
+### FE-32 — Back into the room after being away (ADR-0042) · `Done`
+- **Objective:** someone who was away comes back to their room without the join form.
+- **Deps:** BE-32 (behaviour; no new shapes, so mocks can start once OPS-25 is merged). **Modules:**
+  `src/features/rooms/` (`RoomLayout` / `useRoom` / `useJoinRoom`, the pages' `room.not_member` handling), `src/mocks/`
+  (join brings back an earlier membership, without a name).
+- **Contract:** §6 Join as amended by BE-32.
+- **Scope:** in: when a room the member had open answers `room.not_member`, call join once without a name; on success
+  `notify` "You were away, so you left the room. You're back in." and carry on where the room is (lobby, swipe or
+  result); on `room.full` / `room.closed` the usual message; a first visit to a room still shows the join form. Out: any
+  presence logic in the client (the server decides).
+- **Acceptance:** at 375px with mocks: a member removed while away reloads the room and is back in with a toast; a full
+  room shows the full message; against the real API once BE-32 is Done. **Tests:** the auto-rejoin path, a single try
+  (no loop), the first-visit join form unchanged.
+
+### FE-35 — Your own vote counts once in the live progress · `Done` (PR #159)
+- **Objective:** "LIVE · N SWIPING" and your own "N OF M" never count your vote twice.
+- **Deps:** none (bug fix; no contract change). **Modules:** `src/features/rooms/api/` (`useCastVote`, `roomCache`).
+- **Problem:** the server publishes `voteCast` (with the voter's `votedCount`) before it answers `POST …/votes`, and
+  `useCastVote` then added +1 locally, so the voter showed one card ahead; the monotonic `Math.max` guard kept it there.
+- **Scope:** in: after a vote succeeds, raise your own `votedCount` to at least the number of cards in the cached deck
+  with a recorded vote that is no longer in flight (never increment). Out: a retried vote with another direction
+  (bug-hunt #10), the hub reconnect (FE-34).
+- **Acceptance:** event before or after the response, two fast swipes with one in flight, and a failed vote all leave
+  your count exact. **Tests:** those cases on `roomCache` and `useCastVote`.
+
 ## Library
 
 ### BE-05 — My Cinema: UserFilm and catalog retention (ADR-0019) · `Done` (PR #18)
@@ -1042,6 +1102,18 @@ lint, test, build.
 - **Acceptance:** the CSP admits the beacon; `scripts/metrics.sql` runs on a migrated database; the Privacy page names
   the service. **Tests:** frontend tests and the CI Docker smoke; the SQL run once against a local database.
 
+### OPS-25 — Away members leave rooms: decision and tasks (ADR-0042) · `Done`
+- **Objective:** record the owner's decision (2026-12-15) that a member with no live connection for 3 minutes leaves the
+  room with the rules of Leave and can come back into the same membership; plan BE-32 and FE-32.
+- **Deps:** none. **Modules:** `docs/decisions/0042-…`, `docs/decisions/README.md`, `docs/backlog.md`.
+- **Contract:** none here (BE-32 amends §6 text). **Scope:** in: docs only. **Tests:** none (docs).
+
+### OPS-22 — Search and link previews: decision and tasks (ADR-0040) · `Done`
+- **Objective:** record how Ithaca gets found in search and shows real link previews (owner, 2026-12-15: full scope,
+  film pages included), and plan the work so BE-31, FE-31 and OPS-23 can start.
+- **Deps:** none. **Modules:** `docs/decisions/0040-…`, `docs/decisions/README.md`, `docs/backlog.md`.
+- **Contract:** none here (BE-31 writes it). **Scope:** in: docs only. **Tests:** none (docs).
+
 ### BE-17 — Remove the contract-stub plumbing · `Done` (PR #67)
 - **Objective:** no stubs left. **Deps:** BE-12, BE-14, BE-15, BE-16. **Modules:** `ErrorCodes.cs`,
   `ErrorStatusCodes.cs`, `problem.ts`, stub test.
@@ -1262,12 +1334,55 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
   banner (only essential cookies are used; revisit if analytics are added, L8).
 - **Acceptance:** pages reachable from Welcome and the footer; deletion removes the account and signs out.
 
-### FE-18 — Link previews for shared rooms and films · `Done` (site-wide tags, image and icons; per-room/film injection moved to the Worker in OPS-07, #84; `og:image` hardcodes `https://ithacamovies.com`, keep in sync with the domain)
+### FE-18 — Link previews for shared rooms and films · `Done` (site-wide tags, image and icons; per-room/film injection built in OPS-23 (ADR-0040, #84); `og:image` hardcodes `https://ithacamovies.com`, keep in sync with the domain)
 - **Objective:** a room link pasted into WhatsApp or iMessage shows a proper title and image.
 - **Deps:** OPS-06. **Modules:** `index.html`, an Open Graph image, (option B) the Worker.
 - **Scope:** in: site-wide Open Graph/Twitter tags and image, app icons and theme colour. Per-room or per-film previews
   through the Worker (B1 chosen), which can inject per-room and per-film tags; generic tags first. Out: SEO pages.
 - **Acceptance:** a pasted link shows the Ithaca card in WhatsApp and iMessage.
+
+### FE-31 — Page tags, robots.txt and a lighter first load (ADR-0040) · `Done`
+- **Objective:** each public page has its own title, description and canonical URL; crawlers find the sitemap; phones
+  load less before the first screen.
+- **Deps:** OPS-22. **Modules:** `src/shared/seo/` (one `usePageMeta` hook), public pages (Tonight, Browse, Rooms,
+  film details, Terms, Privacy, not found), `src/app/routes.tsx`, `index.html`, `public/robots.txt`.
+- **Contract:** none. **Scope:** in: a `usePageMeta` hook that updates `index.html`'s tags (titles end in " · Ithaca")
+  and restores them on leave; `noindex` on the not-found page; `WebSite` JSON-LD in `index.html`; `robots.txt` (allow all but `/api/` and `/hubs/`, `Sitemap:
+  https://ithacamovies.com/sitemap.xml`); lazy routes except Tonight; `preconnect` to `image.tmdb.org`. Out: Worker and
+  `_headers` (OPS-23), the sitemap (BE-31), any new library.
+- **Acceptance:** each public page shows its own title in the tab; the not-found page has `noindex`; the main bundle is
+  smaller than before (numbers in the PR); a Lighthouse mobile run before and after is recorded in the PR.
+- **Tests:** a test that `usePageMeta` sets title, description and canonical and restores them; existing page tests pass.
+
+### BE-31 — Sitemap from the catalog (ADR-0040) · `Done`
+- **Objective:** search engines can find every film page.
+- **Deps:** OPS-22. **Modules:** `Ithaca.Application/Seo/` (`SitemapService`), `SeoController`, contract
+  (`docs/api-contract.md`, `contracts/openapi.json`).
+- **Contract:** new `GET /api/seo/sitemap.xml`, anonymous, `application/xml`, `Cache-Control: public, max-age=3600`.
+  No frontend task waits on it, so the contract lands in this PR (AGENTS.md §4.3).
+- **Scope:** in: a sitemaps.org `urlset` with the static public pages (`/`, `/browse`, `/rooms`, `/terms`,
+  `/privacy`) and every available film (`/films/{tmdbId}`, `lastmod` = `SyncedAt` date); the base URL from an options
+  class (`Seo:SiteUrl`, validated as an absolute https URL). Out: a sitemap index (only near 50,000 URLs), the Worker
+  route (OPS-23).
+- **Acceptance:** the XML validates against the sitemaps.org schema; unavailable films are left out.
+- **Tests:** slice test (seeded films → URLs and `lastmod`; an unavailable film absent), contract test.
+
+### OPS-23 — Film and room tags at the edge, noindex headers, sitemap route (ADR-0040) · `Done` (repo parts; live checks in docs/deployment.md after the next deploy)
+- **Objective:** shared film and room links show real previews; film pages carry their own tags before JavaScript;
+  private screens stay out of search. Closes #84.
+- **Deps:** OPS-07, BE-31, FE-31. **Modules:** `deploy/cloudflare-worker/` (routes, head rewrite, test),
+  `deploy/pages/_headers`, `docs/deployment.md`.
+- **Contract:** none (reads `GET /api/films/{tmdbId}` and `GET /api/seo/sitemap.xml`).
+- **Scope:** in: Worker routes `ithacamovies.com/films/*`, `/rooms/*` and `/sitemap.xml`; film head rewrite (title,
+  description, `og:*`, canonical, `Movie` JSON-LD without `aggregateRating`), edge cache for a day, 404 + `noindex`
+  for `film.not_found`, unchanged page when the API is slow (> 1.5 s) or down; fixed room text with no room data;
+  `X-Robots-Tag: noindex` for the private paths in ADR-0040 §5; the owner's Search Console and Bing steps in
+  `docs/deployment.md`. First check that a Worker route in front of the Pages custom domain gets the page with
+  `fetch(request)`; otherwise fetch the `*.pages.dev` URL from a `PAGES_ORIGIN` var.
+- **Acceptance:** `curl https://ithacamovies.com/films/550` shows the film's title and `og:image` in the HTML; a room
+  link shows the room card in WhatsApp; `/films/999999999` answers 404; `/deck` answers with `X-Robots-Tag: noindex`;
+  Google's Rich Results Test sees a valid `Movie`; `/sitemap.xml` serves the XML.
+- **Tests:** `node --test` in the Worker folder: film rewrite, room rewrite, 404 path, API-down fallback, sitemap route.
 
 ### OPS-11 — Pre-launch quality pass · `Todo`
 - **Objective:** check the finished app the way users will meet it.
@@ -1340,6 +1455,7 @@ email: Resend; errors: Sentry, EU) ready for anyone who asks. The TMDB sentence 
 | P-04 | Room extras: Nudge / invited seats, "Restart with the same friends", tiebreak, "Swipe 6 more", "Run it back", shared watchlist ("FROM SAMI") | Invites and nudges border on notifications (ADR-0014). |
 | P-05 | ~~Anonymous solo "Just swipe"~~ | Rejected by the owner (A3), then accepted in a wider form (2026-12-10): ADR-0039, BE-30a, BE-30, FE-30. |
 | P-06 | "Learning" chips on the solo deck (+ Mysteries, − Horror) | Needs a contract for deck signals. |
+| P-07 | **Public list pages** from our catalog for search: "Feel-good films for a group night", genre and mood lists, "films like X" from embeddings; indexable, each with a "Swipe these with friends" button. | Needs the owner's approval and content rules; ADR-0040 consequences. |
 
 ## Open questions for the owner
 
