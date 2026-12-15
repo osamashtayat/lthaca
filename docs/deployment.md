@@ -214,6 +214,17 @@ pages from there.
    step), then submit the same sitemap.
 3. A few days later, Search Console → Pages shows which film pages are indexed and why others aren't.
 
+## Owner metrics page (ADR-0046)
+
+The daily product numbers live at `https://ithacamovies.com/owner`, for the owner only. Everyone else, and you without
+the key, sees Page Not Found.
+
+1. On the server: `openssl rand -hex 32`, put it in `/opt/ithaca/.env` as `Owner__MetricsKey=<value>`, then redeploy
+   (or `docker compose -f docker-compose.prod.yml up -d api`).
+2. On each phone or laptop, open `https://ithacamovies.com/owner#key=<value>` once. The key is kept on that device and
+   leaves the address bar; afterwards `/owner` is enough. Don't bookmark or share the link with the key in it.
+3. To lock every device out, change the value and redeploy. "Forget key on this device" removes it from one device.
+
 ## Troubleshooting
 - **`/api/...` returns the SPA's HTML:** the Worker routes aren't matching. Check Workers → `ithaca-api-proxy` →
   Settings → Domains & Routes shows both routes on the `ithacamovies.com` zone.

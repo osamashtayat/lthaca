@@ -1,12 +1,11 @@
 import type { ComponentType } from 'react'
 import type { RouteObject } from 'react-router'
 import { AppShell } from '@/app/layout/AppShell'
-import { NotFoundPage } from '@/app/pages/NotFoundPage'
 import { RouteErrorPage } from '@/app/pages/RouteErrorPage'
 // Auth is in the main bundle anyway (the shell and Tonight use it), so its pages aren't split off.
 import { ForgotPasswordPage, RequireAccount, RequireSession, ResetPasswordPage, SignInPage, VerifyEmailPage } from '@/features/auth'
 import { TonightPage } from '@/features/tonight'
-import { LoadingState } from '@/shared/ui'
+import { LoadingState, NotFoundPage } from '@/shared/ui'
 
 /**
  * Loads a page's feature only when its route is first visited, so phones download less before the first screen
@@ -70,6 +69,8 @@ export const routes: RouteObject[] = [
       { path: '/verify-email', element: <VerifyEmailPage /> },
       // Reference slice: the one real page.
       { path: '/films/:tmdbId', lazy: page(() => import('@/features/films'), (m) => m.FilmPage) },
+      // The owner's metrics (ADR-0046): Page Not Found to anyone without the server's key. Linked from nowhere.
+      { path: '/owner', lazy: page(() => import('@/features/owner'), (m) => m.OwnerPage) },
       // Dev builds only: the import is dynamic, so production bundles don't contain the page at all.
       ...(import.meta.env.DEV
         ? [

@@ -629,4 +629,38 @@ const roomHandlers = [
   }),
 ]
 
-export const handlers = [...healthHandlers, ...authHandlers, ...profileHandlers, ...filmHandlers, ...libraryHandlers, ...watchlistHandlers, ...deckHandlers, ...moodHandlers, ...tasteHandlers, ...importHandlers, ...roomHandlers]
+/**
+ * The owner's metrics (ADR-0046). Only `MOCK_OWNER_KEY` answers (open `/owner#key=mock-owner-key` on the dev server);
+ * any other key, or none, gets the 404 of an unknown address. Stateless: the numbers are made up from the day.
+ */
+export const MOCK_OWNER_KEY = 'mock-owner-key'
+
+type OwnerCounts = ResponseOf<'/api/owner/metrics/{days}', 'get', 200>['total']
+
+function mockOwnerCounts(seed: number): OwnerCounts {
+  const n = (factor: number) => Math.round(((seed * 37) % 11) * factor)
+  return {
+    newUsers: n(3), accounts: n(1), soloDecks: n(2), swipes: n(40), moodQueries: n(1), rooms: n(0.5), roomsTwoPlus: n(0.3),
+    votes: n(12), results: n(0.4), matches: n(0.2), guests: n(0.6), imports: n(0.1),
+  }
+}
+
+const ownerHandlers = [
+  http.get(apiPath('/api/owner/metrics/{days}'), ({ params, request }) => {
+    const days = Number(params.days)
+    if (request.headers.get('X-Owner-Key') !== MOCK_OWNER_KEY || !Number.isInteger(days) || days < 1 || days > 90) {
+      return problem(404, 'not_found')
+    }
+    const today = new Date()
+    const rows = Array.from({ length: days }, (_, back) => {
+      const day = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() - back))
+      return { day: day.toISOString().slice(0, 10), counts: mockOwnerCounts(day.getUTCDate() + 1) }
+    })
+    const total = Object.fromEntries(
+      Object.keys(mockOwnerCounts(0)).map((k) => [k, rows.reduce((sum, r) => sum + r.counts[k as keyof OwnerCounts], 0)]),
+    ) as OwnerCounts
+    return HttpResponse.json<ResponseOf<'/api/owner/metrics/{days}', 'get', 200>>({ timeZone: 'Asia/Amman', days: rows, total })
+  }),
+]
+
+export const handlers = [...healthHandlers, ...authHandlers, ...profileHandlers, ...filmHandlers, ...libraryHandlers, ...watchlistHandlers, ...deckHandlers, ...moodHandlers, ...tasteHandlers, ...importHandlers, ...roomHandlers, ...ownerHandlers]
