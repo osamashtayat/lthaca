@@ -40,6 +40,8 @@ flowchart LR
   BE29a --> FE29[FE-29 mood picks screens]
   OPS21[OPS-21 anonymous accounts decision] --> BE30a[BE-30a anonymous contract] --> BE30[BE-30 anonymous accounts]
   BE30a --> FE30[FE-30 try without signing in]
+  OPS22[OPS-22 search decision] --> BE31[BE-31 sitemap] & FE31[FE-31 page tags + lighter load]
+  BE31 & FE31 --> OPS23[OPS-23 edge tags + noindex]
   OPS12[OPS-12 import + half-star decision] --> BE15a[BE-15a import contract] --> BE15[BE-15 import]
   BE05 --> OPS12
   BE05 --> BE20[BE-20 half-star ratings] --> BE15
@@ -1030,6 +1032,12 @@ lint, test, build.
   BE-30a, BE-30, FE-30), `docs/glossary.md`.
 - **Contract:** none here (BE-30a writes it). **Scope:** in: docs only. **Tests:** none (docs).
 
+### OPS-22 — Search and link previews: decision and tasks (ADR-0040) · `Done`
+- **Objective:** record how Ithaca gets found in search and shows real link previews (owner, 2026-12-15: full scope,
+  film pages included), and plan the work so BE-31, FE-31 and OPS-23 can start.
+- **Deps:** none. **Modules:** `docs/decisions/0040-…`, `docs/decisions/README.md`, `docs/backlog.md`.
+- **Contract:** none here (BE-31 writes it). **Scope:** in: docs only. **Tests:** none (docs).
+
 ### BE-17 — Remove the contract-stub plumbing · `Done` (PR #67)
 - **Objective:** no stubs left. **Deps:** BE-12, BE-14, BE-15, BE-16. **Modules:** `ErrorCodes.cs`,
   `ErrorStatusCodes.cs`, `problem.ts`, stub test.
@@ -1250,12 +1258,55 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
   banner (only essential cookies are used; revisit if analytics are added, L8).
 - **Acceptance:** pages reachable from Welcome and the footer; deletion removes the account and signs out.
 
-### FE-18 — Link previews for shared rooms and films · `Done` (site-wide tags, image and icons; per-room/film injection moved to the Worker in OPS-07, #84; `og:image` hardcodes `https://ithacamovies.com`, keep in sync with the domain)
+### FE-18 — Link previews for shared rooms and films · `Done` (site-wide tags, image and icons; per-room/film injection moved to the Worker, now OPS-23 (ADR-0040, #84); `og:image` hardcodes `https://ithacamovies.com`, keep in sync with the domain)
 - **Objective:** a room link pasted into WhatsApp or iMessage shows a proper title and image.
 - **Deps:** OPS-06. **Modules:** `index.html`, an Open Graph image, (option B) the Worker.
 - **Scope:** in: site-wide Open Graph/Twitter tags and image, app icons and theme colour. Per-room or per-film previews
   through the Worker (B1 chosen), which can inject per-room and per-film tags; generic tags first. Out: SEO pages.
 - **Acceptance:** a pasted link shows the Ithaca card in WhatsApp and iMessage.
+
+### FE-31 — Page tags, robots.txt and a lighter first load (ADR-0040) · `Todo`
+- **Objective:** each public page has its own title, description and canonical URL; crawlers find the sitemap; phones
+  load less before the first screen.
+- **Deps:** OPS-22. **Modules:** `src/shared/seo/` (one `usePageMeta` hook), public pages (Tonight, Browse, Rooms,
+  film details, Terms, Privacy, not found), `src/app/routes.tsx`, `index.html`, `public/robots.txt`.
+- **Contract:** none. **Scope:** in: a `usePageMeta` hook that updates `index.html`'s tags (titles end in " · Ithaca")
+  and restores them on leave; `noindex` on the not-found page; `WebSite` JSON-LD in `index.html`; `robots.txt` (allow all but `/api/` and `/hubs/`, `Sitemap:
+  https://ithacamovies.com/sitemap.xml`); lazy routes except Tonight; `preconnect` to `image.tmdb.org`. Out: Worker and
+  `_headers` (OPS-23), the sitemap (BE-31), any new library.
+- **Acceptance:** each public page shows its own title in the tab; the not-found page has `noindex`; the main bundle is
+  smaller than before (numbers in the PR); a Lighthouse mobile run before and after is recorded in the PR.
+- **Tests:** a test that `usePageMeta` sets title, description and canonical and restores them; existing page tests pass.
+
+### BE-31 — Sitemap from the catalog (ADR-0040) · `Todo`
+- **Objective:** search engines can find every film page.
+- **Deps:** OPS-22. **Modules:** `Ithaca.Application/Seo/` (`SitemapService`), `SeoController`, contract
+  (`docs/api-contract.md`, `contracts/openapi.json`).
+- **Contract:** new `GET /api/seo/sitemap.xml`, anonymous, `application/xml`, `Cache-Control: public, max-age=3600`.
+  No frontend task waits on it, so the contract lands in this PR (AGENTS.md §4.3).
+- **Scope:** in: a sitemaps.org `urlset` with the static public pages (`/`, `/browse`, `/rooms`, `/terms`,
+  `/privacy`) and every available film (`/films/{tmdbId}`, `lastmod` = `SyncedAt` date); the base URL from an options
+  class (`Seo:SiteUrl`, validated as an absolute https URL). Out: a sitemap index (only near 50,000 URLs), the Worker
+  route (OPS-23).
+- **Acceptance:** the XML validates against the sitemaps.org schema; unavailable films are left out.
+- **Tests:** slice test (seeded films → URLs and `lastmod`; an unavailable film absent), contract test.
+
+### OPS-23 — Film and room tags at the edge, noindex headers, sitemap route (ADR-0040) · `Todo`
+- **Objective:** shared film and room links show real previews; film pages carry their own tags before JavaScript;
+  private screens stay out of search. Closes #84.
+- **Deps:** OPS-07, BE-31, FE-31. **Modules:** `deploy/cloudflare-worker/` (routes, `HTMLRewriter`, test),
+  `deploy/pages/_headers`, `docs/deployment.md`.
+- **Contract:** none (reads `GET /api/films/{tmdbId}` and `GET /api/seo/sitemap.xml`).
+- **Scope:** in: Worker routes `ithacamovies.com/films/*`, `/rooms/*` and `/sitemap.xml`; film head rewrite (title,
+  description, `og:*`, canonical, `Movie` JSON-LD without `aggregateRating`), edge cache for a day, 404 + `noindex`
+  for `film.not_found`, unchanged page when the API is slow (> 1.5 s) or down; fixed room text with no room data;
+  `X-Robots-Tag: noindex` for the private paths in ADR-0040 §5; the owner's Search Console and Bing steps in
+  `docs/deployment.md`. First check that a Worker route in front of the Pages custom domain gets the page with
+  `fetch(request)`; otherwise fetch the `*.pages.dev` URL from a `PAGES_ORIGIN` var.
+- **Acceptance:** `curl https://ithacamovies.com/films/550` shows the film's title and `og:image` in the HTML; a room
+  link shows the room card in WhatsApp; `/films/999999999` answers 404; `/deck` answers with `X-Robots-Tag: noindex`;
+  Google's Rich Results Test sees a valid `Movie`; `/sitemap.xml` serves the XML.
+- **Tests:** `node --test` in the Worker folder: film rewrite, room rewrite, 404 path, API-down fallback, sitemap route.
 
 ### OPS-11 — Pre-launch quality pass · `Todo`
 - **Objective:** check the finished app the way users will meet it.
@@ -1327,6 +1378,7 @@ email: Resend; errors: Sentry, EU) ready for anyone who asks. The TMDB sentence 
 | P-04 | Room extras: Nudge / invited seats, "Restart with the same friends", tiebreak, "Swipe 6 more", "Run it back", shared watchlist ("FROM SAMI") | Invites and nudges border on notifications (ADR-0014). |
 | P-05 | ~~Anonymous solo "Just swipe"~~ | Rejected by the owner (A3), then accepted in a wider form (2026-12-10): ADR-0039, BE-30a, BE-30, FE-30. |
 | P-06 | "Learning" chips on the solo deck (+ Mysteries, − Horror) | Needs a contract for deck signals. |
+| P-07 | **Public list pages** from our catalog for search: "Feel-good films for a group night", genre and mood lists, "films like X" from embeddings; indexable, each with a "Swipe these with friends" button. | Needs the owner's approval and content rules; ADR-0040 consequences. |
 
 ## Open questions for the owner
 
