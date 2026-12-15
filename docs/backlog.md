@@ -40,6 +40,7 @@ flowchart LR
   BE29a --> FE29[FE-29 mood picks screens]
   OPS21[OPS-21 anonymous accounts decision] --> BE30a[BE-30a anonymous contract] --> BE30[BE-30 anonymous accounts]
   BE30a --> FE30[FE-30 try without signing in]
+  BE32 --> BE33[BE-33 result next steps] --> FE36[FE-36 result next steps]
   OPS22[OPS-22 search decision] --> BE31[BE-31 sitemap] & FE31[FE-31 page tags + lighter load]
   BE31 & FE31 --> OPS23[OPS-23 edge tags + noindex]
   OPS12[OPS-12 import + half-star decision] --> BE15a[BE-15a import contract] --> BE15[BE-15 import]
@@ -761,6 +762,33 @@ lint, test, build.
 - **Acceptance:** at 375px with mocks: a member removed while away reloads the room and is back in with a toast; a full
   room shows the full message; against the real API once BE-32 is Done. **Tests:** the auto-rejoin path, a single try
   (no loop), the first-visit join form unchanged.
+
+### BE-33 — Room result next steps: "We're watching this" and "Run it back" (ADR-0044) · `In progress`
+- **Objective:** a room's result leads somewhere: the host names the film the group is watching, and can start the next
+  round with the same friends without a new share link.
+- **Deps:** BE-12, BE-26, BE-32. **Modules:** `Domain/Rooms` (`Room.Watch`, `Room.PreviousRoomId`), `Application/Rooms`
+  (`RoomResultService.WatchAsync`, `RoomService.RematchAsync`, `RoomDealer` exclusions), `Api/Controllers/RoomsController`,
+  `RoomEvents.cs` + `contracts/realtime-events.json`, a migration, docs/api-contract.md §6, docs/realtime.md, ADR-0044.
+- **Contract:** §6: `PUT /api/rooms/{code}/result/watching` (`WatchingRequest`), `POST /api/rooms/{code}/rematch`
+  (`RoomRematchDto`), `RoomResultDto.watchingTmdbId` / `nextRoomCode`; events `roomWatching`, `roomRematched`. No frontend
+  task waits on it (FE-36 starts after it), so the contract lands with the code.
+- **Scope:** in: ADR-0044 decisions 1–4. Out: the screens (FE-36); where to watch (P-01); the share card (FE-33).
+- **Acceptance:** per §6 as built. **Tests:** slice tests for watching (host only, a pick only, idempotent, one event per
+  change, cleared on extend and refresh) and rematch (host with an account only, one next room under a double tap, same
+  name and mode, the old deck's films left out, taste readiness, the old room keeps its result).
+
+### FE-36 — Room result next steps (ADR-0044) · `Todo`
+- **Objective:** the "What's next" block on the room result: "We're watching this", "Add to my watchlist", "Run it back".
+- **Deps:** BE-33. **Modules:** `src/features/rooms/` (a `ResultNextSteps` component on `RoomResultPage`, hooks for
+  watching and rematch, `useRoomLive` handlers), `src/mocks/`.
+- **Contract:** §6 as built by BE-33; §7 `/watchlist` pair.
+- **Scope:** in: the host's "We're watching this" on each pick and the "Tonight's film" banner for everyone
+  (`roomWatching`); "Add to my watchlist" for signed-in members on the watched film; "Run it back" for a host with an
+  account, "Join the next round" for everyone else (`roomRematched` or `nextRoomCode`; guests join with their room name).
+  Out: where to watch (P-01), the share card (FE-33).
+- **Acceptance:** at 375px with mocks: the host picks a film and a second member sees the banner live; a guest joins the
+  next round in one tap with their name; against the real API once BE-33 is Done. **Tests:** host vs member controls,
+  event handling, the guest's one-tap join.
 
 ## Library
 
