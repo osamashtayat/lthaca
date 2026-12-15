@@ -349,6 +349,32 @@ lint, test, build.
 - **Tests:** card renders the overview and none when null; "More" opens and closes the sheet; a press on "More" doesn't
   swipe.
 
+### BE-34 — Quick filters on Just swipe: contract and dealing · `Done` (PR #161)
+- **Objective:** roadmap I3 (owner approved the plan 2026-12-15): a Just swipe deck can be limited by runtime, decade,
+  original language and one genre, so people swipe only what fits tonight.
+- **Deps:** BE-08, BE-09. **Modules:** `Domain/Decks` (filters on `Deck`), `Application/Decks` (`DeckFilter`,
+  `DeckService`, DTOs), configuration + migration, `docs/api-contract.md` §5.
+- **Contract:** §5: optional `CreateDeckRequest.filters` (`QuickFilters`: `maxRuntime`, `decade`, `language`, `genre`),
+  only with `source: "justSwipe"` (else 400 `errors.filters`); `DeckDto.filters` echoes them (null when none).
+- **Scope:** in: validation (known genre, ISO 639-1 language), filters saved on the deck and applied to every batch with
+  the existing `DeckFilter` (plain SQL, no AI, ADR-0017 untouched); an empty deck when nothing matches; types regenerated;
+  mocks compile. Out: screens (FE-37), several genres, "On my services" (needs P-01), filters on taste decks or rooms.
+- **Acceptance:** each filter limits the first and later batches; no filter = today's deck; filters with `mood` or
+  `taste` → 400; unknown genre or bad language → 400.
+- **Tests:** slice tests per filter, the empty deck and each 400; `DeckFilter` mapping units; OpenAPI drift.
+
+### FE-37 — Quick filters on Just swipe: chips on the deck · `Done` (PR #163)
+- **Objective:** the screen for BE-34: a chip row above the swipe card (Runtime, Decade, Language, Genre).
+- **Deps:** BE-34. **Modules:** `src/features/deck/`, `src/mocks/`.
+- **Contract:** §5 `filters`.
+- **Scope:** in: chip row and single-choice pickers (genres from `GET /api/films/genres`, the mood picker's languages);
+  applying starts a fresh deck with those filters; filters in the URL (`/deck?runtime=…&decade=…&language=…&genre=…`);
+  active filters shown on the deck; "No films match these filters" state with Clear filters; touch targets ≥ 44px.
+  Out: Tonight changes, several genres, "On my services".
+- **Acceptance:** with mocks and against the real API at 375px: each chip limits the deck, clear restores it, Back and a
+  shared URL keep the filters, the empty state shows when nothing matches.
+- **Tests:** URL ↔ filters (pure), chip → new deck request with MSW, empty state.
+
 ## Mood
 
 ### BE-09a — Mood-guard contract and stubs (ADR-0022) · `Done` (PR #9)

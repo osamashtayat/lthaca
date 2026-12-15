@@ -182,3 +182,53 @@ describe('solo deck', () => {
     expect(await screen.findByRole('heading', { name: 'Your top 1' })).toBeTruthy()
   })
 })
+
+describe('quick filters (FE-37)', () => {
+  const deckPath = /^\/deck\/[\w-]+$/
+  const deckIdNow = () => screen.getByTestId('where').textContent?.split('/')[2] ?? ''
+
+  it('/deck with filters in the URL starts a deck limited to them', async () => {
+    const bodies: unknown[] = []
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'POST' && new URL(request.url).pathname === '/api/decks') void request.clone().json().then((b) => bodies.push(b))
+    })
+    renderAt('/deck?decade=1990&genre=Drama')
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toMatch(deckPath))
+    expect(bodies[0]).toEqual({ source: 'justSwipe', mood: null, filters: { maxRuntime: 'any', decade: 1990, language: null, genre: 'Drama' } })
+    const deck = mockDeckDto(deckIdNow())
+    expect(deck?.items.every((i) => i.film.genres.includes('Drama') && (i.film.releaseYear ?? 0) >= 1990 && (i.film.releaseYear ?? 0) <= 1999)).toBe(true)
+    expect(await screen.findByRole('button', { name: 'Which decade? 1990s' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Which genre? Drama' })).toBeTruthy()
+  })
+
+  it('picking a chip starts a fresh deck with that filter', async () => {
+    const deck = createMockDeck()
+    const user = userEvent.setup()
+    renderAt(`/deck/${deck.id}`)
+    await card()
+    await user.click(screen.getByRole('button', { name: 'Which decade? Any' }))
+    await user.click(await screen.findByRole('button', { name: '2000s' }))
+    await waitFor(() => expect(deckIdNow()).not.toBe(deck.id))
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toMatch(deckPath))
+    expect(mockDeckDto(deckIdNow())?.filters).toEqual({ maxRuntime: 'any', decade: 2000, language: null, genre: null })
+  })
+
+  it('says so when nothing matches, and Clear filters deals the whole catalog again', async () => {
+    const deck = createMockDeck(null, { maxRuntime: 'under90', decade: null, language: null, genre: null })
+    const user = userEvent.setup()
+    renderAt(`/deck/${deck.id}`)
+    expect(await screen.findByRole('heading', { name: 'No films match these filters' })).toBeTruthy()
+    await user.click(screen.getByRole('link', { name: 'Clear filters' }))
+    await waitFor(() => expect(deckIdNow()).not.toBe(deck.id))
+    expect(await card()).toBeTruthy()
+    expect(mockDeckDto(deckIdNow())?.filters).toBeNull()
+  })
+
+  it('a link with a genre we do not have offers to clear the filters', async () => {
+    const user = userEvent.setup()
+    renderAt('/deck?genre=Not%20a%20genre')
+    await user.click(await screen.findByRole('link', { name: 'Clear filters' }))
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toMatch(deckPath))
+    expect(await card()).toBeTruthy()
+  })
+})

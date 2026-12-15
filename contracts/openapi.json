@@ -6124,6 +6124,16 @@
                 "$ref": "#/components/schemas/MoodInput"
               }
             ]
+          },
+          "filters": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuickFiltersInput"
+              }
+            ]
           }
         }
       },
@@ -6194,6 +6204,7 @@
           "source",
           "createdAt",
           "mood",
+          "filters",
           "items",
           "swipeCount",
           "yesCount"
@@ -6218,6 +6229,16 @@
               },
               {
                 "$ref": "#/components/schemas/MoodQueryDto"
+              }
+            ]
+          },
+          "filters": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuickFiltersDto"
               }
             ]
           },
@@ -7287,6 +7308,72 @@
           },
           "emailVerified": {
             "type": "boolean"
+          }
+        }
+      },
+      "QuickFiltersDto": {
+        "required": [
+          "maxRuntime",
+          "decade",
+          "language",
+          "genre"
+        ],
+        "type": "object",
+        "properties": {
+          "maxRuntime": {
+            "$ref": "#/components/schemas/RuntimeLimit"
+          },
+          "decade": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "genre": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "QuickFiltersInput": {
+        "required": [
+          "maxRuntime",
+          "decade",
+          "language",
+          "genre"
+        ],
+        "type": "object",
+        "properties": {
+          "maxRuntime": {
+            "$ref": "#/components/schemas/RuntimeLimit"
+          },
+          "decade": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "genre": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

@@ -4,7 +4,7 @@ import type { Deck, DeckItem } from './types'
 
 const film = { tmdbId: 1, title: 'A', releaseYear: 2000, overview: null, posterPath: null, runtimeMinutes: 100, genres: [], backdropPath: null, voteAverage: null, voteCount: null, originalLanguage: null }
 const item = (n: number): DeckItem => ({ id: `i${n}`, position: n, film: { ...film, tmdbId: n }, swipe: null, onWatchlist: false })
-const deck: Deck = { id: 'd', source: 'justSwipe', createdAt: '', mood: null, items: [item(2), item(1)], swipeCount: 0, yesCount: 0 }
+const deck: Deck = { id: 'd', source: 'justSwipe', createdAt: '', mood: null, filters: null, items: [item(2), item(1)], swipeCount: 0, yesCount: 0 }
 
 describe('deck cache edits', () => {
   it('applies and reverts a swipe, counting yeses only for right', () => {

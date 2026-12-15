@@ -4309,6 +4309,7 @@ export interface components {
         CreateDeckRequest: {
             source: components["schemas"]["DeckSource"];
             mood: null | components["schemas"]["MoodInput"];
+            filters?: null | components["schemas"]["QuickFiltersInput"];
         };
         CreateRoomRequest: {
             name: string;
@@ -4332,6 +4333,7 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             mood: null | components["schemas"]["MoodQueryDto"];
+            filters: null | components["schemas"]["QuickFiltersDto"];
             items: components["schemas"]["DeckItemDto"][];
             /** Format: int32 */
             swipeCount: number;
@@ -4622,6 +4624,20 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             emailVerified: boolean;
+        };
+        QuickFiltersDto: {
+            maxRuntime: components["schemas"]["RuntimeLimit"];
+            /** Format: int32 */
+            decade: null | number;
+            language: null | string;
+            genre: null | string;
+        };
+        QuickFiltersInput: {
+            maxRuntime: components["schemas"]["RuntimeLimit"];
+            /** Format: int32 */
+            decade: null | number;
+            language: null | string;
+            genre: null | string;
         };
         RefineMoodRequest: {
             nudge: null | components["schemas"]["MoodNudge"];

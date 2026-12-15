@@ -1,5 +1,6 @@
 using Ithaca.Domain.Common;
 using Ithaca.Domain.Errors;
+using Ithaca.Domain.Films;
 
 namespace Ithaca.Domain.Moods;
 
@@ -14,7 +15,6 @@ public sealed class MoodQuery
 {
     public const int MaxMoods = 2;
     public const int TextMaxLength = 280;
-    public const int LanguageLength = 2;
     public const int MaxGenres = 20;
     public const int MaxKeywords = 10;
     public const int KeywordMaxLength = 50;
@@ -95,11 +95,7 @@ public sealed class MoodQuery
             throw new DomainException(ErrorCodes.Validation, $"text must be at most {TextMaxLength} characters.", "text");
         }
 
-        var lang = string.IsNullOrWhiteSpace(language) ? null : language.Trim().ToLowerInvariant();
-        if (lang is not null && (lang.Length != LanguageLength || !lang.All(char.IsAsciiLetterLower)))
-        {
-            throw new DomainException(ErrorCodes.Validation, "language must be a two-letter ISO 639-1 code.", "language");
-        }
+        var lang = LanguageCode.Normalize(language, "language");
 
         return new MoodQuery(userId, now) { Moods = distinct, MaxRuntime = maxRuntime, Language = lang, Text = trimmedText };
     }

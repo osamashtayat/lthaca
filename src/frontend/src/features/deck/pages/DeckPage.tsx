@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { BookmarkIcon, ErrorState, LoadingState, MonoLabel } from '@/shared/ui'
 import type { Film } from '@/features/films'
 import { useDeck } from '../api/useDeck'
 import { useMoreItems } from '../api/useMoreItems'
 import { useSwipe } from '../api/useSwipe'
 import { SwipeButtons } from '../components/SwipeButtons'
+import { QuickFilterBar } from '../components/QuickFilterBar'
 import { SwipeCard } from '../components/SwipeCard'
 import { VerdictSheet } from '../components/VerdictSheet'
 import { WatchlistButton } from '../components/WatchlistButton'
 import { pendingItems } from '../deckCache'
+import { deckStartPath, hasQuickFilters } from '../quickFilters'
 import type { DeckItem, SeenVerdict, SwipeDirection } from '../types'
 
 /** Ask for the next batch when this few cards are left. */
@@ -21,6 +23,7 @@ export function DeckPage() {
   const deck = useDeck(deckId)
   const more = useMoreItems(deckId)
   const { swipe } = useSwipe(deckId)
+  const navigate = useNavigate()
   const [seenFilm, setSeenFilm] = useState<DeckItem | null>(null)
   const [exhausted, setExhausted] = useState(false)
 
@@ -49,6 +52,9 @@ export function DeckPage() {
     setSeenFilm(null)
   }
   const film: Film | undefined = current?.film
+  const filtered = hasQuickFilters(deck.data.filters)
+  // Nothing in the catalog passes the filters: the server dealt an empty deck (api-contract §5).
+  const noMatches = filtered && deck.data.items.length === 0
 
   return (
     <section className="mx-auto flex w-full max-w-sm flex-col gap-5 pb-4">
@@ -62,6 +68,11 @@ export function DeckPage() {
           </Link>
         )}
       </div>
+
+      {deck.data.source === 'justSwipe' && (
+        // New filters start a fresh deck (a deck's filters never change, api-contract §5); swipes so far stay where they are.
+        <QuickFilterBar value={deck.data.filters} onChange={(filters) => void navigate(deckStartPath(filters))} />
+      )}
 
       {deck.data.mood?.textIgnored && deck.data.swipeCount === 0 && (
         // ADR-0022: a quiet note, not a toast; it goes away with the first swipe. Never repeats the user's text.
@@ -93,8 +104,12 @@ export function DeckPage() {
         <LoadingState label="Dealing more cards…" />
       ) : (
         <div className="flex flex-col items-start gap-4">
-          <h1 className="text-3xl font-extrabold tracking-tight">{exhausted ? "That's the whole deck" : 'No more cards right now'}</h1>
-          {deck.data.yesCount > 0 ? (
+          <h1 className="text-3xl font-extrabold tracking-tight">
+            {noMatches ? 'No films match these filters' : exhausted ? "That's the whole deck" : 'No more cards right now'}
+          </h1>
+          {noMatches ? (
+            <p className="text-ink-muted">Try fewer filters, or clear them to swipe the whole catalog.</p>
+          ) : deck.data.yesCount > 0 ? (
             <Link
               to={`/deck/${deckId}/top`}
               className="inline-flex min-h-[58px] items-center rounded-full border-2 border-ink bg-ink px-8 text-lg font-extrabold text-cream no-underline"
@@ -104,9 +119,22 @@ export function DeckPage() {
           ) : (
             <p className="text-ink-muted">You didn't say yes to anything. Start a new deck to try again.</p>
           )}
-          <Link to="/deck" className="inline-flex min-h-11 items-center font-bold text-pink-text">
-            New deck
-          </Link>
+          {filtered ? (
+            <div className="flex flex-wrap gap-x-6">
+              {!noMatches && (
+                <Link to={deckStartPath(deck.data.filters)} className="inline-flex min-h-11 items-center font-bold text-pink-text">
+                  New deck, same filters
+                </Link>
+              )}
+              <Link to="/deck" className="inline-flex min-h-11 items-center font-bold text-pink-text">
+                Clear filters
+              </Link>
+            </div>
+          ) : (
+            <Link to="/deck" className="inline-flex min-h-11 items-center font-bold text-pink-text">
+              New deck
+            </Link>
+          )}
         </div>
       )}
 

@@ -1,3 +1,4 @@
+using Ithaca.Domain.Films;
 using Ithaca.Domain.Moods;
 using Ithaca.Domain.Rooms;
 using Ithaca.Infrastructure.Identity;
@@ -25,7 +26,7 @@ internal sealed class MoodQueryConfiguration : IEntityTypeConfiguration<MoodQuer
         builder.HasIndex(m => m.RoomMemberId).IsUnique().HasDatabaseName("ux_mood_queries_room_member_id");
         builder.PrimitiveCollection(m => m.Moods).ElementType(e => e.HasConversion<string>()).IsRequired();
         builder.Property(m => m.MaxRuntime).HasConversion<string>().HasMaxLength(10);
-        builder.Property(m => m.Language).HasMaxLength(MoodQuery.LanguageLength);
+        builder.Property(m => m.Language).HasMaxLength(LanguageCode.Length);
         builder.Property(m => m.Text).HasMaxLength(MoodQuery.TextMaxLength);
         builder.Property(m => m.IncludeGenres).IsRequired();
         builder.Property(m => m.ExcludeGenres).IsRequired();

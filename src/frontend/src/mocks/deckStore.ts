@@ -8,11 +8,13 @@ type SwipeRequest = components['schemas']['SwipeRequest']
 type DeckTopDto = components['schemas']['DeckTopDto']
 type MoodInput = components['schemas']['MoodInput']
 type MoodQueryDto = components['schemas']['MoodQueryDto']
+type QuickFiltersDto = components['schemas']['QuickFiltersDto']
+type Film = (typeof mockFilms)[number]
 
 /** Cards per batch. Small on purpose: the mock catalog has 12 films, so a deck is three batches (5 + 5 + 2), then `[]`. */
 export const MOCK_BATCH_SIZE = 5
 
-type StoredDeck = { id: string; createdAt: string; mood: MoodQueryDto | null; served: number; swipes: Map<string, SwipeRequest> /* by deckItemId */; swipeIds: Set<string> }
+type StoredDeck = { id: string; createdAt: string; mood: MoodQueryDto | null; filters?: QuickFiltersDto | null; served: number; swipes: Map<string, SwipeRequest> /* by deckItemId */; swipeIds: Set<string> }
 const KEY = 'ithaca.mock.decks'
 type Saved = [string, Omit<StoredDeck, 'swipes' | 'swipeIds'> & { swipes: [string, SwipeRequest][]; swipeIds: string[] }][]
 
@@ -40,8 +42,26 @@ const decks = load()
 
 const itemId = (deckId: string, position: number) => `${deckId.slice(0, 24)}${String(position).padStart(12, '0')}`
 
+/** Quick filters (api-contract §5, BE-34), applied like the server: a film missing the needed value doesn't pass. */
+function passes(film: Film, filters: QuickFiltersDto): boolean {
+  const maxMinutes = { under90: 89, upTo2h: 120, any: null }[filters.maxRuntime]
+  const year = film.releaseYear
+  return (
+    (maxMinutes === null || (film.runtimeMinutes !== null && film.runtimeMinutes <= maxMinutes)) &&
+    (filters.decade === null || (year !== null && year >= filters.decade && year <= filters.decade + 9)) &&
+    (filters.language === null || film.originalLanguage === filters.language) &&
+    (filters.genre === null || film.genres.includes(filters.genre))
+  )
+}
+
+/** The films a deck deals, in order: the mock catalog, limited by the deck's quick filters. */
+function filmsOf(deck: StoredDeck): readonly Film[] {
+  const filters = deck.filters
+  return filters ? mockFilms.filter((f) => passes(f, filters)) : mockFilms
+}
+
 function itemAt(deck: StoredDeck, position: number): DeckItemDto {
-  const film = mockFilms[position - 1]
+  const film = filmsOf(deck)[position - 1]
   if (!film) throw new Error(`no mock film at position ${position}`)
   const swipe = deck.swipes.get(itemId(deck.id, position))
   return {
@@ -53,9 +73,9 @@ function itemAt(deck: StoredDeck, position: number): DeckItemDto {
   }
 }
 
-export function createMockDeck(mood: MoodQueryDto | null = null): DeckDto {
+export function createMockDeck(mood: MoodQueryDto | null = null, filters: QuickFiltersDto | null = null): DeckDto {
   const id = crypto.randomUUID()
-  const deck: StoredDeck = { id, createdAt: '2026-11-13T12:00:00Z', mood, served: 0, swipes: new Map(), swipeIds: new Set() }
+  const deck: StoredDeck = { id, createdAt: '2026-11-13T12:00:00Z', mood, filters, served: 0, swipes: new Map(), swipeIds: new Set() }
   decks.set(id, deck)
   nextMockBatch(id)
   return mockDeckDto(id) as DeckDto
@@ -70,6 +90,7 @@ export function mockDeckDto(deckId: string): DeckDto | undefined {
     source: deck.mood ? 'mood' : 'justSwipe',
     createdAt: deck.createdAt,
     mood: deck.mood,
+    filters: deck.filters ?? null,
     items: Array.from({ length: deck.served }, (_, i) => itemAt(deck, i + 1)),
     swipeCount: swipes.length,
     yesCount: swipes.filter((s) => s.direction === 'right').length,
@@ -81,7 +102,7 @@ export function nextMockBatch(deckId: string): DeckItemDto[] | undefined {
   const deck = decks.get(deckId)
   if (!deck) return undefined
   const from = deck.served + 1
-  const to = Math.min(deck.served + MOCK_BATCH_SIZE, mockFilms.length)
+  const to = Math.min(deck.served + MOCK_BATCH_SIZE, filmsOf(deck).length)
   deck.served = Math.max(deck.served, to)
   persist()
   return Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => itemAt(deck, from + i))
