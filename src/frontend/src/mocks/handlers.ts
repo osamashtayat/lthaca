@@ -291,9 +291,17 @@ const deckHandlers = [
       }
       mood = outcome.mood
     }
+    // Quick filters (BE-34): Just swipe only, a catalog genre; filters that limit nothing are none.
+    const filters = body.filters ?? null
+    if (filters && body.source !== 'justSwipe') return problem(400, 'validation', { filters: ['Quick filters only go with a Just swipe deck.'] })
+    if (filters?.genre && !mockFilms.some((f) => f.genres.includes(filters.genre ?? ''))) {
+      return problem(400, 'validation', { filters: ["That genre isn't in our catalog."] })
+    }
+    const stored = filters && { ...filters, language: filters.language?.toLowerCase() || null, genre: filters.genre || null }
+    const limits = stored && (stored.maxRuntime !== 'any' || stored.decade !== null || stored.language || stored.genre) ? stored : null
     // Validation (400) comes before readiness (422), api-contract §12.
     if (body.source === 'taste' && !getMockTaste().ready) return problem(422, 'taste.not_ready')
-    const deck = createMockDeck(mood)
+    const deck = createMockDeck(mood, limits)
     return HttpResponse.json<ResponseOf<'/api/decks', 'post', 201>>(deck, {
       status: 201,
       headers: { Location: `/api/decks/${deck.id}` },
