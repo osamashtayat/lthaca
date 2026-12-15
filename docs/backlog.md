@@ -1425,7 +1425,7 @@ decision (L1–L8 below); a task whose decision is open stays `Todo`. Known so f
 - **Tests:** slice tests for each 404 case (body and headers equal to an unknown address's), day cutting around Amman
   midnight, decks/rooms/guests, totals; contract test.
 
-### FE-38 — Owner metrics page and a real Page Not Found (ADR-0046) · `Todo`
+### FE-38 — Owner metrics page and a real Page Not Found (ADR-0046) · `In progress`
 - **Objective:** the owner opens `/owner` on their phone and sees the daily metrics table; everyone else sees Page Not
   Found, the same screen as any unknown address.
 - **Deps:** BE-35. **Modules:** `src/features/owner/`, `src/app/pages/NotFoundPage.tsx`, `src/app/routes.tsx`, mocks.
